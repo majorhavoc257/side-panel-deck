@@ -8,6 +8,7 @@ const { Store, clean } = require('./lib/store');
 const { APP_PICKS } = require('./lib/defaults');
 const { HomeAssistant } = require('./lib/homeassistant');
 const { Sim } = require('./lib/sim');
+const { Fenix } = require('./lib/fenix');
 const { watchNowPlaying } = require('./lib/now-playing');
 const covers = require('./lib/covers');
 const apps = require('./lib/apps');
@@ -41,10 +42,11 @@ const store = new Store(app.getPath('userData'));
 const tokenFile = path.join(app.getPath('userData'), 'ha-token.bin');
 const ha = new HomeAssistant();
 const sim = new Sim();
+const fenix = new Fenix();
 let config, deck, editor, tray, stopMusic, quitting = false;
 const updater = new Updater({ dir: app.getPath('userData'), version, electron: process.versions.electron });
 let lastTouch = Date.now();
-const status = { update: updater.state, audio: null, mic: null, media: null, ha: { status: 'off', message: '' }, entities: {}, sim: { connected: false, values: {} }, page: null };
+const status = { update: updater.state, audio: null, mic: null, media: null, ha: { status: 'off', message: '' }, entities: {}, sim: { connected: false, values: {} }, fenix: { ready: false, values: {}, mcdu: null }, page: null };
 
 /* ---- Windows ---- */
 
@@ -144,7 +146,7 @@ function pollAudio() {
   if (JSON.stringify(next) !== JSON.stringify({ audio: status.audio, mic: status.mic })) push(next);
 }
 
-let running = new Set(), returnTo = null;
+let running = new Set(), returnTo = null, beforeFenix = null;
 function pollPrograms() {
   const names = os.runningPrograms();
   for (const p of config.pages) {
@@ -154,6 +156,13 @@ function pollPrograms() {
     if (!names.has(exe) && running.has(exe) && returnTo?.from === p.id) { if (status.page === p.id) goTo(returnTo.to); returnTo = null; }
   }
   running = names;
+}
+// The A320 page opens when the Fenix is loaded and makes way again when it is gone.
+function onFenix(ready) {
+  push({ fenix: { ready, values: { ...fenix.values }, mcdu: fenix.mcdu } });
+  const page = config.pages.find((p) => p.header === 'a320');
+  if (!page) return;
+  if (ready) { if (status.page !== page.id) beforeFenix = status.page; goTo(page.id); } else if (status.page === page.id && beforeFenix) goTo(beforeFenix);
 }
 function goTo(id) {
   if (!config.pages.some((p) => p.id === id)) return;
@@ -189,6 +198,12 @@ async function perform(action, phase = 'tap') {
         else if (step.type !== 'multi') await perform(step);
       }
   }
+}
+
+function onFenixTouch(action) {
+  lastTouch = Date.now();
+  if (!action || typeof action !== 'object') return;
+  fenix.act(action).catch((e) => fail(`A320 ${action.name}`, e));
 }
 
 const held = new Map();
@@ -270,7 +285,7 @@ const linkMethods = {
     displays: screen.getAllDisplays().map((d) => ({ id: d.id, label: d.label, bounds: d.bounds, scale: d.scaleFactor, touch: d.touchSupport, chosen: d.id === deckDisplay()?.id })),
     sound: status.audio, microphone: status.mic, playing: status.media && { ...status.media, art: !!status.media.art },
     homeAssistant: { ...status.ha, entities: Object.keys(status.entities).length, tokenSaved: fs.existsSync(tokenFile) },
-    update: status.update, sim: status.sim, startsWithWindows: app.getLoginItemSettings().openAtLogin,
+    update: status.update, sim: status.sim, fenix: fenix.report(), startsWithWindows: app.getLoginItemSettings().openAtLogin,
     settings: { motion: config.motion, theme: config.theme, visual: config.visual, look: config.look, onTop: config.onTop, display: config.display },
   }),
   logs: ({ count = 100 }) => log.lines.slice(-Math.min(400, count)),
@@ -383,6 +398,7 @@ function wire() {
   });
   ipcMain.handle('startup', (_e, on) => app.setLoginItemSettings({ openAtLogin: !!on }));
   ipcMain.on('key', (_e, k) => onKey(k));
+  ipcMain.on('fenix', (_e, a) => onFenixTouch(a));
   ipcMain.on('fader', (_e, f) => onFader(f));
   ipcMain.on('page', (_e, id) => { releaseAll(); status.page = id; });
   ipcMain.handle('update', (_e, what) => (what === 'install' ? applyUpdate() : updater.check(config.update.repo)));
@@ -412,7 +428,11 @@ app.whenReady().then(() => {
   });
   ha.configure(config.ha.url, readToken());
 
-  sim.on('connected', (connected) => { push({ sim: { connected, values: {} } }); if (connected) deck.webContents.send('power-up'); });
+  sim.on('attached', (handle) => fenix.attach(handle));
+  fenix.on('ready', onFenix);
+  fenix.on('values', (v) => { Object.assign(status.fenix.values, v); broadcast('status', { fenixValues: v }); });
+  fenix.on('mcdu', (mcdu) => push({ fenix: { ...status.fenix, mcdu } }));
+  sim.on('connected', (connected) => { if (!connected) fenix.detach(); push({ sim: { connected, values: {} } }); if (connected) deck.webContents.send('power-up'); });
   sim.on('value', (v) => { Object.assign(status.sim.values, v); broadcast('status', { simValues: v }); });
   sim.start();
 
@@ -433,4 +453,4 @@ app.on('second-instance', (_e, _argv, _cwd, other) => {
   showDeck(); openEditor();
 });
 app.on('window-all-closed', () => {});
-app.on('before-quit', () => { quitting = true; releaseAll(); stopMusic?.(); ha.disconnect(); sim.stop(); link.stop(); });
+app.on('before-quit', () => { quitting = true; releaseAll(); stopMusic?.(); ha.disconnect(); fenix.detach(); sim.stop(); link.stop(); });

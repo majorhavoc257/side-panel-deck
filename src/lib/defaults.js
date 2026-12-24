@@ -48,4 +48,7 @@ function defaults() {
     ],
   };
 }
-module.exports = { defaults, THEME, VISUAL, LOOK, UPDATE, APP_PICKS };
+// The Fenix A320 pages draw themselves, so there are no buttons to lay out.
+const A320_PAGE = { id: 'a320', name: 'A320', icon: 'plane', header: 'a320', columns: 3, rows: 6, fader: { type: 'volume' }, keys: {} };
+
+module.exports = { A320_PAGE, defaults, THEME, VISUAL, LOOK, UPDATE, APP_PICKS };

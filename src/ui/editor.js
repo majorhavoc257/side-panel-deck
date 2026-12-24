@@ -154,6 +154,7 @@ const comboName = (keys) => keys.map((c) => (MODS.find(([m]) => m === c) || KEY_
 /* ---- Panels ---- */
 
 function buttonPanel() {
+  if (page().header === 'a320') return [h('p', { class: 'msg' }, 'The Fenix A320 pages are ready made, so there are no buttons to edit here. The deck opens them when the Fenix is loaded. Under Page you can rename, move or delete them.')];
   let k = key();
   if (!k) {
     return [h('p', { class: 'msg' }, 'This slot is empty. Choose what a button here should do.'),
@@ -206,9 +207,9 @@ function pagePanel() {
   const move = (d) => { config.pages.splice(i + d, 0, ...config.pages.splice(i, 1)); save(); draw(); };
   return [
     field('Name', input(p.name, (v) => { p.name = v; drawPages(); })),
-    h('div', { class: 'two' }, size('Columns', 'columns', 2, 6), size('Rows', 'rows', 2, 9)),
-    field('Top of the page', select([['clock', 'Clock'], ['media', 'Now playing'], ['sim', 'Flight data']], p.header, (v) => { p.header = v; })),
-    field('Slider', select([['volume', 'Volume'], ...lights], p.fader.type === 'light' ? p.fader.entity : 'volume', (v) => { p.fader = v === 'volume' ? { type: 'volume' } : { type: 'light', entity: v }; })),
+    p.header === 'a320' ? null : h('div', { class: 'two' }, size('Columns', 'columns', 2, 6), size('Rows', 'rows', 2, 9)),
+    field('Top of the page', select([['clock', 'Clock'], ['media', 'Now playing'], ['sim', 'Flight data'], ['a320', 'Fenix A320 cockpit (whole page)']], p.header, (v) => { p.header = v; })),
+    p.header === 'a320' ? null : field('Slider', select([['volume', 'Volume'], ...lights], p.fader.type === 'light' ? p.fader.entity : 'volume', (v) => { p.fader = v === 'volume' ? { type: 'volume' } : { type: 'light', entity: v }; })),
     field('Switch to this page when a program starts', input(p.openWith, (v) => { if (v.trim()) p.openWith = v; else delete p.openWith; }, { placeholder: 'FlightSimulator2024.exe' })),
     h('div', { class: 'row' }, i > 0 ? btn('Move left', () => move(-1)) : null, i < config.pages.length - 1 ? btn('Move right', () => move(1)) : null,
       config.pages.length > 1 ? btn('Delete page', () => withUndo(`${p.name} deleted`, () => { config.pages.splice(i, 1); pageId = config.pages[Math.max(0, i - 1)].id; }), 'warn') : null),
@@ -306,6 +307,7 @@ function drawPages() {
 }
 
 function drawPreview() {
+  if (page().header === 'a320') { $('#preview').replaceChildren(h('p', { class: 'msg', style: 'padding:24px' }, 'Fenix A320 cockpit')); return; }
   const grid = buildGrid(page(), status);
   for (const el of grid.children) {
     const n = Number(el.dataset.slot);

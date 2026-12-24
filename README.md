@@ -21,6 +21,12 @@ The Flight page opens when the sim starts and goes back when it closes. Buttons 
 SimConnect, so no key bindings are needed. Some add-on airliners have their own
 cockpit logic and may ignore some of the standard controls.
 
+FENIX A320
+When the Fenix A318, A319, A320 or A321 is loaded in Flight Simulator, the deck opens its A320 page: autopilot,
+two overhead pages, radio, pedestal and MCDU. Tap the upper or lower half of a switch, or the left or right side of
+a knob, to move it one step. Drag a knob to turn it. Gear, engine masters and guarded switches need a press and hold.
+The panel lighting follows the OVHD INTEG LT knob in the aircraft. This is not made or supported by Fenix.
+
 UPDATES
 The deck checks its GitHub releases every half hour. A new version is downloaded,
 checked against its fingerprint and started once the deck has been untouched for a

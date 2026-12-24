@@ -16,6 +16,7 @@ const HEADERS = {
 };
 
 function buildPage(page) {
+  if (page.header === 'a320') { const cockpit = buildCockpit(page, status); cockpit.cockpit.paint(); return cockpit; }
   const el = document.createElement('section');
   el.className = 'page';
   el.dataset.id = page.id;
@@ -259,6 +260,8 @@ function paint() {
   const page = pageOf(current);
   if (!page || !view) return;
   document.body.dataset.header = page.header;
+  document.body.classList.toggle('cockpit', page.header === 'a320');
+  if (view.cockpit) { view.cockpit.paint(); return; }
   document.body.classList.toggle('playing', !!status.media?.playing);
   document.body.classList.toggle('tinted', config.look.albumTint);
   const canvas = spectrumCanvas(), live = !!wantsSpectrum();
@@ -382,7 +385,7 @@ function finish(t) {
   t.el?.classList.remove('down');
   if (t.mode === 'hold' && t.sent) { api.key(t.page, t.slot, 'up'); t.sent = false; }
 }
-function letGo() { for (const t of touches.values()) { finish(t); t.dead = true; } }
+function letGo() { view?.cockpit?.release(); for (const t of touches.values()) { finish(t); t.dead = true; } }
 
 stage.addEventListener('pointerdown', (e) => {
   if (e.button) return;
@@ -471,9 +474,15 @@ for (const type of ['pointerup', 'pointercancel']) faderEl.addEventListener(type
 /* ---- Start ---- */
 
 let noticeTimer;
-api.onNotice((m) => { const n = $('#notice'); n.textContent = m; n.classList.add('show'); clearTimeout(noticeTimer); noticeTimer = setTimeout(() => n.classList.remove('show'), 4000); });
+function notice(m) { const n = $('#notice'); n.textContent = m; n.classList.add('show'); clearTimeout(noticeTimer); noticeTimer = setTimeout(() => n.classList.remove('show'), 4000); }
+api.onNotice(notice);
 let queuedPaint = 0, shownPages = '';
-api.onStatus((patch) => { applyStatus(status, patch); if (!queuedPaint) queuedPaint = requestAnimationFrame(() => { queuedPaint = 0; paint(); }); });
+api.onStatus((patch) => {
+  const boarded = patch.fenix?.ready && !status.fenix.ready;
+  applyStatus(status, patch);
+  if (boarded) setTimeout(() => { if (motion() !== 'off') view?.cockpit?.lightTest(); }, 700); // after the page has opened
+  if (!queuedPaint) queuedPaint = requestAnimationFrame(() => { queuedPaint = 0; paint(); });
+});
 api.onPage((id) => show(id, { tell: false }));
 api.onPowerUp(powerUp);
 api.onConfig((c) => {

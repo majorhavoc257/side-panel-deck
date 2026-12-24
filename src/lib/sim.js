@@ -45,6 +45,7 @@ class Sim extends EventEmitter {
       handle.requestDataOnSimObject(i, i, SimConnectConstants.OBJECT_ID_USER, SimConnectPeriod.SIM_FRAME,
         DataRequestFlag.DATA_REQUEST_FLAG_CHANGED, 0, 5);
     });
+    this.emit('attached', handle);
     this.emit('connected', true);
   }
 

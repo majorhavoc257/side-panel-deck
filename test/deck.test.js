@@ -1,8 +1,11 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { EventEmitter } = require('events');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const { downEvents, upEvents, textEvents } = require('../src/lib/keys');
-const { clean } = require('../src/lib/store');
+const { clean, Store } = require('../src/lib/store');
 const { defaults } = require('../src/lib/defaults');
 const { HomeAssistant } = require('../src/lib/homeassistant');
 const { Sim } = require('../src/lib/sim');
@@ -96,4 +99,84 @@ test('WLED segments follow the main switch, and switch without surprises', async
   assert.deepStrictEqual(sent.splice(0), [['light.tv', 'turn_off'], ['light.tv_main', 'turn_off']]);
   ha.entities['light.tv'].state = 'off'; ha.entities['light.tv_1'].state = 'off';
   assert.strictEqual(ha.view('light.tv_main').state, 'off');
+});
+
+/* ---- Fenix A320 ---- */
+
+function fakeSim() {
+  let packet = 0;
+  const handle = Object.assign(new EventEmitter(), {
+    vars: {}, ids: {}, writes: [],
+    addToDataDefinition(id, name) { this.ids[id] = name.slice(2); return ++packet; },
+    requestDataOnSimObject(id) { this.tell(id); return ++packet; },
+    setDataOnSimObject(id, _o, { buffer }) { const v = buffer.getBuffer().readDoubleLE(0); this.vars[this.ids[id]] = v; this.writes.push([this.ids[id], v]); setImmediate(() => this.tell(id)); return ++packet; },
+    tell(id) { const v = this.vars[this.ids[id]] ?? 0; this.emit('simObjectData', { requestID: id, data: { readFloat64: () => v } }); },
+    set(name, v) { this.vars[name] = v; const id = Object.keys(this.ids).find((k) => this.ids[k] === name); if (id) this.tell(Number(id)); },
+  });
+  return handle;
+}
+const { Fenix } = require('../src/lib/fenix');
+const A320 = require('../src/ui/a320');
+
+test('Fenix: found by its type, reads follow, and switches, buttons and knobs each move their own way', async () => {
+  const handle = fakeSim(), f = new Fenix({ WebSocketImpl: null });
+  const seen = []; f.on('ready', (r) => seen.push(r));
+  f.attach(handle);
+  assert.strictEqual(Object.keys(handle.ids).length, 1); // nothing else is asked for in other aircraft
+  await assert.rejects(f.act({ do: 'flip', name: 'S_OH_ELEC_BAT1' }), /not loaded/);
+  handle.set('N_CONFIG_AIRCRAFT_TYPE', 3);
+  assert.deepStrictEqual(seen, [true]);
+  assert.strictEqual(Object.keys(handle.ids).length, f.reads.length);
+  await f.act({ do: 'flip', name: 'S_OH_ELEC_BAT1' }); await f.act({ do: 'flip', name: 'S_OH_ELEC_BAT1' });
+  handle.set('S_FCU_AP1', 4);
+  await Promise.all([f.act({ do: 'press', name: 'S_FCU_AP1' }), f.act({ do: 'press', name: 'S_FCU_AP1' })]);
+  handle.set('E_FCU_SPEED', 40);
+  await Promise.all([1, 1, 3].map((by) => f.act({ do: 'step', name: 'E_FCU_SPEED', by })));
+  await f.act({ do: 'step', name: 'E_FCU_SPEED', by: -500 });
+  const of = (n) => handle.writes.filter(([k]) => k === n).map(([, v]) => v);
+  assert.deepStrictEqual(of('S_OH_ELEC_BAT1'), [1, 0]);
+  assert.deepStrictEqual(of('S_FCU_AP1'), [5, 6, 7, 8]);
+  assert.deepStrictEqual(of('E_FCU_SPEED'), [41, 42, 45, 25]);
+  handle.writes.length = 0;
+  await f.act({ do: 'press', name: 'S_ECAM_EMER_CANCEL', cover: true });
+  assert.deepStrictEqual(handle.writes, [['S_ECAM_EMER_CANCEL_Cover', 1], ['S_ECAM_EMER_CANCEL', 1], ['S_ECAM_EMER_CANCEL', 2], ['S_ECAM_EMER_CANCEL_Cover', 0]]);
+  await assert.rejects(f.act({ do: 'set', name: 'N_FCU_SPEED', value: 1 }), /Unknown/);
+  await assert.rejects(f.act({ do: 'set', name: 'S_FC_FLAPS', value: 'x' }), /usable/);
+  handle.set('N_CONFIG_AIRCRAFT_TYPE', 0);
+  assert.deepStrictEqual(seen, [true, false]);
+  f.detach();
+});
+test('Fenix: the MCDU screen arrives and keys are pressed and released', async () => {
+  const sent = [], posts = [];
+  class Socket { constructor(url, protocol) { Socket.last = this; Object.assign(this, { url, protocol }); } send(m) { sent.push(JSON.parse(m)); } close() {} }
+  const f = new Fenix({ WebSocketImpl: Socket, fetchImpl: async (url, o) => { posts.push([url, JSON.parse(o.body).variables]); return { ok: true, status: 200, json: async () => ({}) }; } });
+  const handle = fakeSim(); f.attach(handle); handle.set('N_CONFIG_AIRCRAFT_TYPE', 3);
+  const say = (m) => Socket.last.onmessage({ data: JSON.stringify(m) });
+  Socket.last.onopen(); say({ type: 'connection_ack' }); say({ type: 'ping' });
+  assert.deepStrictEqual(sent.map((m) => m.type), ['connection_init', 'subscribe', 'pong']);
+  say({ type: 'next', payload: { data: { dataRefs: [{ name: 'aircraft.mcdu1.display', value: '<root><title>gINIT</title><line>sFROM/TO</line><line>clEGLL/&amp;gOK</line><scratchpad>wABC</scratchpad></root>' }] } } });
+  assert.deepStrictEqual(f.report().mcdu, { connected: true, screen: ['INIT', 'FROM/TO', 'EGLL/ΔOK', 'ABC'] });
+  await f.act({ do: 'mcdu', name: 'S_CDU1_KEY_A' });
+  assert.deepStrictEqual(posts.map(([u, v]) => [u, v.name, v.value]), [1, 0].map((v) => ['http://127.0.0.1:8083/graphql', 'system.switches.S_CDU1_KEY_A', v]));
+  await assert.rejects(f.act({ do: 'mcdu', name: 'S_OTHER' }), /Unknown/);
+  f.detach();
+});
+test('A320 pages: draw at any value, and every touch area is on the board and big enough', () => {
+  for (const [sub] of A320.SUBS) {
+    for (const glow of [0, 0.5, 1]) {
+      const b = A320.board(sub, glow, { tabs: [{ id: 'a', name: 'A&B', icon: '', on: true }], version: '1' });
+      for (const v of [0, 1, -800, 0.5, 124350]) { const S = A320.reader({ ready: true, values: new Proxy({}, { get: () => v }), mcdu: null }); assert.ok(!/NaN|undefined/.test(b.still + b.live.map((d) => d(S)).join('')), `${sub} at ${v}`); }
+      for (const h of b.hits) assert.ok(h.x > -20 && h.y > -20 && h.x + h.w < 740 && h.y + h.h <= 1921 && h.w >= 58 && h.h >= 44, `${sub} ${h.name} ${h.w}x${h.h}`);
+    }
+  }
+});
+test('An existing deck gets the A320 page once, next to its flight page', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deck-')), store = new Store(dir);
+  const old = require('../src/lib/defaults').defaults();
+  fs.writeFileSync(store.file, JSON.stringify(old));
+  const c = store.load();
+  assert.deepStrictEqual(c.pages.map((p) => p.id), ['media', 'lights', 'flight', 'a320']);
+  assert.strictEqual(Object.keys(c.pages[2].keys).length, Object.keys(old.pages[2].keys).length);
+  c.pages.pop(); store.save(c);
+  assert.deepStrictEqual(store.load().pages.map((p) => p.id), ['media', 'lights', 'flight']);
 });

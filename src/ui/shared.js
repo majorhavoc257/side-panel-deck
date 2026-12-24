@@ -3,10 +3,11 @@ const svg = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor
 const rgb = (c) => `rgb(${c.join(' ')})`;
 
 function applyStatus(status, patch) {
-  const { changed, simValues, ...rest } = patch;
+  const { changed, simValues, fenixValues, ...rest } = patch;
   Object.assign(status, rest);
   if (changed) for (const [id, s] of Object.entries(changed)) { if (s) status.entities[id] = s; else delete status.entities[id]; }
   if (simValues) Object.assign(status.sim.values, simValues);
+  if (fenixValues) Object.assign(status.fenix.values, fenixValues);
 }
 // Album glass looks best with its own colors, so they stand in for any color still at its default.
 const STOCK = { bg: '#06080b', active: '#38a8ff', sim: '#35e08a', light: '#ffb224' };
