@@ -1,0 +1,46 @@
+SIDE PANEL DECK
+
+A touchscreen button deck for a portrait display. Everything runs on this PC.
+
+START
+1. Open "Side Panel Deck.exe". The deck fills the portrait touch screen.
+2. To edit buttons, tap the gear on the deck or click the tray icon by the clock.
+3. To open it at sign-in, tick Settings > Start with Windows.
+
+IF TOUCHES LAND ON THE WRONG SCREEN
+Press Win+R, run tabletpc.cpl, click Setup, choose Touch input. Press Enter until
+the message shows on the small display, tap it there, then press Esc.
+
+CONNECT THE LIGHTS
+In Home Assistant open your profile, then Security, and create a long-lived access
+token. Paste it into Settings in the deck editor and click Connect. It is stored
+encrypted for your Windows account.
+
+FLIGHT SIMULATOR 2024
+The Flight page opens when the sim starts and goes back when it closes. Buttons use
+SimConnect, so no key bindings are needed. Some add-on airliners have their own
+cockpit logic and may ignore some of the standard controls.
+
+UPDATES
+The deck checks its GitHub releases every half hour. A new version is downloaded,
+checked against its fingerprint and started once the deck has been untouched for a
+minute and the sim is closed. Your layout is kept. If a new version cannot start,
+the deck goes back to the one before. Turn this off, or check now, in Settings.
+
+ALBUM COVERS
+Apple Music often gives Windows a blank square instead of the cover. When it does,
+the deck sends the song title and artist to Apple's public iTunes search to find the
+real one. You can turn this off in Settings.
+
+LET CLAUDE HELP
+1. In the deck editor, tick Settings > Let Claude connect to this deck.
+2. Open side-panel-deck.mcpb with the Claude desktop app and click Install.
+Claude can then see the deck, read its log, change buttons, and press media, light,
+flight and app buttons. It cannot press buttons that send keys, type text, open
+files or run several steps. It works only on this PC. Untick the box to stop it.
+
+GOOD TO KNOW
+- Buttons cannot press keys in a program that runs as administrator unless the deck
+  is run as administrator too.
+- Your layout is saved in %APPDATA%\Side Panel Deck\deck.json.
+- To quit, right-click the tray icon.

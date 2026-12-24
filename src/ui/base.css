@@ -1,0 +1,28 @@
+@font-face { font-family: B612; src: url(fonts/b612-latin-400-normal.woff2); font-weight: 400; }
+@font-face { font-family: B612; src: url(fonts/b612-latin-700-normal.woff2); font-weight: 700; }
+* { box-sizing: border-box; margin: 0; }
+:root { --bg: #06080b; --active: #38a8ff; --sim: #35e08a; --light: #ffb224; --legend: #dfe6ec; --dim: #8a96a3; }
+body { font-family: B612, 'Segoe UI', sans-serif; color: var(--legend); background: var(--bg); user-select: none; }
+button { font: inherit; color: inherit; border: 0; background: none; }
+
+/* One key. --u is the size unit, so the editor can draw the same key smaller. */
+.grid { display: grid; gap: calc(1.5 * var(--u)); grid-template-columns: repeat(var(--cols), 1fr); grid-template-rows: repeat(var(--rows), 1fr); }
+.key { --c: var(--active); position: relative; overflow: hidden; min-width: 0; min-height: 0; padding: calc(1.2 * var(--u)); border-radius: calc(var(--round, 1.8) * var(--u));
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(1.4 * var(--u));
+  background: #11161c; box-shadow: inset 0 1px 0 #232c36, inset 0 -2px 0 #0a0d11; transition: transform .16s cubic-bezier(.2, 1.6, .4, 1); }
+.key svg, .key img { position: relative; width: calc(8 * var(--u)); height: calc(8 * var(--u)); flex: none; transition: color .25s, filter .25s; }
+.key img { object-fit: contain; }
+.cols4 .key svg, .cols4 .key img { width: calc(6.2 * var(--u)); height: calc(6.2 * var(--u)); }
+.key .label { position: relative; font-size: calc(2.7 * var(--u)); line-height: 1.15; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: color .25s; }
+.cols4 .key .label { font-size: calc(2.4 * var(--u)); }
+.key .read { position: relative; font-weight: 700; font-size: calc(3.6 * var(--u)); color: var(--c); margin-top: calc(-.6 * var(--u)); }
+.key::before { content: ''; position: absolute; inset: 0; opacity: 0; transition: opacity .35s;
+  background: radial-gradient(120% 95% at 50% 108%, color-mix(in srgb, var(--c) 72%, transparent), color-mix(in srgb, var(--c) 16%, transparent) 70%); }
+.key::after { content: ''; position: absolute; inset: 0; border-radius: inherit; opacity: 0; transition: opacity .25s; box-shadow: inset 0 0 0 calc(.3 * var(--u)) var(--c); }
+.key.lit::before { opacity: calc(var(--level, 1) * var(--glow, 1)); }
+.key.lit::after { opacity: 1; }
+.key.lit { color: #fff; }
+.key.lit svg { filter: drop-shadow(0 0 calc(1.4 * var(--glow, 1) * var(--u)) var(--c)); }
+.key.gone { opacity: .38; }
+.key.empty { background: none; box-shadow: inset 0 0 0 1px #171d24; color: #38424d; }
+.key.empty svg { width: calc(4 * var(--u)); height: calc(4 * var(--u)); }
