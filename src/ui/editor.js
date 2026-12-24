@@ -6,15 +6,6 @@ const key = () => page().keys[slot];
 
 /* ---- Small builders ---- */
 
-function h(tag, props = {}, ...kids) {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(props)) {
-    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-    else if (k === 'class') el.className = v; else if (k in el) el[k] = v; else el.setAttribute(k, v);
-  }
-  el.append(...kids.filter((k) => k !== null && k !== undefined));
-  return el;
-}
 const field = (name, input) => h('label', { class: 'f' }, h('span', {}, name), input);
 const btn = (name, onclick, cls = '') => h('button', { type: 'button', class: `b ${cls}`, onclick }, name);
 const input = (value, set, props = {}) => h('input', { value: value ?? '', oninput: (e) => { set(e.target.value); save(); }, ...props });
@@ -227,6 +218,34 @@ function resize(p, prop, v) {
   p.keys = next;
 }
 
+function groupsPanel() {
+  const all = Object.entries(status.entities).filter(([id]) => /^light\.\w/.test(id)).map(([id, e]) => [id, e.name]).sort((a, b) => a[1].localeCompare(b[1]));
+  if (!all.length) return [h('p', { class: 'msg' }, 'Connect Home Assistant under Settings to group your lights.')];
+  return [
+    h('p', { class: 'msg' }, 'A group switches, dims and colors several lights together. To put one on a page, select a slot, choose Home Assistant and pick the group.'),
+    ...config.groups.map((g) => h('div', { class: 'step' },
+      field('Name', input(g.name, (v) => {
+        for (const p of config.pages) for (const k of Object.values(p.keys)) if (k.action?.entity === g.id && k.label === g.name) k.label = v; // its buttons follow, unless they were named by hand
+        g.name = v;
+      })),
+      lightList(g, all),
+      h('div', { class: 'row' }, btn('Delete group', () => withUndo(`${g.name} deleted`, () => { config.groups = config.groups.filter((x) => x !== g); }), 'warn')))),
+    h('div', { class: 'row' }, btn('New group', () => { config.groups.push({ id: `light.~${Date.now().toString(36)}`, name: `Group ${config.groups.length + 1}`, members: [] }); save(); draw(); }, 'main')),
+  ];
+}
+function lightList(g, all) {
+  const list = h('div', { class: 'list' }), count = h('span');
+  const fill = (q = '') => {
+    count.textContent = g.members.length ? `${g.members.length} light${g.members.length > 1 ? 's' : ''}` : 'Pick at least one light. An empty group is not kept.';
+    const rows = all.filter(([id, name]) => `${name} ${id}`.toLowerCase().includes(q.toLowerCase())).sort((a, b) => g.members.includes(b[0]) - g.members.includes(a[0]));
+    list.replaceChildren(...rows.map(([id, name]) => h('label', { class: 'check', style: 'padding:9px 12px' }, h('input', { type: 'checkbox', checked: g.members.includes(id), onchange: (e) => {
+      g.members = e.target.checked ? [...g.members, id] : g.members.filter((m) => m !== id); save(); count.textContent = `${g.members.length} light${g.members.length === 1 ? '' : 's'}`;
+    } }), name)));
+  };
+  fill();
+  return h('div', { class: 'f' }, count, h('input', { placeholder: 'Search lights', 'aria-label': 'Search lights', oninput: (e) => fill(e.target.value) }), list);
+}
+
 function settingsPanel() {
   const token = h('input', { type: 'password', placeholder: info.hasToken ? 'Saved. Paste a new one to replace it' : 'Paste the token here', autocomplete: 'off' });
   const url = h('input', { value: config.ha.url, placeholder: 'http://192.168.0.10:8123' });
@@ -285,7 +304,8 @@ function visualizerForm() {
     h('div', { class: 'two' }, slider('Number of bars', v, 'bars', 12, 96), slider('Sensitivity', v, 'boost', 30, 250)),
     h('div', { class: 'two' }, slider('Brightness', v, 'bright', 20, 200), slider('Smoothness', v, 'smooth', 0, 95)),
     ['bars', 'mirror'].includes(v.style) ? check('Show peak markers', v.peaks, (x) => { v.peaks = x; }) : null,
-    config.motion !== 'full' ? h('p', { class: 'msg' }, 'The visualizer only runs when Animations is set to Full.') : h('p', { class: 'msg' }, 'It pauses while Flight Simulator is running, to save frame rate.'),
+    config.motion !== 'full' ? h('p', { class: 'msg' }, 'The visualizer only runs when Animations is set to Full.') : h('p', { class: 'msg' }, 'If Flight Simulator needs every bit of your graphics card, turn it off for the sim.'),
+    check('Keep it running while Flight Simulator is open', v.sim, (x) => { v.sim = x; }),
   ].filter(Boolean);
 }
 function updateRow(u) {
@@ -336,7 +356,7 @@ function draw() {
   drawPages(); drawPreview();
   for (const b of document.querySelectorAll('#right nav button')) b.classList.toggle('on', b.dataset.tab === tab);
   const top = panel.scrollTop;
-  panel.replaceChildren(...{ button: buttonPanel, page: pagePanel, settings: settingsPanel }[tab]().filter(Boolean));
+  panel.replaceChildren(...{ button: buttonPanel, page: pagePanel, groups: groupsPanel, settings: settingsPanel }[tab]().filter(Boolean));
   panel.scrollTop = top;
 }
 for (const b of document.querySelectorAll('#right nav button')) b.onclick = () => { tab = b.dataset.tab; panel.scrollTop = 0; draw(); };

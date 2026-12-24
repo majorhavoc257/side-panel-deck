@@ -1,5 +1,15 @@
 // Drawing a key and deciding whether it is lit. Used by the deck and the editor.
 const svg = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ICONS['circle-dot']}</svg>`;
+// Builds an element. Text goes in as text, so names from outside cannot turn into markup.
+function h(tag, props = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'class') el.className = v; else if (k in el) el[k] = v; else el.setAttribute(k, v);
+  }
+  el.append(...kids.filter((k) => k !== null && k !== undefined));
+  return el;
+}
 const rgb = (c) => `rgb(${c.join(' ')})`;
 
 function applyStatus(status, patch) {

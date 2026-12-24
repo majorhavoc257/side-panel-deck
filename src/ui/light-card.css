@@ -1,0 +1,40 @@
+#card { position: fixed; inset: 0; z-index: 5; background: #000a; display: flex; align-items: center; padding: 3vw; }
+#card[hidden], #card [hidden] { display: none; }
+#card .sheet { width: 100%; max-height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 3vw; padding: 4vw; border-radius: 6vw; font-size: 3.7vw;
+  background: color-mix(in srgb, var(--bg) 82%, #6d8a96); box-shadow: 0 0 0 .2vw #ffffff26, 0 4vw 14vw #000; animation: card-in .22s cubic-bezier(.2, 1.2, .4, 1); }
+@keyframes card-in { from { transform: scale(.92); opacity: 0; } }
+.still #card .sheet { animation: none; }
+#card .top { display: flex; align-items: center; gap: 2.5vw; }
+#card .top b { flex: 1; min-width: 0; font-size: 6vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#card .top button { width: 13vw; height: 13vw; border-radius: 50%; display: grid; place-items: center; background: #ffffff1c; }
+#card .top svg { width: 6.5vw; }
+#card .lit .power { background: var(--light); color: #10181c; }
+#card p { color: var(--dim); line-height: 1.4; }
+#card .parts, #card .pick { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 1.6vw; }
+#card .chip { min-height: 11vw; min-width: 0; padding: 1vw 2vw; border-radius: 3vw; background: #ffffff17; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; }
+#card .chip.on { background: #fff; color: #10181c; font-weight: 700; }
+#card .chip:active, #card .wide:active { transform: scale(.96); }
+#card .bar { position: relative; flex: none; height: 14vw; border-radius: 4vw; overflow: hidden; display: flex; align-items: center; justify-content: space-between; padding: 0 4vw; background: #ffffff17; touch-action: none; }
+#card .bar i { position: absolute; inset: 0; transform-origin: left; background: #ffffff5c; }
+#card .bar span, #card .bar b { position: relative; pointer-events: none; }
+#card .bar b { font-size: 5vw; }
+#card .body { display: flex; flex-direction: column; gap: 3vw; min-height: 0; height: 150vw; }
+#card .wheel { position: relative; flex: none; align-self: center; width: 78vw; height: 78vw; border-radius: 50%; touch-action: none;
+  background: radial-gradient(closest-side, #fff, transparent), conic-gradient(red, #ff0, #0f0, #0ff, #00f, #f0f, red); }
+#card .wheel i { position: absolute; width: 11vw; height: 11vw; margin: -5.5vw; border-radius: 50%; border: 1vw solid #fff; box-shadow: 0 .5vw 3vw #000a; pointer-events: none; }
+#card .dots { display: flex; justify-content: space-between; }
+#card .dots button { width: 7vw; height: 11vw; border-radius: 2.4vw; }
+#card .whites { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.6vw; }
+#card .whites button { height: 13vw; border-radius: 3vw; color: #10181c; }
+#card .running { display: flex; align-items: center; justify-content: space-between; gap: 3vw; }
+#card .running .chip { padding: 0 4vw; }
+#card .scroll { flex: 1; min-height: 0; overflow-y: auto; touch-action: none; display: flex; flex-direction: column; gap: 3vw; scrollbar-width: none; }
+#card .two { display: grid; grid-template-columns: 1fr 1fr; gap: 1.6vw; }
+#card .two .chip { min-height: 13vw; }
+#card .wide { flex: none; height: 14vw; border-radius: 4vw; background: #fff; color: #10181c; font-weight: 700; }
+#card .wide:disabled { opacity: .35; }
+#card .wide.warn { background: #ffffff17; color: #ff9384; }
+#notice { z-index: 6; }
+/* Shorter decks: everything still has to fit. */
+@media (min-aspect-ratio: 45/100) { #card .sheet { gap: 2.4vw; } #card .body { gap: 2.4vw; height: 100vw; } #card .wheel { width: 54vw; height: 54vw; } #card .chip { min-height: 9vw; } }
+@media (min-aspect-ratio: 62/100) { #card .sheet { font-size: 2.4vh; } #card .body { height: auto; flex: 1 1 60vh; } #card .wheel { width: 36vh; height: 36vh; } }

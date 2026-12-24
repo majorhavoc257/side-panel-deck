@@ -2,6 +2,8 @@ const { EventEmitter } = require('events');
 
 const DOMAINS = ['light', 'switch', 'scene', 'script', 'fan', 'input_boolean', 'media_player', 'cover', 'automation'];
 const slim = (s) => ({ name: s.attributes?.friendly_name || s.entity_id, state: s.state, brightness: s.attributes?.brightness ?? null, color: s.attributes?.rgb_color ?? null });
+const COLOR_MODES = ['hs', 'xy', 'rgb', 'rgbw', 'rgbww'];
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.round(Number(v) || 0)));
 
 // Live connection to Home Assistant. Emits 'status' (text state) and 'entities' (changed entities).
 class HomeAssistant extends EventEmitter {
@@ -11,6 +13,9 @@ class HomeAssistant extends EventEmitter {
     this.entities = {};
     this.mainOf = {}; // WLED segment -> its device's main light
     this.partsOf = {}; // WLED main light -> its segments
+    this.groups = {}; // light groups made in this app: light.~id -> { name, members }
+    this.raw = {}; // full state of lights, and of the numbers and lists that tune them
+    this.tuners = {}; // WLED light -> { palette, speed, intensity } entities
     this.status = 'off';
     this.pending = new Map();
     this.nextId = 1;
@@ -82,11 +87,13 @@ class HomeAssistant extends EventEmitter {
       if (p) msg.success === false ? p.reject(new Error(msg.error?.message || 'Home Assistant refused')) : p.resolve(msg.result);
     } else if (msg.type === 'event') {
       const { entity_id: id, new_state: state } = msg.event.data;
+      if (/^(light|number|select)\./.test(id)) { if (state) this.raw[id] = state; else delete this.raw[id]; this.emit('light', id); }
       if (!DOMAINS.includes(id.split('.')[0])) return;
       const next = state ? slim(state) : null;
       if (JSON.stringify(next) === JSON.stringify(this.entities[id] ?? null)) return;
       if (next) this.entities[id] = next; else delete this.entities[id];
       const touched = [id, this.mainOf[id], ...(this.partsOf[id] || [])].filter(Boolean);
+      for (const [g, { members }] of Object.entries(this.groups)) if (members.some((m) => touched.includes(m))) touched.push(g);
       this.emit('entities', Object.fromEntries(touched.map((e) => [e, this.view(e)])));
     }
   }
@@ -104,7 +111,26 @@ class HomeAssistant extends EventEmitter {
     }
   }
 
+  setGroups(groups) {
+    const gone = Object.keys(this.groups).filter((id) => !groups.some((g) => g.id === id));
+    this.groups = Object.fromEntries(groups.map((g) => [g.id, g]));
+    this.emit('entities', Object.fromEntries([...gone.map((id) => [id, null]), ...groups.map((g) => [g.id, this.view(g.id)])]));
+    this.emit('light');
+  }
+
+  // A group is on while any of its lights is, and shows their average brightness.
+  viewGroup({ name, members }) {
+    const all = members.map((m) => this.view(m)).filter((e) => e && e.state !== 'unavailable');
+    const lit = all.filter((e) => e.state === 'on'), bright = lit.map((e) => e.brightness).filter((b) => b !== null);
+    return {
+      name, state: !all.length ? 'unavailable' : lit.length ? 'on' : 'off',
+      brightness: bright.length ? Math.round(bright.reduce((a, b) => a + b, 0) / bright.length) : null,
+      color: lit.find((e) => e.color)?.color ?? null,
+    };
+  }
+
   view(id) {
+    if (this.groups[id]) return this.viewGroup(this.groups[id]);
     const e = this.entities[id];
     if (!e) return null;
     const off = { ...e, state: 'off', brightness: null };
@@ -120,31 +146,106 @@ class HomeAssistant extends EventEmitter {
     // Subscribe first so nothing changes unseen between the two requests.
     await this.request({ type: 'subscribe_events', event_type: 'state_changed' });
     const states = await this.request({ type: 'get_states' });
-    this.entities = {};
+    this.entities = {}; this.raw = {}; this.tuners = {};
+    for (const s of states) if (/^(light|number|select)\./.test(s.entity_id)) this.raw[s.entity_id] = s;
     for (const s of states) if (DOMAINS.includes(s.entity_id.split('.')[0])) this.entities[s.entity_id] = slim(s);
-    try { this.linkSegments((await this.request({ type: 'config/entity_registry/list_for_display' }))?.entities); } catch (e) { console.warn('WLED segments:', e.message); }
+    try {
+      const list = (await this.request({ type: 'config/entity_registry/list_for_display' }))?.entities || [];
+      this.linkSegments(list);
+      const wled = list.filter((e) => e.pl === 'wled' && /^(light|number|select)\./.test(e.ei)).map((e) => e.ei);
+      if (wled.length) this.linkTuners(await this.request({ type: 'config/entity_registry/get_entries', entity_ids: wled }));
+    } catch (e) { console.warn('WLED segments:', e.message); }
     this.delay = 3000;
     this.setStatus('connected');
-    this.emit('entities', Object.fromEntries(Object.keys(this.entities).map((id) => [id, this.view(id)])));
+    this.emit('entities', Object.fromEntries([...Object.keys(this.entities), ...Object.keys(this.groups)].map((id) => [id, this.view(id)])));
     this.beat = setInterval(() => this.request({ type: 'ping' }).catch(() => this.lost()), 30000);
   }
 
-  async call(entity, service, data = {}) {
-    const main = this.mainOf[entity], parts = this.partsOf[entity];
-    if (main || parts) {
-      const lit = this.view(entity).state === 'on';
-      if (service === 'toggle') service = lit ? 'turn_off' : 'turn_on';
-      if (service === 'turn_on' && !lit) {
-        // The whole light: every segment comes on. One segment: only that one, whatever was on before.
-        if (parts) await this.send(parts, 'turn_on');
-        else if (this.entities[main].state === 'off') {
-          await this.send(this.partsOf[main].filter((p) => p !== entity), 'turn_off');
-          await this.send(entity, 'turn_on', data);
-          return this.send(main, 'turn_on');
-        }
-      }
+  // WLED keeps palette, speed and intensity in entities of their own. Their unique ids end in the segment
+  // number, like the light's: <mac>_1 goes with <mac>_palette_1, <mac>_speed_1 and <mac>_intensity_1.
+  linkTuners(entries) {
+    const lights = {};
+    const known = Object.entries(entries || {}).filter(([, e]) => e?.unique_id);
+    for (const [id, e] of known) { const m = /^([^_]+)_(\d+)$/.exec(e.unique_id); if (m && id.startsWith('light.')) lights[`${m[1]}_${m[2]}`] = id; }
+    this.tuners = {};
+    for (const [id, e] of known) {
+      const m = /^([^_]+)_(palette|speed|intensity)_(\d+)$/.exec(e.unique_id), light = m && lights[`${m[1]}_${m[3]}`];
+      if (light) (this.tuners[light] ||= {})[m[2]] = id;
     }
-    return this.send(entity, service, data);
+  }
+
+  // The lights that really take a color: a group's members, a WLED light's segments, or the light itself.
+  leaves(id) {
+    return [...new Set((this.groups[id]?.members || [id]).flatMap((m) => this.partsOf[m] || [m]))].filter((l) => this.raw[l] && this.raw[l].state !== 'unavailable');
+  }
+
+  // Everything the light card shows. Null once the light is gone.
+  card(id) {
+    const now = this.view(id);
+    if (!now) return null;
+    const leaves = this.leaves(id), attr = (l) => this.raw[l].attributes || {}, modes = (l) => attr(l).supported_color_modes || [];
+    const lead = leaves.find((l) => this.view(l)?.state === 'on') || leaves[0], a = lead ? attr(lead) : {}, tune = this.tuners[lead] || {};
+    const value = (e) => (e && this.raw[e] && !Number.isNaN(Number(this.raw[e].state)) ? Number(this.raw[e].state) : null);
+    const main = this.partsOf[id] ? id : this.mainOf[id];
+    const fx = [...new Set(leaves.flatMap((l) => attr(l).effect_list || []))].filter((e) => e !== 'RSVD').sort((x, y) => x.localeCompare(y));
+    const palettes = tune.palette ? this.raw[tune.palette]?.attributes?.options || [] : [];
+    return {
+      id, ...now, gone: !leaves.length, group: this.groups[id]?.members || null, whole: main || null, parts: main ? this.partsOf[main] : [],
+      colors: leaves.some((l) => modes(l).some((m) => COLOR_MODES.includes(m))), whites: leaves.some((l) => modes(l).some((m) => m === 'color_temp' || COLOR_MODES.includes(m))),
+      dims: leaves.some((l) => modes(l).some((m) => m !== 'onoff')),
+      rgb: a.rgb_color || null, kelvin: a.color_mode === 'color_temp' ? a.color_temp_kelvin : null,
+      effects: fx, effect: a.effect || null, someEffects: fx.length > 0 && leaves.some((l) => !attr(l).effect_list?.length),
+      palettes: [...palettes].sort((x, y) => x.localeCompare(y)), palette: tune.palette ? this.raw[tune.palette]?.state : null,
+      speed: value(tune.speed), intensity: value(tune.intensity),
+    };
+  }
+
+  // One change from the light card.
+  async adjust(id, { on, brightness, rgb, kelvin, effect, palette, speed, intensity }) {
+    if (on !== undefined) return this.call(id, on ? 'turn_on' : 'turn_off');
+    if (brightness !== undefined) { const v = clamp(brightness, 0, 100); return v ? this.call(id, 'turn_on', { brightness_pct: v }) : this.call(id, 'turn_off'); }
+    if (Array.isArray(rgb) && rgb.length === 3) return this.call(id, 'turn_on', { rgb_color: rgb.map((v) => clamp(v, 0, 255)) });
+    if (kelvin !== undefined) return this.call(id, 'turn_on', { color_temp_kelvin: clamp(kelvin, 2000, 6500) });
+    if (typeof effect === 'string') return this.call(id, 'turn_on', { effect });
+    const tune = (what) => this.leaves(id).map((l) => this.tuners[l]?.[what]).filter(Boolean);
+    if (typeof palette === 'string') { const to = tune('palette').filter((e) => this.raw[e]?.attributes?.options?.includes(palette)); if (to.length) return this.send(to, 'select_option', { option: palette }); }
+    for (const [what, v] of Object.entries({ speed, intensity })) if (v !== undefined) { const to = tune(what); if (to.length) return this.send(to, 'set_value', { value: clamp(v, 0, 255) }); }
+  }
+
+  async call(entity, service, data = {}) {
+    const group = this.groups[entity];
+    if (!group && !this.mainOf[entity] && !this.partsOf[entity]) return this.send(entity, service, data);
+    const isOn = (id) => this.view(id)?.state === 'on';
+    if (service === 'toggle') service = isOn(entity) ? 'turn_off' : 'turn_on';
+    let members = group ? group.members.filter((m) => this.entities[m]) : [entity];
+    if (group && !members.length) throw new Error(`None of the lights in ${group.name} can be found in Home Assistant`);
+    if (group && data.brightness_pct !== undefined && isOn(entity)) members = members.filter(isOn); // dimming a group leaves its dark lights dark
+    const plain = [], wled = new Map();
+    for (const id of members) {
+      const main = this.partsOf[id] ? id : this.mainOf[id];
+      if (main) wled.set(main, [...new Set([...(wled.get(main) || []), ...(this.partsOf[id] || [id])])]);
+      else if (!data.effect || this.raw[id]?.attributes?.effect_list?.includes(data.effect)) plain.push(id);
+    }
+    const jobs = [...wled].map(([main, parts]) => this.callWled(main, parts, service, data));
+    if (plain.length) jobs.push(this.send(plain, service, data));
+    const failed = (await Promise.allSettled(jobs)).find((r) => r.status === 'rejected'); // one lost light must not stop the others
+    if (failed) throw failed.reason;
+  }
+
+  // Switches some or all segments of one WLED light.
+  async callWled(main, parts, service, data) {
+    const one = (list) => (list.length === 1 ? list[0] : list), isOn = (id) => this.view(id)?.state === 'on';
+    const whole = parts.length === this.partsOf[main].length, dark = this.entities[main].state === 'off';
+    if (service === 'turn_off') return this.send(whole ? main : one(parts), 'turn_off');
+    if (!whole) {
+      // Only the chosen segments come on, whatever was on before the light went dark.
+      if (dark) await this.send(this.partsOf[main].filter((p) => !parts.includes(p)), 'turn_off');
+      await this.send(one(parts), 'turn_on', data);
+      return dark ? this.send(main, 'turn_on') : undefined;
+    }
+    const { brightness_pct: level, ...rest } = data, lit = parts.filter(isOn).length;
+    if (Object.keys(rest).length || !lit || (level === undefined && lit < parts.length)) await this.send(parts, 'turn_on', rest);
+    if (dark || level !== undefined) return this.send(main, 'turn_on', level === undefined ? {} : { brightness_pct: level });
   }
 
   send(entity, service, data = {}) {

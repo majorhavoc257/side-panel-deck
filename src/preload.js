@@ -7,6 +7,9 @@ contextBridge.exposeInMainWorld('api', {
   fader: (page, value) => ipcRenderer.send('fader', { page, value }),
   ecam: (on) => ipcRenderer.send('ecam', on),
   fenix: (action) => ipcRenderer.send('fenix', action),
+  light: (id) => ipcRenderer.invoke('light', id),
+  adjust: (id, change) => ipcRenderer.send('adjust', { id, change }),
+  group: (g) => ipcRenderer.invoke('group', g),
   page: (id) => ipcRenderer.send('page', id),
   edit: (page, slot) => ipcRenderer.send('edit', { page, slot }),
   test: (action) => ipcRenderer.invoke('test', action),
@@ -18,5 +21,5 @@ contextBridge.exposeInMainWorld('api', {
   update: (what) => ipcRenderer.invoke('update', what),
   updatePage: () => ipcRenderer.invoke('update-page'),
   showDeck: () => ipcRenderer.send('show-deck'),
-  onConfig: on('config'), onChanged: on('changed'), onStatus: on('status'), onPage: on('page'), onSelect: on('select'), onNotice: on('notice'), onPowerUp: on('power-up'),
+  onConfig: on('config'), onChanged: on('changed'), onStatus: on('status'), onPage: on('page'), onLight: on('light'), onSelect: on('select'), onNotice: on('notice'), onPowerUp: on('power-up'),
 });

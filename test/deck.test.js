@@ -101,6 +101,45 @@ test('WLED segments follow the main switch, and switch without surprises', async
   assert.strictEqual(ha.view('light.tv_main').state, 'off');
 });
 
+test('light groups act as one light, WLED parts included', async () => {
+  const ha = new HomeAssistant(class {}), sent = [];
+  ha.send = async (id, service, data = {}) => { sent.push([id, service, data]); };
+  const light = (state, extra = {}) => ({ state, attributes: { supported_color_modes: ['rgb'], ...extra } });
+  const put = (id, s) => { ha.raw[id] = s; ha.entities[id] = { name: id, state: s.state, brightness: s.attributes.brightness ?? null, color: null }; };
+  put('light.tv_main', light('off', { supported_color_modes: ['brightness'] }));
+  put('light.tv', light('on', { effect_list: ['Solid', 'Rainbow', 'RSVD'], effect: 'Solid', brightness: 100 })); put('light.tv_1', light('on', { effect_list: ['Solid', 'Rainbow'] })); put('light.lamp', light('off'));
+  ha.raw['select.p0'] = { state: 'Default', attributes: { options: ['Default', 'Ocean'] } }; ha.raw['number.s1'] = { state: '128' };
+  ha.linkSegments([['light.tv_main', 'main'], ['light.tv', 'segment'], ['light.tv_1', 'segment']].map(([ei, tk]) => ({ ei, tk, di: 'd', pl: 'wled' })));
+  ha.linkTuners({ 'light.tv_main': { unique_id: 'aa' }, 'light.tv': { unique_id: 'aa_0' }, 'light.tv_1': { unique_id: 'aa_1' }, 'select.p0': { unique_id: 'aa_palette_0' }, 'number.s1': { unique_id: 'aa_speed_1' } });
+  ha.setGroups([{ id: 'light.~g', name: 'Mine', members: ['light.tv_1', 'light.lamp'] }]);
+  assert.strictEqual(ha.view('light.~g').state, 'off');
+
+  await ha.call('light.~g', 'toggle'); // the lamp and one half of a dark TV light
+  assert.deepStrictEqual(sent.splice(0).map(([id, s]) => `${id} ${s}`).sort(), ['light.lamp turn_on', 'light.tv turn_off', 'light.tv_1 turn_on', 'light.tv_main turn_on']);
+  ha.entities['light.tv_main'].state = 'on';
+  assert.strictEqual(ha.view('light.~g').state, 'on');
+  await ha.adjust('light.~g', { brightness: 30 }); // the lamp is off and stays off
+  assert.deepStrictEqual(sent.splice(0), [['light.tv_1', 'turn_on', { brightness_pct: 30 }]]);
+  await ha.adjust('light.~g', { effect: 'Rainbow' }); // the lamp has no effects
+  assert.deepStrictEqual(sent.splice(0), [['light.tv_1', 'turn_on', { effect: 'Rainbow' }]]);
+  await ha.adjust('light.tv_main', { rgb: [1, 2, 999] }); // the main light has no color of its own
+  await ha.adjust('light.tv_main', { brightness: 50 });
+  await ha.adjust('light.tv_main', { palette: 'Ocean' }); await ha.adjust('light.tv_main', { palette: 'nope' }); await ha.adjust('light.tv_main', { speed: 300 });
+  assert.deepStrictEqual(sent.splice(0), [[['light.tv', 'light.tv_1'], 'turn_on', { rgb_color: [1, 2, 255] }], ['light.tv_main', 'turn_on', { brightness_pct: 50 }],
+    [['select.p0'], 'select_option', { option: 'Ocean' }], [['number.s1'], 'set_value', { value: 255 }]]);
+  const card = ha.card('light.tv');
+  assert.deepStrictEqual([card.whole, card.parts, card.effects, card.palette, card.colors], ['light.tv_main', ['light.tv', 'light.tv_1'], ['Rainbow', 'Solid'], 'Default', true]);
+  assert.strictEqual(ha.card('light.~gone'), null);
+});
+test('a deleted light group takes its buttons with it', () => {
+  const button = (entity) => ({ action: { type: 'ha', entity } });
+  const c = clean({ groups: [{ id: 'light.~a', members: ['light.x', 'light.~b', 'switch.y'] }, { id: 'light.~b', members: [] }, { id: 'light.real', members: ['light.x'] }],
+    pages: [{ id: 'p', fader: { type: 'light', entity: 'light.~b' }, keys: { 0: button('light.~a'), 1: button('light.~b'), 2: button('light.x') } }] });
+  assert.deepStrictEqual(c.groups, [{ id: 'light.~a', name: 'Group', members: ['light.x'] }]);
+  assert.deepStrictEqual(Object.keys(c.pages[0].keys), ['0', '2']);
+  assert.strictEqual(c.pages[0].fader.type, 'volume');
+});
+
 /* ---- Fenix A320 ---- */
 
 function fakeSim() {

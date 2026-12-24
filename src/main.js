@@ -236,6 +236,38 @@ function onFader({ page, value }) {
   }
 }
 
+/* ---- Light card and groups ---- */
+
+let openLight = null, lightTimer = null; // the light whose card is open
+function showLight() {
+  if (!openLight || lightTimer) return;
+  lightTimer = setTimeout(() => { lightTimer = null; if (openLight) deck.webContents.send('light', ha.card(openLight)); }, 60);
+}
+
+// Creates a group with a button on the page, changes its lights, or deletes it. Returns its id.
+function saveGroup({ id, members = [], page, remove }) {
+  lastTouch = Date.now();
+  const next = structuredClone(config), old = next.groups.find((g) => g.id === id);
+  if (remove) next.groups = next.groups.filter((g) => g.id !== id);
+  else if (old) old.members = members;
+  else {
+    let n = 1;
+    while (next.groups.some((g) => g.name === `Group ${n}`)) n++;
+    id = `light.~${Date.now().toString(36)}`;
+    next.groups.push({ id, name: `Group ${n}`, members });
+    const p = next.pages.find((x) => x.id === page);
+    let slot = 0;
+    while (p.keys[slot]) slot++;
+    if (slot >= p.columns * p.rows && p.rows < 9) p.rows++;
+    if (slot < p.columns * p.rows) p.keys[slot] = { label: `Group ${n}`, icon: 'lightbulb', action: { type: 'ha', entity: id, service: 'toggle' } };
+    else notice(`${p.name} is full, so the group has no button yet. You can add one in the editor.`);
+  }
+  undo.length = 0;
+  saveConfig(next);
+  editor?.webContents.send('changed', config);
+  return remove ? null : id;
+}
+
 /* ---- Settings ---- */
 
 function readToken() {
@@ -245,6 +277,7 @@ function saveConfig(next) {
   config = clean(next);
   store.save(config);
   link.set(config.link);
+  ha.setGroups(config.groups);
   placeDeck();
   broadcast('config', config);
 }
@@ -403,6 +436,9 @@ function wire() {
   ipcMain.on('fenix', (_e, a) => onFenixTouch(a));
   ipcMain.on('ecam', (_e, on) => ecam.watch(on === true && fenix.ready));
   ipcMain.on('fader', (_e, f) => onFader(f));
+  ipcMain.handle('light', (_e, id) => { openLight = id || null; return id ? ha.card(id) : null; });
+  ipcMain.on('adjust', (_e, { id, change: c }) => { lastTouch = Date.now(); if (c && typeof c === 'object') ha.adjust(id, c).catch((e) => fail('light', e)); });
+  ipcMain.handle('group', (_e, g) => saveGroup(g));
   ipcMain.on('page', (_e, id) => { releaseAll(); status.page = id; });
   ipcMain.handle('update', (_e, what) => (what === 'install' ? applyUpdate() : updater.check(config.update.repo)));
   ipcMain.handle('update-page', () => { if (status.update.page) return apps.open(status.update.page); });
@@ -429,6 +465,8 @@ app.whenReady().then(() => {
     for (const [id, s] of Object.entries(changed)) if (s) status.entities[id] = s; else delete status.entities[id];
     broadcast('status', { changed });
   });
+  ha.on('light', showLight);
+  ha.setGroups(config.groups);
   ha.configure(config.ha.url, readToken());
 
   sim.on('attached', (handle) => fenix.attach(handle));

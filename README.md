@@ -15,6 +15,10 @@ CONNECT THE LIGHTS
 In Home Assistant open your profile, then Security, and create a long-lived access
 token. Paste it into Settings in the deck editor and click Connect. It is stored
 encrypted for your Windows account.
+Hold a light's button for half a second to open its card: brightness, a color wheel,
+whites, and for WLED also effects, speed, intensity and palettes. A WLED light with
+several segments lets you pick one part or all of them. Under Group you can put lights
+together; the group gets its own button. Rename groups under Light groups in the editor.
 
 FLIGHT SIMULATOR 2024
 The Flight page opens when the sim starts and goes back when it closes. Buttons use

@@ -36,7 +36,7 @@ function paintHeader(el, page) {
   text($('.time', el), timeText());
   if (page.header === 'clock') {
     text($('.day', el), new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }));
-    const lights = Object.values(page.keys).filter((k) => k.action?.type === 'ha' && k.action.entity.startsWith('light.'));
+    const lights = Object.values(page.keys).filter((k) => k.action?.type === 'ha' && /^light\.\w/.test(k.action.entity)); // groups would count twice
     const on = lights.filter((k) => status.entities[k.action.entity]?.state === 'on').length;
     text($('.info', el), !lights.length ? (page.id === 'lights' ? 'Tap an empty slot to add a light' : '') : status.ha.status === 'connected' ? (on ? `${on} light${on > 1 ? 's' : ''} on` : 'All lights off')
       : status.ha.status === 'connecting' ? 'Connecting to Home Assistant' : status.ha.status === 'off' ? 'Tap the gear to connect Home Assistant' : 'Home Assistant is offline');
@@ -160,10 +160,10 @@ window.listen = async () => {
 
 const spectrumCanvas = () => {
   const v = config.visual, header = pageOf(current)?.header;
-  if (v.style === 'off' || (v.place !== 'all' && header !== 'media')) return null;
+  if (v.style === 'off' || header === 'a320' || (v.place !== 'all' && header !== 'media')) return null;
   return v.place === 'panel' ? $('header.media canvas', view) : $('#backdrop');
 };
-const wantsSpectrum = () => analyser && motion() === 'full' && !calm() && spectrumCanvas();
+const wantsSpectrum = () => analyser && motion() === 'full' && (!calm() || config.visual.sim) && spectrumCanvas();
 function schedule() { if (!frame && wantsSpectrum()) frame = requestAnimationFrame(drawSpectrum); }
 function clearCanvas(c) { if (c?.width) c.getContext('2d').clearRect(0, 0, c.width, c.height); }
 
@@ -302,7 +302,7 @@ function show(id, { tell = true, from = 0 } = {}) {
   const page = pageOf(id);
   if (!page) return;
   if (id === current && view) { if (from) view.animate([{ transform: `translateX(${from}px)` }, { transform: 'none' }], { duration: 220, easing: 'ease-out' }); return; }
-  letGo();
+  letGo(); closeCard();
   const order = (x) => config.pages.findIndex((p) => p.id === x);
   const dir = order(id) > order(current) ? 1 : -1;
   for (const el of sliding) el.remove(); // a second change mid-slide starts clean
@@ -402,6 +402,9 @@ stage.addEventListener('pointerdown', (e) => {
   t.mode = key.press || 'tap';
   shockwave(e.clientX, e.clientY, getComputedStyle(el).getPropertyValue('--c'));
   if (t.mode === 'hold') { api.key(t.page, t.slot, 'down'); t.sent = true; }
+  if (t.mode === 'tap' && key.action?.type === 'ha' && key.action.entity.startsWith('light.')) {
+    t.wait = setTimeout(() => { t.repeated = true; el.classList.remove('down'); openCard(key.action.entity); }, 450);
+  }
   if (t.mode === 'repeat') {
     t.wait = setTimeout(() => { t.repeated = true; t.repeat = setInterval(() => api.key(t.page, t.slot, 'tap'), 90); }, 380);
   }
