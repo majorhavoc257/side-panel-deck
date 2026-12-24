@@ -104,9 +104,9 @@ const chime = () => tone([0, 0.9, 1.8].flatMap((t) => [[880, t, 0.35], [1175, t 
 /* ---- Screensaver ---- */
 
 const saverEl = document.querySelector('#saver');
-let lastTouch = Date.now(), saverStyle = '', wokeUp = false;
+let lastTouch = Date.now(), saverStyle = '', wokeUp = false, trying = false; // trying: shown from Settings, so it also runs with the sim open
 const saving = () => !saverEl.hidden;
-function wake() { lastTouch = Date.now(); if (!saving()) return false; saverEl.hidden = true; saverStyle = ''; document.body.classList.remove('saving'); schedule(); return true; }
+function wake() { lastTouch = Date.now(); if (!saving()) return false; saverEl.hidden = true; saverStyle = ''; trying = false; document.body.classList.remove('saving'); schedule(); return true; }
 function maybeSave(force) {
   const { after, style } = config.saver;
   if (!force && (!after || saving() || calm() || sheet || card || [...TIMERS.values()].some((t) => t.end || t.rang) || Date.now() - lastTouch < after * 60000)) return;
@@ -115,7 +115,7 @@ function maybeSave(force) {
 }
 function paintSaver(style = config.saver.style) {
   if (!saving()) return;
-  if (calm()) { wake(); return; }
+  if (calm() && !trying) { wake(); return; }
   const m = status.media?.playing ? status.media : null, kind = style === 'cover' && !m?.art ? 'clock' : style;
   if (kind !== saverStyle) {
     saverStyle = kind; saverEl.className = kind;
@@ -131,6 +131,7 @@ function paintSaver(style = config.saver.style) {
   const t = Date.now() / 60000;
   saverEl.querySelector('.float').style.transform = `translate(${Math.sin(t * 0.7) * 5}vw, ${Math.cos(t * 0.45) * 16}vw)`;
 }
+function previewSaver() { closeSheet(); closeCard(); trying = true; maybeSave(true); }
 // The touch that wakes the deck does nothing else.
 for (const type of ['pointerdown', 'pointermove', 'pointerup', 'click']) addEventListener(type, (e) => {
   if (type === 'pointerdown') wokeUp = wake();

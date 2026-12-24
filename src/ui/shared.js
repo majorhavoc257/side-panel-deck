@@ -52,6 +52,12 @@ function keyState(key, status) {
   if (a.type === 'mute') s.lit = !!(a.target === 'input' ? status.mic : status.audio)?.muted;
   if (a.type === 'media') s.lit = !!({ MediaPlay: status.media?.playing, Shuffle: status.media?.shuffle, Repeat: /^(track|list)$/i.test(status.media?.repeat) }[a.key]);
   if (a.type === 'output' && a.id) { const o = status.pc.outputs.find((x) => x.id === a.id); s.lit = !!o?.on; s.gone = !o && status.pc.outputs.length > 0; }
+  if (a.type === 'discord') {
+    const d = status.discord;
+    s.gone = d.status !== 'ready' || (a.act === 'leave' && !d.channel);
+    s.lit = !s.gone && !!{ mute: d.mute || d.deaf, deafen: d.deaf, join: !!d.channel && d.channel.id === a.channel }[a.act];
+    if (a.act !== 'join') s.color = '#ff6b5e';
+  }
   if (a.type === 'sound') s.lit = !!status.sounding?.has(a.file);
   if (a.type === 'ha') {
     const e = status.entities[a.entity];

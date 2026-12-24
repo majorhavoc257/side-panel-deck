@@ -79,3 +79,4 @@ input[type=color] { padding: 3px; height: 38px; width: 56px; cursor: pointer; } 
 #toast { position: fixed; z-index: 8; bottom: 22px; left: 50%; transform: translate(-50%, 90px); display: flex; gap: 18px; padding: 12px 18px; border-radius: 9px; background: var(--text); color: #14191d; max-width: 80vw; transition: transform .18s; } #toast.show { transform: translate(-50%, 0); } #toast button { font-weight: 700; text-decoration: underline; }
 @media (max-width: 1300px) { body { grid-template-columns: 150px 220px minmax(260px, 1fr) minmax(380px, 440px); } .items { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.todo { display: grid; grid-template-columns: 26px 1fr; gap: 10px; line-height: 1.45; } .todo > b { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: var(--field); } .todo > div { display: grid; gap: 8px; }

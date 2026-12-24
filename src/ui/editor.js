@@ -271,8 +271,10 @@ panel.onsubmit = (e) => e.preventDefault();
 
 const readSensors = () => api.sensors().then((s) => { sensors = s; if (view === 'settings' || page()?.keys[slot]?.show?.type === 'sensor') draw(); });
 api.onStatus((patch) => {
+  const was = status.discord.status;
   applyStatus(status, patch); post('onStatus', patch);
   if (patch.update && view === 'settings') $('#update')?.replaceChildren(...updateRow(patch.update));
+  if (patch.discord && patch.discord.status !== was) { servers = null; if (view === 'settings' && settingsTab === 'discord') draw(); }
   if (patch.ha) { haState(); if (patch.ha.status === 'connected') { readSensors(); drawShelf(); } }
   if (patch.media !== undefined) $('#wash').style.backgroundImage = status.media?.art ? `url("${status.media.art}")` : '';
 });
@@ -280,7 +282,7 @@ api.onStatus((patch) => {
 api.onChanged(take);
 api.onSelect((s) => {
   if (config.pages.some((p) => p.id === s.page)) pageId = s.page;
-  if (s.slot !== null && s.slot !== undefined) { slot = s.slot; view = 'button'; } else if (status.ha.status === 'off') { view = 'settings'; settingsTab = 'home'; } else view = 'page';
+  if (s.settings) { view = 'settings'; settingsTab = s.settings; } else if (s.slot !== null && s.slot !== undefined) { slot = s.slot; view = 'button'; } else if (status.ha.status === 'off') { view = 'settings'; settingsTab = 'home'; } else view = 'page';
   draw(); openPage();
 });
 api.load().then((s) => {

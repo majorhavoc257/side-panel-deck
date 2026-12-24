@@ -96,6 +96,19 @@ header.media:has(.prog) { flex-wrap: wrap; } .media .prog { width: 100%; padding
 .mixer-page .none { color: var(--dim); font-size: 4vw; padding: 6vw 1.5vw; }
 .glass .outs button:not(.on), .glass .rows .strip, .glass .home .strip { background: rgb(255 255 255 / var(--frost, 11%)); box-shadow: inset 0 0 0 .15vw #ffffff24; }
 
+/* Discord */
+.callhead { flex: none; min-height: 15vw; display: grid; align-content: center; gap: .8vw; padding: 0 14vw 0 1.5vw; } .callhead b { font-size: 6.4vw; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .callhead small { font-size: 3.6vw; color: var(--dim); }
+.doing { flex: none; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 2vw; } .doing[hidden] { display: none; }
+.doing .do { height: 30vw; display: grid; place-content: center; justify-items: center; gap: 2vw; font-size: 4vw; border-radius: calc(var(--round, 1.8) * 1.1vw); background: #11161c; } .do svg { width: 10vw; } .do:active { transform: scale(.96); } .do:disabled { opacity: .35; }
+.do.on { background: #ff6b5e; color: #1a0705; font-weight: 700; }
+.discord-page .rows .strip { height: 21vw; grid-template-columns: 13vw 1fr auto auto 15vw; } .discord-page .strip .face { width: 13vw; height: 13vw; border-radius: 50%; background-size: cover; transition: box-shadow .12s; }
+.strip .mark { line-height: 0; color: #ff8a7a; } .strip .mark svg { width: 5vw; } .strip.talking .face { box-shadow: 0 0 0 .9vw #4be38a; }
+.strip.me { grid-template-columns: 13vw 1fr auto !important; padding-right: 5vw; } .strip.me .fill, .strip.me .meter, .strip.me b, .strip.me .quiet { display: none; }
+.discord-page .meter { display: none; }
+.room { min-height: 17vw; padding: 0 5vw; display: flex; align-items: center; gap: 4vw; font-size: 4.4vw; text-align: left; border-radius: calc(var(--round, 1.8) * 1.1vw); background: #11161c; } .room svg { width: 6vw; } .room span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.glass .room, .glass .do:not(.on) { background: rgb(255 255 255 / var(--frost, 11%)); box-shadow: inset 0 0 0 .15vw #ffffff24; }
+.w-voice b { font-size: calc(3.6 * var(--u)); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 /* Press and hold */
 #ring { position: fixed; z-index: 7; width: 30vw; height: 30vw; margin: -15vw; border: 1vw solid var(--light); border-radius: 50%; opacity: 0; pointer-events: none; }
 #ring.on { opacity: .95; animation: closing .9s linear; }

@@ -11,7 +11,7 @@ const word = (s) => { if (typeof s !== 'string' || !s || s.length > 400 || /[|\r
 
 // What this PC is doing. Emits 'apps' (volume per program), 'peaks', 'outputs', 'front' (program in front) and 'stats'.
 class Pc extends EventEmitter {
-  constructor({ spawnImpl = spawn, on = windows } = {}) { super(); this.spawn = spawnImpl; this.on_ = on; this.watching = ''; }
+  constructor({ spawnImpl = spawn, on = windows } = {}) { super(); this.spawn = spawnImpl; this.on_ = on; this.watching = ''; this.fenced = ''; }
 
   start() {
     if (!this.on_ || this.child) return;
@@ -24,6 +24,7 @@ class Pc extends EventEmitter {
     child.on('error', (e) => console.warn('pc watcher:', e.message));
     child.on('close', () => { if (this.child !== child) return; this.child = null; if (!this.stopped) this.again = setTimeout(() => this.start(), 30000); });
     if (this.watching) this.say(`watch|${this.watching}`);
+    if (this.fenced) this.say(`fence|${this.fenced}`);
   }
   stop() { this.stopped = true; clearTimeout(this.again); this.child?.kill(); this.child = null; this.gpu?.kill(); this.gpu = null; }
   say(line) { if (this.child?.stdin.writable) this.child.stdin.write(`${line}\n`); }
@@ -48,6 +49,13 @@ class Pc extends EventEmitter {
     });
     child.on('error', () => {});
     child.on('close', () => { if (this.gpu === child) this.gpu = null; });
+  }
+
+  // Keeps the mouse out of a part of the desktop, given in real pixels. Touch still works there. null lets it in again.
+  fence(r) {
+    const next = r ? [r.x, r.y, r.x + r.width, r.y + r.height].map(Math.round).join(',') : '';
+    if (next === this.fenced) return;
+    this.fenced = next; this.say(`fence|${next}`);
   }
 
   setLevel(id, level) { this.say(`level|${word(id)}|${Math.min(100, Math.max(0, Math.round(Number(level) || 0)))}`); }

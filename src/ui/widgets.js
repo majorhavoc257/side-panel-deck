@@ -110,6 +110,16 @@ const WIDGETS = {
       el.querySelector('u').style.transform = `scaleX(${m?.length ? songAt(m) / m.length : 0})`;
     },
   },
+  voice: {
+    build(el) { el.innerHTML = '<i class="sky"></i><b></b><small></small>'; },
+    paint(el, key, status) {
+      const d = status.discord, talking = d.people.filter((p) => p.speaking).map((p) => p.name), box = el.querySelector('.sky'), icon = d.deaf ? 'volume-x' : d.mute ? 'mic-off' : 'headphones';
+      if (box.dataset.icon !== icon) { box.dataset.icon = icon; box.innerHTML = svg(icon); }
+      el.classList.toggle('gone', d.status !== 'ready');
+      put(el.querySelector('b'), d.channel?.name || (d.status === 'ready' ? 'No call' : 'Discord'));
+      put(el.querySelector('small'), talking.join(', ') || (d.channel ? `${d.people.length} in the call` : d.status === 'ready' ? '' : 'Not connected'));
+    },
+  },
   landing: {
     build(el) { el.innerHTML = `<i class="sky">${svg('plane-landing')}</i><b class="big"></b><span class="label"></span><small></small>`; },
     paint(el, key, status) { const l = status.landing; put(el.querySelector('b'), l ? `${l.fpm}` : '–'); put(el.querySelector('.label'), l ? 'ft/min' : 'No landings yet'); put(el.querySelector('small'), l ? l.grade : ''); },

@@ -90,8 +90,9 @@ test('the PC watcher runs only what is needed and refuses odd names', () => {
   const spawnImpl = (exe) => { const c = new EventEmitter(); c.stdin = new PassThrough(); c.stdout = new PassThrough(); c.stderr = new PassThrough(); c.kill = () => {}; c.stdin.on('data', (d) => lines.push(...String(d).trim().split('\n'))); spawned.push(exe); return c; };
   const pc = new Pc({ spawnImpl, on: true });
   pc.start(); pc.watch({ mixer: true }); pc.watch({ mixer: true }); pc.setLevel('a.exe', 140); pc.setMute('a.exe', true);
+  pc.fence({ x: 2560, y: 0, width: 720, height: 1920 }); pc.fence({ x: 2560, y: 0, width: 720, height: 1920 }); pc.fence(null);
   assert.throws(() => pc.setLevel('a|b', 3)); assert.throws(() => pc.setOutput('x\ny'));
-  return new Promise((r) => setImmediate(r)).then(() => { pc.stop(); assert.deepStrictEqual(lines, ['watch|mixer', 'level|a.exe|100', 'mute|a.exe|1']); assert.strictEqual(spawned.length, 1); });
+  return new Promise((r) => setImmediate(r)).then(() => { pc.stop(); assert.deepStrictEqual(lines, ['watch|mixer', 'level|a.exe|100', 'mute|a.exe|1', 'fence|2560,0,3280,1920', 'fence|']); assert.strictEqual(spawned.length, 1); });
 });
 
 test('checklists read real aircraft values and tick only when they match', () => {

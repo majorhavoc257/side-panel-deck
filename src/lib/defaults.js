@@ -27,6 +27,7 @@ function defaults() {
     version: 1,
     display: null,
     onTop: true,
+    keepMouseOut: false,
     motion: 'full',
     theme: { ...THEME },
     visual: { ...VISUAL },
@@ -68,6 +69,8 @@ const HOME_PAGE = { id: 'home', name: 'Home', icon: 'house', header: 'home', col
   key('Screenshot', 'scissors', { type: 'hotkey', keys: ['MetaLeft', 'ShiftLeft', 'KeyS'] }), system('Lock PC', 'lock', 'lock'), system('Screens off', 'monitor-off', 'screens'),
 ]) };
 const MIXER_PAGE = { id: 'mixer', name: 'Mixer', icon: 'sliders-vertical', header: 'mixer', columns: 3, rows: 6, fader: { type: 'volume' }, keys: {} };
+// Joins the deck once Discord is connected.
+const DISCORD_PAGE = { id: 'discord', name: 'Discord', icon: 'headset', header: 'discord', columns: 3, rows: 6, fader: { type: 'volume' }, keys: {} };
 const PC_PAGE = { id: 'pc', name: 'PC', icon: 'monitor', header: 'clock', hidden: true, columns: 3, rows: 5, fader: { type: 'volume' }, keys: lay([
   key('Desktop', 'monitor', { type: 'hotkey', keys: ['MetaLeft', 'KeyD'] }), key('Task view', 'layers', { type: 'hotkey', keys: ['MetaLeft', 'Tab'] }), system('Task Manager', 'activity', 'tasks'),
   key('Copy', 'copy', { type: 'hotkey', keys: ['ControlLeft', 'KeyC'] }), key('Paste', 'clipboard-paste', { type: 'hotkey', keys: ['ControlLeft', 'KeyV'] }), key('Clipboard', 'clipboard', { type: 'hotkey', keys: ['MetaLeft', 'KeyV'] }),
@@ -76,4 +79,4 @@ const PC_PAGE = { id: 'pc', name: 'PC', icon: 'monitor', header: 'clock', hidden
   system('Restart', 'refresh-cw', 'restart'), system('Shut down', 'power', 'shutdown'), key('Back', 'corner-up-left', { type: 'page', page: '~back' }),
 ]) };
 
-module.exports = { A320_PAGE, HOME_PAGE, MIXER_PAGE, PC_PAGE, defaults, THEME, VISUAL, LOOK, SAVER, SOUNDS, UPDATE, APP_PICKS };
+module.exports = { A320_PAGE, HOME_PAGE, MIXER_PAGE, DISCORD_PAGE, PC_PAGE, defaults, THEME, VISUAL, LOOK, SAVER, SOUNDS, UPDATE, APP_PICKS };

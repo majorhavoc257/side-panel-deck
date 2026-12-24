@@ -78,6 +78,7 @@ function actionForm(a, k) {
     case 'hotkey': return hotkeyForm(a, (keys) => { suggest(k, comboName(keys), 'keyboard'); change({ keys }); });
     case 'media': return [choice(MEDIA, 'key')];
     case 'mute': return [choice(MUTES, 'target')];
+    case 'discord': return [choice(DISCORD, 'act'), ...(a.act === 'join' ? roomForm(a, k) : []), status.discord.status === 'ready' ? null : say('Connect Discord in Settings to use this.')];
     case 'system': return [choice(SYSTEM, 'act'), ['sleep', 'restart', 'shutdown'].includes(a.act) ? say('On the deck you press and hold this one, so a stray tap does nothing.') : null];
     case 'output': return [select([['', 'Next device each time'], ...status.pc.outputs.map((o) => [o.id, o.name]), ...(a.id && !status.pc.outputs.some((o) => o.id === a.id) ? [[a.id, `${a.name || 'A device'} (not connected)`]] : [])], a.id, (v) => {
       a.id = v; const o = status.pc.outputs.find((x) => x.id === v); a.name = o?.name || ''; suggest(k, o ? o.name.replace(/ \(.*/, '') : 'Sound device', 'headphones');
@@ -108,6 +109,15 @@ function actionForm(a, k) {
   }
   return [say('This button does something this version does not know.')];
 }
+// Servers and their voice channels, read from Discord when someone needs them.
+let servers = null, rooms = [], roomServer = '';
+function roomForm(a, k) {
+  if (status.discord.status !== 'ready') return [];
+  if (!servers) { servers = []; api.discord('servers').then((r) => { servers = r.list || []; draw(); }); }
+  const known = [...status.rooms, ...rooms].filter((r, i, all) => all.findIndex((x) => x.id === r.id) === i);
+  return [field('Server', select([['', 'Channels you were in lately'], ...servers.map((g) => [g.id, g.name])], roomServer, async (v) => { roomServer = v; rooms = v ? (await api.discord('rooms', v)).list || [] : []; draw(); })),
+    picker((roomServer ? rooms : known).map((r) => [r.id, r.name]), a.channel, (r) => { a.channel = r[0]; suggest(k, r[1], 'phone'); changed(true); }, 'Search voice channels')];
+}
 const iconButton = (name, title, onclick, props = {}) => h('button', { type: 'button', class: 'ib', title, 'aria-label': title, onclick, ...props }, icon(name));
 
 function showForm(k) {
@@ -126,6 +136,7 @@ function showForm(k) {
     }
     case 'weather': return [say('Tap it on the deck for the full forecast. Choose where the weather comes from in Settings, under Home.')];
     case 'song': return [say('Shows the cover and title. Tap it to play or pause.')];
+    case 'voice': return [say('Shows your Discord call and who is talking. Tap it to open the Discord page.')];
     case 'landing': return [say('Shows how firm your last landing was. Tap it for the full report.')];
     default: return [say('Updates every couple of seconds while its page is open.')];
   }
@@ -208,7 +219,7 @@ function pagePanel() {
   return [
     h('div', { class: 'who' }, buildFace(p), field('Page name', input(p.name, (v) => { p.name = v; drawPages(); }, { maxLength: 24 }))),
     ready ? say(ready) : null,
-    section('Layout', field('Top of the page', select([['home', 'Big clock and weather'], ['clock', 'Clock'], ['media', 'Now playing'], ['sim', 'Flight data'], ['mixer', 'Mixer (whole page)'], ['a320', 'Fenix A320 cockpit (whole page)']], p.header, (v) => { p.header = v; })),
+    section('Layout', field('Top of the page', select([['home', 'Big clock and weather'], ['clock', 'Clock'], ['media', 'Now playing'], ['sim', 'Flight data'], ['discord', 'Discord call'], ['mixer', 'Mixer (whole page)'], ['a320', 'Fenix A320 cockpit (whole page)']], p.header, (v) => { p.header = v; })),
       ready ? null : h('div', { class: 'two' }, size('Columns', 'columns', 2, 6), size('Rows', 'rows', 2, 9)),
       p.header === 'a320' ? null : field('Slider', select([['volume', 'Volume'], ...lights], p.fader.type === 'light' ? p.fader.entity : 'volume', (v) => { p.fader = v === 'volume' ? { type: 'volume' } : { type: 'light', entity: v }; })),
       check('This is a folder: keep it out of the tabs', p.hidden, (on) => { if (on) p.hidden = true; else delete p.hidden; }, true),
@@ -260,7 +271,7 @@ function lightList(g, all) {
 
 /* ---- Settings ---- */
 
-const SETTINGS = { look: ['Look', lookSettings], music: ['Music', musicSettings], idle: ['Idle and sounds', idleSettings], home: ['Home', homeSettings], app: ['App', appSettings] };
+const SETTINGS = { look: ['Look', lookSettings], music: ['Music', musicSettings], idle: ['Idle and sounds', idleSettings], home: ['Home', homeSettings], discord: ['Discord', discordSettings], app: ['App', appSettings] };
 let settingsTab = 'look';
 const settingsPanel = () => [h('div', { class: 'seg', role: 'tablist' }, ...Object.entries(SETTINGS).map(([id, [name]]) => h('button', { type: 'button', role: 'tab', 'aria-selected': id === settingsTab, onclick: () => { settingsTab = id; panel.scrollTop = 0; draw(); } }, name))), ...SETTINGS[settingsTab][1]()];
 
@@ -294,7 +305,8 @@ function musicSettings() {
 function idleSettings() {
   return [
     section('Screensaver', field('Start after', select([[0, 'Never'], [2, '2 minutes'], [5, '5 minutes'], [10, '10 minutes'], [15, '15 minutes'], [30, '30 minutes'], [60, '1 hour'], ...([0, 2, 5, 10, 15, 30, 60].includes(config.saver.after) ? [] : [[config.saver.after, `${config.saver.after} minutes`]])], config.saver.after, (v) => { config.saver.after = Number(v); })),
-      field('Style', select([['cover', 'Album cover and clock'], ['clock', 'Clock'], ['visualizer', 'Clock and visualizer']], config.saver.style, (v) => { config.saver.style = v; })), say('Touch the screen to wake it. It stays off while Flight Simulator is open.')),
+      field('Style', select([['cover', 'Album cover and clock'], ['clock', 'Clock'], ['visualizer', 'Clock and visualizer']], config.saver.style, (v) => { config.saver.style = v; })), say('Touch the screen to wake it. It stays off while Flight Simulator is open.'),
+      h('div', { class: 'row' }, btn('Preview on the deck', async () => { await saveNow(); api.previewSaver(); }, '', 'eye'))),
     section('Tap sounds', check('Click when a button is touched', config.sounds.taps, (v) => { config.sounds.taps = v; }), slider('Loudness', config.sounds, 'volume', 0, 100, '%')),
   ];
 }
@@ -309,12 +321,27 @@ function homeSettings() {
     section('Weather', sensors?.weathers.length ? field('Comes from', select([['', 'First one found'], ...sensors.weathers.map((w) => [w.id, w.name])], config.ha.weather, (v) => { config.ha.weather = v; })) : say('Weather comes from Home Assistant. Once it is connected, you can choose the source here.')),
   ];
 }
+function discordSettings() {
+  const d = status.discord, id = h('input', { value: config.discord.id, placeholder: '18 or 19 digits', inputMode: 'numeric' });
+  const step = (n, text, button) => h('div', { class: 'todo' }, h('b', {}, String(n)), h('div', {}, text, button || ''));
+  return [
+    section('Connect Discord', say('Discord only lets you control your own account through an application you create yourself. It is free, takes about two minutes, and is needed once.'),
+      step(1, 'Open Discord\'s developer page, sign in, click New Application and give it any name.', h('div', { class: 'row' }, btn('Open the page', () => api.discord('portal'), '', 'globe'))),
+      step(2, 'Open OAuth2 in the menu there. Turn on Public Client, add the redirect http://localhost, and save.'),
+      step(3, 'Copy the Client ID from that same page and paste it here.', h('div', { class: 'join' }, id, btn('Use this ID', async () => { await saveNow(); const r = await api.discord('id', id.value); if (r.error) discordNote(r.error, 'bad'); else config.discord.id = id.value.trim(); }))),
+      step(4, 'Sign in. Discord asks whether the application may control it. Choose Authorize.', h('div', { class: 'row' }, btn('Sign in', async () => { discordNote('Look at the Discord window to approve it…', ''); const r = await api.discord('login'); if (r.error) discordNote(r.error, 'bad'); }, 'main'), config.discord.id ? btn('Disconnect', () => api.discord('forget')) : null)),
+      h('p', { id: 'discord', class: `msg ${d.status === 'ready' ? 'good' : d.status === 'error' ? 'bad' : ''}` }, discordLine())),
+    say('The deck talks to the Discord app on this PC. It can see who is in your voice channel, but it does not ask for your messages. Your sign-in is stored encrypted for your Windows account.'),
+  ];
+}
+const discordLine = () => ({ ready: 'Connected.', off: 'Not set up yet.', connecting: 'Connecting…' })[status.discord.status] || status.discord.message;
+function discordNote(text, cls) { const n = $('#discord'); if (n) { n.textContent = text; n.className = `msg ${cls}`; } }
 function appSettings() {
   return [
     section('Updates', say(`This is version ${info.version}.`), check('Install updates automatically', config.update.auto, (v) => { config.update.auto = v; }), h('div', { class: 'row', id: 'update' }, ...updateRow(status.update)),
       field('GitHub repository', input(config.update.repo, (v) => { config.update.repo = v.trim(); }, { placeholder: 'owner/name' }))),
     section('Display', field('Show the deck on', select([['', 'Portrait touch screen (automatic)'], ...info.displays.map((d) => [d.id, d.label])], config.display ?? '', (v) => { config.display = v ? Number(v) : null; })),
-      check('Keep the deck above other windows', config.onTop, (v) => { config.onTop = v; }), h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: info.startup, onchange: (e) => { info.startup = e.target.checked; api.setStartup(info.startup); } }), 'Start with Windows')),
+      check('Keep the deck above other windows', config.onTop, (v) => { config.onTop = v; }), check('Keep the mouse off the deck screen', config.keepMouseOut, (v) => { config.keepMouseOut = v; }), say('The mouse stops at the edge of the touch screen. Touch still works. It needs the deck on a screen of its own.'), h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: info.startup, onchange: (e) => { info.startup = e.target.checked; api.setStartup(info.startup); } }), 'Start with Windows')),
     section('Claude', check('Let Claude connect to this deck', config.link, (v) => { config.link = v; }),
       say('Needs the Side Panel Deck extension in the Claude desktop app. Claude can then see the deck, read its log, change buttons, and press media, light, flight and app buttons. It works only on this PC and never shares your Home Assistant token.')),
   ];

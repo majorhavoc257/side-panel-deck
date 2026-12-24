@@ -4,7 +4,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('./lib/win32');
-const { Store, clean } = require('./lib/store');
+const { Store, clean, withDiscord } = require('./lib/store');
 const { APP_PICKS } = require('./lib/defaults');
 const { HomeAssistant } = require('./lib/homeassistant');
 const { Sim } = require('./lib/sim');
@@ -12,6 +12,7 @@ const { Fenix } = require('./lib/fenix');
 const { Ecam } = require('./lib/ecam');
 const { Landings } = require('./lib/landings');
 const { Pc } = require('./lib/pc');
+const { Discord, face, isId } = require('./lib/discord');
 const system = require('./lib/system');
 const lyrics = require('./lib/lyrics');
 const { watchNowPlaying } = require('./lib/now-playing');
@@ -45,6 +46,9 @@ function takeOver() {
 
 const store = new Store(app.getPath('userData'));
 const tokenFile = path.join(app.getPath('userData'), 'ha-token.bin');
+const discordFile = path.join(app.getPath('userData'), 'discord-token.bin');
+const roomsFile = path.join(app.getPath('userData'), 'discord-rooms.json');
+const discord = new Discord();
 const ha = new HomeAssistant();
 const sim = new Sim();
 const fenix = new Fenix();
@@ -55,7 +59,7 @@ let config, deck, editor, tray, music, quitting = false;
 const updater = new Updater({ dir: app.getPath('userData'), version, electron: process.versions.electron });
 let lastTouch = Date.now();
 const status = { update: updater.state, audio: null, mic: null, media: null, ha: { status: 'off', message: '' }, entities: {}, sim: { connected: false, values: {} }, fenix: { ready: false, values: {}, mcdu: null }, ecam: null, page: null,
-  pc: { apps: [], outputs: [], stats: null, gpu: null, front: null }, weather: null, readings: {}, landing: landings.list.at(-1) || null };
+  pc: { apps: [], outputs: [], stats: null, gpu: null, front: null }, discord: discord.state, rooms: [], weather: null, readings: {}, landing: landings.list.at(-1) || null };
 
 /* ---- Windows ---- */
 
@@ -88,6 +92,12 @@ function placeDeck() {
     deck.setBounds({ x: workArea.x + 20, y: workArea.y + 20, width: Math.round(height * 0.5625), height });
   }
   deck.setAlwaysOnTop(config.onTop);
+  fenceDeck();
+}
+// Only on a screen of its own. On the main one the mouse would have nowhere to go.
+function fenceDeck() {
+  const display = deckDisplay(), alone = display && display.id !== screen.getPrimaryDisplay().id;
+  pc.fence(os.windows && config.keepMouseOut && alone && deck.isVisible() ? screen.dipToScreenRect(null, display.bounds) : null);
 }
 
 function createDeck() {
@@ -104,6 +114,7 @@ function createDeck() {
     // Runs as a user gesture, which Chromium wants before it hands over system audio.
     if (os.windows) deck.webContents.executeJavaScript('window.listen && window.listen()', true).catch(() => {});
   });
+  for (const e of ['show', 'hide']) deck.on(e, fenceDeck);
   deck.on('close', (e) => { if (!quitting) { e.preventDefault(); deck.hide(); } });
 }
 
@@ -255,6 +266,7 @@ async function perform(action, phase = 'tap') {
     case 'sim': return sim.send(action.event, action.value || 0);
     case 'page': return goTo(action.page);
     case 'system': return system.act(action.act);
+    case 'discord': return discord.act(action);
     case 'sound': return playSound(action);
     case 'output': return switchOutput(action);
     case 'multi':
@@ -337,9 +349,44 @@ function saveGroup({ id, members = [], page, remove }) {
 // Puts another layout in place, but keeps what belongs to this PC.
 function takeLayout(next) {
   undo.length = 0;
-  saveConfig({ ...next, link: config.link, ha: config.ha, update: config.update, display: config.display, added: [...new Set([...config.added, ...next.added])] });
+  saveConfig({ ...next, link: config.link, ha: config.ha, discord: config.discord, update: config.update, display: config.display, added: [...new Set([...config.added, ...next.added])] });
   return config;
 }
+/* ---- Discord ---- */
+
+function startDiscord() {
+  try { status.rooms = JSON.parse(fs.readFileSync(roomsFile, 'utf8')).filter((r) => isId(r?.id)).slice(0, 8); } catch { /* none yet */ }
+  discord.on('change', (state) => {
+    push({ discord: state });
+    if (state.status === 'ready' && !config.added.includes('discord')) { saveConfig(withDiscord(config)); editor?.webContents.send('changed', config); }
+  });
+  discord.on('tokens', (tokens) => {
+    if (!tokens) { fs.rmSync(discordFile, { force: true }); return; }
+    if (safeStorage.isEncryptionAvailable()) fs.writeFileSync(discordFile, safeStorage.encryptString(JSON.stringify(tokens)));
+  });
+  discord.on('channel', (room) => {
+    push({ rooms: [room, ...status.rooms.filter((r) => r.id !== room.id)].slice(0, 8) });
+    fs.writeFile(roomsFile, JSON.stringify(status.rooms), () => {});
+  });
+  let tokens = null;
+  try { tokens = JSON.parse(safeStorage.decryptString(fs.readFileSync(discordFile))); } catch { /* not signed in */ }
+  discord.configure(config.discord.id, tokens);
+}
+const discordSetup = {
+  portal: () => apps.open('https://discord.com/developers/applications'),
+  id: (id) => {
+    id = String(id).trim();
+    if (!isId(id)) throw new Error('That is not a Client ID. It is a number with 18 or 19 digits.');
+    if (id === config.discord.id && discord.tokens) return;
+    discord.forget();
+    config.discord.id = id; saveConfig(config);
+    discord.configure(id);
+  },
+  login: () => discord.login(),
+  forget: () => { discord.forget(); discord.configure(config.discord.id); },
+  servers: () => discord.servers(),
+  rooms: (server) => discord.rooms(server),
+};
 function readToken() {
   try { return safeStorage.decryptString(fs.readFileSync(tokenFile)); } catch { return ''; }
 }
@@ -377,7 +424,7 @@ const plain = (page) => ({ ...page, keys: Object.fromEntries(Object.entries(page
 function change(edit) {
   const next = structuredClone(config);
   const result = edit(next);
-  next.link = config.link; next.ha = config.ha; next.update = config.update; // not Claude's to change
+  next.link = config.link; next.ha = config.ha; next.discord = config.discord; next.update = config.update; // not Claude's to change
   undo.push(structuredClone(config));
   if (undo.length > 20) undo.shift();
   saveConfig(next);
@@ -391,9 +438,10 @@ const linkMethods = {
     displays: screen.getAllDisplays().map((d) => ({ id: d.id, label: d.label, bounds: d.bounds, scale: d.scaleFactor, touch: d.touchSupport, chosen: d.id === deckDisplay()?.id })),
     sound: status.audio, microphone: status.mic, playing: status.media && { ...status.media, art: !!status.media.art },
     homeAssistant: { ...status.ha, entities: Object.keys(status.entities).length, tokenSaved: fs.existsSync(tokenFile) },
+    discord: { status: status.discord.status, message: status.discord.message, inCall: !!status.discord.channel, people: status.discord.people.length }, // no names
     pc: { ...status.pc, watching: pc.watching }, weather: status.weather && { name: status.weather.name, sky: status.weather.sky, temp: status.weather.temp, days: status.weather.daily.length, hours: status.weather.hourly.length }, sensors: Object.keys(status.readings).length, landings: landings.list.length, backups: store.list().length,
     update: status.update, sim: status.sim, fenix: fenix.report(), ecam: ecam.report(), startsWithWindows: app.getLoginItemSettings().openAtLogin,
-    settings: { motion: config.motion, theme: config.theme, visual: config.visual, look: config.look, saver: config.saver, sounds: config.sounds, onTop: config.onTop, display: config.display },
+    settings: { motion: config.motion, theme: config.theme, visual: config.visual, look: config.look, saver: config.saver, sounds: config.sounds, onTop: config.onTop, keepMouseOut: config.keepMouseOut, display: config.display },
   }),
   logs: ({ count = 100 }) => log.lines.slice(-Math.min(400, count)),
   screenshot: async ({ window = 'deck' }) => {
@@ -409,7 +457,7 @@ const linkMethods = {
   press: async ({ page, slot }) => {
     const key = findPage(page).keys[slot];
     if (!key) throw new Error('That slot is empty');
-    if (!PRESSABLE.includes(key.action?.type)) throw new Error(`"${key.label}" presses keys, types, opens files or runs several steps. Ask the person to tap it on the screen.`);
+    if (!PRESSABLE.includes(key.action?.type)) throw new Error(`"${key.label}" presses keys, types, opens files, controls Discord or runs several steps. Ask the person to tap it on the screen.`);
     try { await perform(key.action); } catch (e) { fail(key.label, e); throw e; }
     return { pressed: key.label };
   },
@@ -435,7 +483,7 @@ const linkMethods = {
   undo: () => {
     const last = undo.pop();
     if (!last) throw new Error('Nothing to undo');
-    last.link = config.link; last.ha = config.ha; last.update = config.update;
+    last.link = config.link; last.ha = config.ha; last.discord = config.discord; last.update = config.update;
     saveConfig(last);
     editor?.webContents.send('changed', config);
   },
@@ -477,6 +525,7 @@ function applyUpdate() {
 // Automatic installs wait until nobody is using the deck and the sim is closed.
 function maybeUpdate() {
   if (!config.update.auto || status.update.status !== 'ready') return;
+  if (status.discord.channel) return; // Discord may undo a mute made here when the deck restarts
   if (status.sim.connected || editor || held.size || Date.now() - lastTouch < 60000) return;
   applyUpdate();
 }
@@ -519,6 +568,13 @@ function wire() {
     lastTouch = Date.now();
     try { if (output) pc.setOutput(output); else if (level !== undefined) pc.setLevel(id, level); else pc.setMute(id, mute === true); } catch (e) { fail('mixer', e); }
   });
+  ipcMain.handle('discord', async (_e, { what, value }) => {
+    if (!Object.hasOwn(discordSetup, what)) return {};
+    try { return { list: await discordSetup[what](value) }; } catch (e) { console.warn('discord:', e.message); return { error: e.message }; }
+  });
+  ipcMain.on('person', (_e, { id, ...how }) => { lastTouch = Date.now(); discord.tune(id, how).catch((e) => fail('discord', e)); });
+  ipcMain.handle('face', (_e, who) => face(who || {}));
+  ipcMain.on('preview-saver', () => { showDeck(); deck.webContents.send('saver'); });
   ipcMain.on('seek', (_e, s) => { lastTouch = Date.now(); if (Number.isFinite(s) && s >= 0) music.say(`seek ${s.toFixed(1)}`); });
   ipcMain.on('do', (_e, action) => { lastTouch = Date.now(); perform(action).catch((e) => fail('button', e)); });
   ipcMain.handle('lyrics', async () => {
@@ -535,7 +591,7 @@ function wire() {
     const page = pageId && config.pages.find((p) => p.id === pageId);
     const r = await dialog.showSaveDialog(editor, { defaultPath: `${page ? page.name : 'Side Panel Deck'}.deck.json`, filters: [{ name: 'Deck layout', extensions: ['json'] }] });
     if (r.canceled) return null;
-    const { link: _l, ha: _h, update: _u, display: _d, added: _a, ...rest } = config; // addresses and permissions stay on this PC
+    const { link: _l, ha: _h, discord: _c, update: _u, display: _d, added: _a, ...rest } = config; // addresses and permissions stay on this PC
     fs.writeFileSync(r.filePath, JSON.stringify(page ? { deckPage: page } : { deck: rest }, null, 2));
     return r.filePath;
   });
@@ -582,6 +638,8 @@ app.whenReady().then(() => {
   watchHome();
   ha.configure(config.ha.url, readToken());
 
+  startDiscord();
+
   sim.on('attached', (handle) => { fenix.attach(handle); landings.attach(handle); });
   landings.on('landing', (landing) => { push({ landing }); deck.webContents.send('landed', landing); });
   fenix.on('ready', onFenix);
@@ -614,4 +672,4 @@ app.on('second-instance', (_e, _argv, _cwd, other) => {
   showDeck(); openEditor();
 });
 app.on('window-all-closed', () => {});
-app.on('before-quit', () => { quitting = true; releaseAll(); music?.stop(); pc.stop(); ha.disconnect(); fenix.detach(); ecam.watch(false); sim.stop(); link.stop(); });
+app.on('before-quit', () => { quitting = true; releaseAll(); music?.stop(); pc.stop(); discord.stop(); ha.disconnect(); fenix.detach(); ecam.watch(false); sim.stop(); link.stop(); });

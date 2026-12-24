@@ -122,10 +122,22 @@ namespace Deck {
 
     static IMMDevice DefaultDevice(IMMDeviceEnumerator all) { IMMDevice d; return all.GetDefaultAudioEndpoint(0, 1, out d) == 0 ? d : null; }
 
+    // Programs on every connected output, the default one first, because a headset can have a second output just for chat.
     static List<Session> Sessions(IMMDeviceEnumerator all) {
       List<Session> found = new List<Session>();
-      IMMDevice device = DefaultDevice(all);
-      if (device == null) return found;
+      string first = null; IMMDevice device = DefaultDevice(all);
+      if (device != null) { device.GetId(out first); AddSessions(device, found); }
+      IMMDeviceCollection list; int n;
+      if (all.EnumAudioEndpoints(0, 1, out list) != 0) return found;
+      list.GetCount(out n);
+      for (int i = 0; i < n; i++) {
+        string id;
+        if (list.Item(i, out device) != 0 || device.GetId(out id) != 0 || id == first) continue;
+        try { AddSessions(device, found); } catch (Exception e) { Trouble("output", e); }
+      }
+      return found;
+    }
+    static void AddSessions(IMMDevice device, List<Session> found) {
       Guid iid = typeof(IAudioSessionManager2).GUID; object made; IAudioSessionEnumerator list; int n;
       Marshal.ThrowExceptionForHR(device.Activate(ref iid, 23, IntPtr.Zero, out made));
       Marshal.ThrowExceptionForHR(((IAudioSessionManager2)made).GetSessionEnumerator(out list));
@@ -151,7 +163,6 @@ namespace Deck {
         s.Level = (int)Math.Round(level * 100); s.Muted = muted;
         found.Add(s);
       }
-      return found;
     }
 
     // One row per program, even when it plays through several sessions.
@@ -251,7 +262,69 @@ namespace Deck {
       Say("front", Text(path == null ? "" : System.IO.Path.GetFileName(path).ToLowerInvariant()), false);
     }
 
-    /* ---- Commands: level|app|35, mute|app|1, output|device, watch|mixer,stats ---- */
+    /* ---- Keeping the mouse off the deck ---- */
+
+    [StructLayout(LayoutKind.Sequential)] struct Spot { public int X, Y; }
+    [StructLayout(LayoutKind.Sequential)] struct MouseMove { public Spot At; public int Data, Flags, Time; public IntPtr Extra; }
+    [StructLayout(LayoutKind.Sequential)] struct Message { public IntPtr Window; public int Id; public IntPtr W, L; public int Time; public Spot At; }
+    delegate IntPtr MouseHook(int code, IntPtr what, IntPtr data);
+    [DllImport("user32.dll")] static extern IntPtr SetWindowsHookEx(int kind, MouseHook hook, IntPtr module, int thread);
+    [DllImport("user32.dll")] static extern bool UnhookWindowsHookEx(IntPtr hook);
+    [DllImport("user32.dll")] static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr what, IntPtr data);
+    [DllImport("user32.dll")] static extern int GetMessage(out Message m, IntPtr window, int first, int last);
+    [DllImport("user32.dll")] static extern bool PostThreadMessage(int thread, int id, IntPtr w, IntPtr l);
+    [DllImport("user32.dll")] static extern bool GetCursorPos(out Spot at);
+    [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(Spot at, int otherwise);
+    [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr GetModuleHandle(string name);
+    [DllImport("kernel32.dll")] static extern int GetCurrentThreadId();
+
+    static readonly MouseHook onMouse = OnMouse; // held here, or it would be collected while Windows still calls it
+    static volatile int[] fence; static int fenceThread; static Spot outside; static bool wasOutside;
+    static bool Inside(Spot p, int[] f) { return p.X >= f[0] && p.X < f[2] && p.Y >= f[1] && p.Y < f[3]; }
+
+    static void SetFence(int[] f) {
+      wasOutside = false; fence = f;
+      if (f == null) { if (fenceThread != 0) PostThreadMessage(fenceThread, 0x12, IntPtr.Zero, IntPtr.Zero); fenceThread = 0; return; }
+      if (fenceThread != 0) return;
+      ManualResetEvent ready = new ManualResetEvent(false);
+      Thread t = new Thread(delegate () {
+        try { SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch (EntryPointNotFoundException) { } // real pixels on every screen
+        IntPtr hook = SetWindowsHookEx(14, onMouse, GetModuleHandle(null), 0);
+        if (hook == IntPtr.Zero) Console.Error.WriteLine("fence: Windows refused (" + Marshal.GetLastWin32Error() + ")");
+        fenceThread = GetCurrentThreadId(); ready.Set();
+        Message m; while (GetMessage(out m, IntPtr.Zero, 0, 0) > 0) { }
+        UnhookWindowsHookEx(hook);
+      });
+      t.IsBackground = true; t.Start(); ready.WaitOne(3000);
+    }
+    static IntPtr OnMouse(int code, IntPtr what, IntPtr data) {
+      int[] f = fence;
+      if (code >= 0 && f != null && what.ToInt64() == 0x200) {
+        MouseMove m = (MouseMove)Marshal.PtrToStructure(data, typeof(MouseMove));
+        bool finger = (m.Extra.ToInt64() & 0xFFFFFF00L) == 0xFF515700L; // Windows marks mouse moves that come from touch or a pen
+        if (!finger) {
+          if (!Inside(m.At, f)) { outside = m.At; wasOutside = true; }
+          else {
+            Spot now; GetCursorPos(out now);
+            if (Inside(now, f)) { // it is already in, for example because a touch took it there
+              if (!wasOutside) return CallNextHookEx(IntPtr.Zero, code, what, data);
+              SetCursorPos(outside.X, outside.Y);
+            } else { // stop at the edge it came from, but keep sliding along it
+              Spot to = m.At;
+              if (now.X < f[0]) to.X = f[0] - 1; else if (now.X >= f[2]) to.X = f[2]; else if (now.Y < f[1]) to.Y = f[1] - 1; else to.Y = f[3];
+              if (MonitorFromPoint(to, 0) == IntPtr.Zero) { if (now.X < f[0] || now.X >= f[2]) to.Y = now.Y; else to.X = now.X; }
+              if (MonitorFromPoint(to, 0) != IntPtr.Zero) { SetCursorPos(to.X, to.Y); outside = to; wasOutside = true; }
+            }
+            return new IntPtr(1);
+          }
+        }
+      }
+      return CallNextHookEx(IntPtr.Zero, code, what, data);
+    }
+
+    /* ---- Commands: level|app|35, mute|app|1, output|device, watch|mixer,stats, fence|left,top,right,bottom ---- */
 
     static void Do(string line, IMMDeviceEnumerator all) {
       string[] c = line.Split('|');
@@ -261,6 +334,8 @@ namespace Deck {
           if (s.Id != c[1]) continue;
           if (c[0] == "mute") s.Volume.SetMute(c[2] == "1", IntPtr.Zero); else s.Volume.SetMasterVolume(Math.Max(0, Math.Min(100, Int32.Parse(c[2]))) / 100f, IntPtr.Zero);
         }
+      } else if (c[0] == "fence") {
+        SetFence(c[1] == "" ? null : Array.ConvertAll(c[1].Split(','), Int32.Parse));
       } else if (c[0] == "output") {
         IPolicyConfig p = (IPolicyConfig)new PolicyConfigClient();
         for (int role = 0; role < 3; role++) Marshal.ThrowExceptionForHR(p.SetDefaultEndpoint(c[1], role));

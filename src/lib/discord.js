@@ -1,0 +1,241 @@
+// Talks to the Discord app on this PC through its local pipe: mute, deafen, who is in the voice channel and how loud they are.
+// Signing in uses Discord's own consent window and PKCE, so there is no client secret anywhere.
+const { EventEmitter } = require('events');
+const crypto = require('crypto');
+const net = require('net');
+const path = require('path');
+
+const SCOPES = ['identify', 'rpc'];
+const REDIRECT = 'http://localhost';
+const API = 'https://discord.com/api/oauth2/token';
+const HANDSHAKE = 0, FRAME = 1, CLOSE = 2, PING = 3, PONG = 4;
+const MAX_FRAME = 8e6;
+const IN_CHANNEL = ['VOICE_STATE_CREATE', 'VOICE_STATE_UPDATE', 'VOICE_STATE_DELETE', 'SPEAKING_START', 'SPEAKING_STOP'];
+const isId = (s) => /^\d{15,22}$/.test(s);
+const pipes = () => Array.from({ length: 10 }, (_, i) => (process.platform === 'win32' ? `\\\\?\\pipe\\discord-ipc-${i}` : path.join(process.env.XDG_RUNTIME_DIR || process.env.TMPDIR || '/tmp', `discord-ipc-${i}`)));
+const idle = (status, message = '') => ({ status, message, me: null, mute: false, deaf: false, channel: null, people: [], ping: null });
+
+function person({ user, nick, voice_state: v = {}, volume, mute }) {
+  return { id: user.id, name: nick || user.global_name || user.username, avatar: user.avatar || null, muted: !!(v.self_mute || v.mute || v.suppress), deaf: !!(v.self_deaf || v.deaf), level: Math.round(volume ?? 100), quiet: !!mute, speaking: false };
+}
+
+// status: off (no application id), closed (Discord is not running), signin, connecting, ready or error.
+// Emits 'change' with the state, 'tokens' when they should be saved or forgotten, and 'channel' when one is joined.
+class Discord extends EventEmitter {
+  constructor({ paths = pipes, fetchImpl = (...a) => fetch(...a), retry = 5000 } = {}) {
+    super();
+    Object.assign(this, { paths, fetch: fetchImpl, retry, waiting: new Map(), state: idle('off'), clientId: '', tokens: null });
+  }
+
+  set(patch) { this.state = { ...this.state, ...patch }; this.emit('change', this.state); }
+
+  configure(clientId, tokens = null) {
+    this.stop();
+    this.clientId = isId(clientId) ? clientId : ''; this.tokens = tokens;
+    if (!this.clientId) { this.set(idle('off')); return; }
+    this.stopped = false;
+    this.set(idle('connecting'));
+    this.open();
+  }
+  stop() { this.stopped = true; clearTimeout(this.again); this.drop(new Error('Discord was disconnected')); }
+  drop(error) {
+    const socket = this.socket; this.socket = null; this.seat = null;
+    for (const { fail } of this.waiting.values()) fail(error);
+    this.waiting.clear();
+    socket?.destroy();
+  }
+
+  /* ---- The pipe ---- */
+
+  async open() {
+    const run = this.run = {}; // a newer attempt makes this one stale
+    for (const p of this.paths()) {
+      const socket = await new Promise((done) => { const s = net.connect(p); s.once('connect', () => done(s)); s.once('error', () => done(null)); });
+      if (this.stopped || this.run !== run) { socket?.destroy(); return; }
+      if (socket) { this.use(socket); return; }
+    }
+    this.lost(idle('closed', 'Discord is not running.'));
+  }
+  lost(state) {
+    if (this.stopped) return;
+    this.set(state);
+    clearTimeout(this.again); this.again = setTimeout(() => this.open(), this.retry);
+  }
+  use(socket) {
+    this.socket = socket;
+    let data = Buffer.alloc(0), why = '';
+    socket.on('error', () => {});
+    socket.on('data', (chunk) => {
+      data = Buffer.concat([data, chunk]);
+      while (data.length >= 8) {
+        const op = data.readInt32LE(0), size = data.readInt32LE(4);
+        if (size < 0 || size > MAX_FRAME) { socket.destroy(); return; }
+        if (data.length < 8 + size) return;
+        const body = data.subarray(8, 8 + size); data = data.subarray(8 + size);
+        let m; try { m = JSON.parse(body); } catch { continue; }
+        if (op === PING) this.write(PONG, m); else if (op === CLOSE) why = m.message || 'Discord closed the connection.'; else if (op === FRAME) this.hear(m);
+      }
+    });
+    socket.on('close', () => {
+      if (this.socket !== socket) return;
+      this.drop(new Error(why || 'Discord closed the connection'));
+      this.lost(why ? idle('error', /client id/i.test(why) ? 'Discord does not know that application ID.' : why) : idle('closed', 'Discord is not running.'));
+    });
+    this.write(HANDSHAKE, { v: 1, client_id: this.clientId });
+  }
+  write(op, data) {
+    if (!this.socket) return;
+    const body = Buffer.from(JSON.stringify(data)), head = Buffer.alloc(8);
+    head.writeInt32LE(op, 0); head.writeInt32LE(body.length, 4);
+    this.socket.write(Buffer.concat([head, body]));
+  }
+  ask(cmd, args = {}, { evt, wait = 10000 } = {}) {
+    if (!this.socket) return Promise.reject(new Error('Discord is not connected'));
+    return new Promise((ok, no) => {
+      const nonce = crypto.randomUUID();
+      const end = (fn) => (v) => { clearTimeout(timer); this.waiting.delete(nonce); fn(v); };
+      const timer = setTimeout(() => this.waiting.get(nonce)?.fail(new Error('Discord did not answer')), wait);
+      this.waiting.set(nonce, { done: end(ok), fail: end(no) });
+      this.write(FRAME, { cmd, args, nonce, ...(evt ? { evt } : {}) });
+    });
+  }
+  hear(m) {
+    if (m.cmd === 'DISPATCH') { if (m.evt === 'READY') this.enter(); else this.event(m.evt, m.data || {}); return; }
+    const w = this.waiting.get(m.nonce);
+    if (!w) return;
+    if (m.evt === 'ERROR') w.fail(Object.assign(new Error(m.data?.message || 'Discord refused'), { code: m.data?.code })); else w.done(m.data);
+  }
+
+  /* ---- Signing in ---- */
+
+  async enter() {
+    if (!this.tokens) { this.set(idle('signin', 'Sign in to use Discord on the deck.')); return; }
+    const socket = this.socket;
+    try {
+      if (this.tokens.until < Date.now() + 3600e3) await this.refresh();
+      let me;
+      try { me = await this.ask('AUTHENTICATE', { access_token: this.tokens.access }); } catch (e) {
+        if (e.code !== 4009) throw e; // the token was withdrawn or ran out early
+        await this.refresh();
+        me = await this.ask('AUTHENTICATE', { access_token: this.tokens.access });
+      }
+      await this.begin(me.user);
+    } catch (e) {
+      if (this.socket !== socket || !socket) return;
+      if (e.denied || e.code === 4009) { this.forget(); this.set(idle('signin', 'Your Discord sign-in ran out. Sign in again.')); return; }
+      this.drop(e); this.lost(idle('error', e.message));
+    }
+  }
+  // Opens Discord's own window that asks whether this app may control voice.
+  async login() {
+    if (this.state.status === 'closed') throw new Error('Open Discord first, then try again.');
+    if (this.state.status !== 'signin') throw new Error(this.state.status === 'ready' ? 'Discord is already connected.' : 'Discord is still connecting. Try again in a moment.');
+    const verifier = crypto.randomBytes(48).toString('base64url');
+    let code;
+    try {
+      ({ code } = await this.ask('AUTHORIZE', { client_id: this.clientId, scopes: SCOPES, code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256' }, { wait: 180000 }));
+    } catch (e) { throw e.code === 5000 && /denied|cancel/i.test(e.message) ? new Error('The request was declined in Discord.') : e; }
+    await this.token({ grant_type: 'authorization_code', code, code_verifier: verifier, redirect_uri: REDIRECT });
+    await this.begin((await this.ask('AUTHENTICATE', { access_token: this.tokens.access })).user);
+  }
+  refresh() { return this.token({ grant_type: 'refresh_token', refresh_token: this.tokens.refresh }); }
+  async token(form) {
+    const r = await this.fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: this.clientId, ...form }), signal: AbortSignal.timeout(15000) });
+    const t = await r.json().catch(() => ({}));
+    if (!r.ok || !t.access_token) {
+      const why = t.error === 'invalid_client' ? 'Turn on "Public Client" for your application on Discord\'s OAuth2 page.' : /redirect/i.test(t.error_description || '') ? `Add ${REDIRECT} as a redirect on Discord's OAuth2 page.` : t.error_description || t.error || `Discord answered with error ${r.status}.`;
+      throw Object.assign(new Error(why), { denied: r.status === 400 || r.status === 401 });
+    }
+    this.tokens = { access: t.access_token, refresh: t.refresh_token || this.tokens?.refresh, until: Date.now() + (t.expires_in || 604800) * 1000 };
+    this.emit('tokens', this.tokens);
+  }
+  forget() { this.tokens = null; this.emit('tokens', null); }
+
+  /* ---- Voice ---- */
+
+  async begin(user) {
+    for (const evt of ['VOICE_SETTINGS_UPDATE', 'VOICE_CHANNEL_SELECT', 'VOICE_CONNECTION_STATUS']) await this.ask('SUBSCRIBE', {}, { evt });
+    const s = await this.ask('GET_VOICE_SETTINGS');
+    this.set({ ...idle('ready'), me: user?.id || null, mute: !!s.mute, deaf: !!s.deaf });
+    await this.sit();
+  }
+  // Follows the voice channel this person is in.
+  async sit() {
+    const seat = {}, old = this.seat; this.seat = seat;
+    const channel = await this.ask('GET_SELECTED_VOICE_CHANNEL');
+    if (this.seat !== seat) return;
+    if (old?.id && old.id !== channel?.id) for (const evt of IN_CHANNEL) this.ask('UNSUBSCRIBE', { channel_id: old.id }, { evt }).catch(() => {});
+    seat.id = channel?.id || null;
+    if (!channel) { this.set({ channel: null, people: [], ping: null }); return; }
+    const now = { id: channel.id, name: channel.name || 'Call' };
+    this.set({ channel: now, people: (channel.voice_states || []).map(person) });
+    if (channel.guild_id) this.emit('channel', now);
+    if (old?.id !== channel.id) for (const evt of IN_CHANNEL) await this.ask('SUBSCRIBE', { channel_id: channel.id }, { evt });
+  }
+  event(evt, d) {
+    const { people } = this.state;
+    switch (evt) {
+      case 'VOICE_SETTINGS_UPDATE': this.set({ mute: !!d.mute, deaf: !!d.deaf }); break;
+      case 'VOICE_CHANNEL_SELECT': this.sit().catch((e) => { if (this.socket) console.warn('discord:', e.message); }); break;
+      case 'VOICE_CONNECTION_STATUS': { const ping = d.state === 'VOICE_CONNECTED' && d.last_ping ? Math.round(d.last_ping) : null; if (ping !== this.state.ping) this.set({ ping }); break; }
+      case 'VOICE_STATE_CREATE': case 'VOICE_STATE_UPDATE': {
+        if (!d.user) break;
+        const p = person(d), i = people.findIndex((x) => x.id === p.id);
+        this.set({ people: i < 0 ? [...people, p] : people.with(i, { ...p, speaking: people[i].speaking }) });
+        break;
+      }
+      case 'VOICE_STATE_DELETE': this.set({ people: people.filter((p) => p.id !== d.user?.id) }); break;
+      case 'SPEAKING_START': case 'SPEAKING_STOP': {
+        const on = evt === 'SPEAKING_START';
+        if (people.some((p) => p.id === d.user_id && p.speaking !== on)) this.set({ people: people.map((p) => (p.id === d.user_id ? { ...p, speaking: on } : p)) });
+      }
+    }
+  }
+
+  /* ---- What the deck can do ---- */
+
+  need() { if (this.state.status !== 'ready') throw new Error(this.state.status === 'off' ? 'Set up Discord in Settings first.' : this.state.message || 'Discord is not connected.'); }
+  async act({ act, channel }) {
+    this.need();
+    const { mute, deaf } = this.state;
+    switch (act) {
+      case 'mute': await this.ask('SET_VOICE_SETTINGS', deaf ? { deaf: false, mute: false } : { mute: !mute }); return;
+      case 'deafen': await this.ask('SET_VOICE_SETTINGS', { deaf: !deaf }); return;
+      case 'leave': await this.ask('SELECT_VOICE_CHANNEL', { channel_id: null }); return;
+      case 'join':
+        if (!isId(channel)) throw new Error('This button has no voice channel yet. Pick one in the editor.');
+        if (this.state.channel?.id === channel) return;
+        // The tap itself is the person's yes to being moved.
+        await this.ask('SELECT_VOICE_CHANNEL', { channel_id: channel, force: true }, { wait: 20000 }); return;
+      default: throw new Error('Discord cannot do that');
+    }
+  }
+  // How one person sounds here. Only for this PC: they do not notice.
+  async tune(id, { level, quiet }) {
+    this.need();
+    if (!isId(id)) return;
+    await this.ask('SET_USER_VOICE_SETTINGS', { user_id: id, ...(level !== undefined ? { volume: Math.min(200, Math.max(0, Math.round(Number(level) || 0))) } : {}), ...(quiet !== undefined ? { mute: quiet === true } : {}) });
+  }
+  async servers() { this.need(); return ((await this.ask('GET_GUILDS')).guilds || []).map((g) => ({ id: g.id, name: g.name })); }
+  async rooms(server) {
+    this.need();
+    if (!isId(server)) return [];
+    return ((await this.ask('GET_CHANNELS', { guild_id: server })).channels || []).filter((c) => c.type === 2).map((c) => ({ id: c.id, name: c.name }));
+  }
+}
+
+// Profile pictures, as data because the deck window loads nothing from the internet itself.
+const faces = new Map();
+function face({ id, avatar }) {
+  if (!isId(id) || !/^(a_)?[0-9a-f]{32}$/.test(avatar || '')) return Promise.resolve(null);
+  const key = `${id}/${avatar}`;
+  if (!faces.has(key)) {
+    if (faces.size > 200) faces.clear();
+    faces.set(key, fetch(`https://cdn.discordapp.com/avatars/${key}.png?size=128`, { signal: AbortSignal.timeout(10000) }).then(async (r) => {
+      if (!r.ok) throw new Error(String(r.status));
+      return `data:image/png;base64,${Buffer.from(await r.arrayBuffer()).toString('base64')}`;
+    }).catch(() => { faces.delete(key); return null; }));
+  }
+  return faces.get(key);
+}
+module.exports = { Discord, face, isId, REDIRECT };

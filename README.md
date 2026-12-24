@@ -17,11 +17,20 @@ THE PAGES
 - Mixer: volume and mute for each app, and which device plays the sound.
 - PC: a folder of shortcuts, opened from Home. Sleep, restart and shut down need a press and hold.
 
+KEEP THE MOUSE OFF THE DECK
+In the deck editor open Settings, then App, and tick "Keep the mouse off the deck screen". Touch still works.
+
 THE EDITOR
 Drag things from the list on the left onto the deck in the middle. Drag a button to move it, hold Ctrl to copy
 it, and pull its corner to make it bigger. Right-click for more. Undo is Ctrl+Z.
 A button can do a second thing when you press and hold it. A page can be a folder, open when a program starts,
 or show only while a program is in front. Backups are made by themselves; restore one under Backups.
+
+DISCORD
+In the deck editor open Settings, then Discord, and follow the four steps. You create your own free application on
+Discord's developer page, because Discord only lets unapproved applications control their owner's account. After that
+the Discord page shows your call: mute, deafen, leave, who is talking, and a volume slider for each person. The volumes
+only change what you hear. The deck talks to the Discord app on this PC, and gets profile pictures from Discord.
 
 CONNECT THE LIGHTS
 In Home Assistant open your profile, then Security, and create a long-lived access

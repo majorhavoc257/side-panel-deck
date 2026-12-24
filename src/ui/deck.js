@@ -23,6 +23,7 @@ const editButton = () => `<button class="edit" aria-label="Edit buttons">${svg('
 function buildPage(page) {
   if (page.header === 'a320') { const cockpit = buildCockpit(page, status); cockpit.cockpit.paint(); return cockpit; }
   if (page.header === 'mixer') return buildMixer(page);
+  if (page.header === 'discord') return buildDiscord(page);
   const el = document.createElement('section');
   el.className = 'page';
   el.dataset.id = page.id;
@@ -310,6 +311,7 @@ function paint() {
   paintSaver();
   if (view.cockpit) { view.cockpit.paint(); return; }
   if (view.mixer) view.mixer.paint();
+  if (view.discord) view.discord.paint();
   document.body.classList.toggle('playing', !!status.media?.playing);
   document.body.classList.toggle('tinted', config.look.albumTint);
   const canvas = spectrumCanvas(), live = !!wantsSpectrum();
@@ -441,6 +443,7 @@ function pressed(t, key) { // what a tap does
   if (type === 'song') api.act({ type: 'media', key: 'MediaPlay' });
   if (type === 'landing') openLandings();
   if (type === 'weather') openForecast();
+  if (type === 'voice') { const p = config.pages.find((x) => x.header === 'discord'); if (p) show(p.id); else notice('Add a Discord page in the editor first.'); }
 }
 const touches = new Map(); // pointer id -> the press it started
 
@@ -573,6 +576,7 @@ api.onStatus((patch) => {
 api.onPage((id) => show(id, { tell: id === '~back' }));
 api.onPeaks((p) => view?.mixer?.meters(p));
 api.onSound(playSound);
+api.onSaver(previewSaver);
 api.onLanded((l) => { if (sheet?.kind !== 'landing') openLandings(l); });
 api.onPowerUp(powerUp);
 api.onConfig((c) => {

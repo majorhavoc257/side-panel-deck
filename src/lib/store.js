@@ -1,10 +1,10 @@
 const fs = require('fs');
 const path = require('path');
-const { defaults, THEME, VISUAL, LOOK, SAVER, SOUNDS, UPDATE, A320_PAGE, HOME_PAGE, MIXER_PAGE, PC_PAGE } = require('./defaults');
+const { defaults, THEME, VISUAL, LOOK, SAVER, SOUNDS, UPDATE, A320_PAGE, HOME_PAGE, MIXER_PAGE, DISCORD_PAGE, PC_PAGE } = require('./defaults');
 
-const HEADERS = ['home', 'media', 'clock', 'sim', 'a320', 'mixer'];
+const HEADERS = ['home', 'media', 'clock', 'sim', 'a320', 'mixer', 'discord'];
 const SKINS = ['glass', 'midnight', 'neon', 'imperial', 'airbus'];
-const SHOWS = ['clock', 'weather', 'cpu', 'gpu', 'ram', 'net', 'sensor', 'timer', 'stopwatch', 'song', 'landing'];
+const SHOWS = ['clock', 'weather', 'cpu', 'gpu', 'ram', 'net', 'sensor', 'timer', 'stopwatch', 'song', 'landing', 'voice'];
 const isAction = (a) => !!a && typeof a === 'object' && typeof a.type === 'string';
 
 function cleanKey(k) {
@@ -38,6 +38,7 @@ function clean(c) {
     added: [...new Set((Array.isArray(c.added) ? c.added : []).filter((x) => typeof x === 'string'))], // pages a release brought in, so a deleted one stays deleted
     display: c.display ?? null,
     onTop: c.onTop !== false,
+    keepMouseOut: c.keepMouseOut === true,
     link: c.link === true, // whether Claude may connect
     motion: ['full', 'light', 'off'].includes(c.motion) ? c.motion : 'full',
     theme: Object.fromEntries(Object.entries(THEME).map(([k, d]) => [k, hex(c.theme?.[k], d)])),
@@ -57,6 +58,7 @@ function clean(c) {
     sounds: { taps: sounds.taps === true, volume: int(sounds.volume, 0, 100, SOUNDS.volume) },
     update: { repo: typeof c.update?.repo === 'string' ? c.update.repo.trim() : UPDATE.repo, auto: c.update?.auto !== false },
     ha: { url: String(c.ha?.url || ''), weather: /^weather\.\w+$/.test(c.ha?.weather) ? c.ha.weather : '' },
+    discord: { id: /^\d{15,22}$/.test(c.discord?.id) ? c.discord.id : '' },
     groups,
     pages: c.pages.map((p, i) => {
       let id = String(p.id || `page${i}`);
@@ -74,22 +76,25 @@ function clean(c) {
   };
 }
 
-// Pages that came with a later release join an existing deck once.
+// A page joins an existing deck once, so a deleted one stays deleted.
+function join(c, page, at) {
+  if (c.added.includes(page.id)) return;
+  c.added.push(page.id);
+  // A page of the same kind means the person already made one.
+  if (page.header !== 'clock' && c.pages.some((p) => p.header === page.header)) return;
+  if (c.pages.some((p) => p.id === page.id)) return;
+  c.pages.splice(at, 0, structuredClone(page));
+}
+const after = (c, header) => { const i = c.pages.findIndex((p) => p.header === header); return i < 0 ? c.pages.length : i + 1; };
+// For Discord, which gets its page when it is first connected.
+function withDiscord(c) { const next = structuredClone(c); join(next, DISCORD_PAGE, after(next, next.pages.some((p) => p.header === 'mixer') ? 'mixer' : 'media')); return next; }
+// Pages that came with a later release.
 function addNewPages(c) {
   const before = c.added.length;
-  const join = (page, at) => {
-    if (c.added.includes(page.id)) return;
-    c.added.push(page.id);
-    // A page of the same kind means the person already made one.
-    if (page.header !== 'clock' && c.pages.some((p) => p.header === page.header)) return;
-    if (c.pages.some((p) => p.id === page.id)) return;
-    c.pages.splice(at(), 0, structuredClone(page));
-  };
-  const after = (header) => () => { const i = c.pages.findIndex((p) => p.header === header); return i < 0 ? c.pages.length : i + 1; };
-  join(A320_PAGE, after('sim'));
-  join(MIXER_PAGE, after('media'));
-  join(HOME_PAGE, () => 0);
-  join(PC_PAGE, () => c.pages.length);
+  join(c, A320_PAGE, after(c, 'sim'));
+  join(c, MIXER_PAGE, after(c, 'media'));
+  join(c, HOME_PAGE, 0);
+  join(c, PC_PAGE, c.pages.length);
   return c.added.length === before ? c : clean(c);
 }
 
@@ -139,4 +144,4 @@ class Store {
     return clean(JSON.parse(fs.readFileSync(path.join(this.backups, name), 'utf8')));
   }
 }
-module.exports = { Store, clean };
+module.exports = { Store, clean, withDiscord };

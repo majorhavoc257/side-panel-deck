@@ -1,15 +1,16 @@
 // Everything the editor can put on a button.
 const START = {
-  app: { id: '', name: '' }, open: { target: '' }, hotkey: { keys: [] }, media: { key: 'MediaPlay' }, mute: { target: 'input' }, output: { id: '' }, system: { act: 'lock' }, sound: { file: '', volume: 100 },
+  app: { id: '', name: '' }, open: { target: '' }, hotkey: { keys: [] }, media: { key: 'MediaPlay' }, discord: { act: 'mute' }, mute: { target: 'input' }, output: { id: '' }, system: { act: 'lock' }, sound: { file: '', volume: 100 },
   ha: { entity: '', service: 'toggle' }, sim: { event: 'AP_MASTER' }, text: { text: '' }, page: { page: '' }, multi: { steps: [] }, wait: { ms: 500 },
 };
 const TYPES = [['app', 'Open an app'], ['open', 'Open a file or website'], ['page', 'Go to a page'], ['media', 'Control music'], ['mute', 'Mute sound or mic'], ['output', 'Switch sound device'], ['sound', 'Play a sound'],
-  ['ha', 'Control a light or device'], ['sim', 'Control Flight Simulator'], ['hotkey', 'Press a key combination'], ['text', 'Type text'], ['system', 'Control this PC'], ['multi', 'Do several things']];
+  ['discord', 'Control Discord'], ['ha', 'Control a light or device'], ['sim', 'Control Flight Simulator'], ['hotkey', 'Press a key combination'], ['text', 'Type text'], ['system', 'Control this PC'], ['multi', 'Do several things']];
 const SHOW_TYPES = [['clock', 'Clock', 'clock'], ['weather', 'Weather', 'cloud-sun'], ['song', 'Now playing', 'eighth-notes'], ['cpu', 'CPU', 'cpu'], ['gpu', 'GPU', 'gpu'], ['ram', 'Memory', 'memory-stick'], ['net', 'Network', 'activity'],
-  ['sensor', 'Sensor', 'thermometer'], ['timer', 'Timer', 'hourglass'], ['stopwatch', 'Stopwatch', 'timer'], ['landing', 'Last landing', 'plane-landing']];
+  ['sensor', 'Sensor', 'thermometer'], ['timer', 'Timer', 'hourglass'], ['stopwatch', 'Stopwatch', 'timer'], ['landing', 'Last landing', 'plane-landing'], ['voice', 'Discord call', 'headphones']];
 const MEDIA = [['MediaPlay', 'Play', 'play'], ['MediaPrev', 'Previous', 'skip-back'], ['MediaNext', 'Next', 'skip-forward'], ['MediaStop', 'Stop', 'square'], ['Shuffle', 'Shuffle', 'shuffle'], ['Repeat', 'Repeat', 'repeat'],
   ['Back10', 'Back 10 s', 'rewind'], ['Forward10', 'Forward 10 s', 'fast-forward'], ['VolumeDown', 'Volume down', 'volume-1'], ['VolumeUp', 'Volume up', 'volume-2']];
 const SYSTEM = [['lock', 'Lock PC', 'lock'], ['screens', 'Screens off', 'monitor-off'], ['tasks', 'Task Manager', 'activity'], ['sleep', 'Sleep', 'moon'], ['restart', 'Restart', 'refresh-cw'], ['shutdown', 'Shut down', 'power']];
+const DISCORD = [['mute', 'Mute me', 'mic-off'], ['deafen', 'Deafen me', 'headphones'], ['leave', 'Leave call', 'log-out'], ['join', 'Join a channel', 'phone']];
 const MUTES = [['output', 'Mute sound', 'volume-x'], ['input', 'Mute mic', 'mic-off']];
 const SHORTCUTS = [['Copy', 'copy', 'ControlLeft', 'KeyC'], ['Paste', 'clipboard-paste', 'ControlLeft', 'KeyV'], ['Undo', 'undo-2', 'ControlLeft', 'KeyZ'], ['Screenshot', 'scissors', 'MetaLeft', 'ShiftLeft', 'KeyS'], ['Show desktop', 'monitor', 'MetaLeft', 'KeyD'], ['Task view', 'layers', 'MetaLeft', 'Tab'],
   ['Clipboard', 'clipboard', 'MetaLeft', 'KeyV'], ['Emoji', 'face-grinning', 'MetaLeft', 'Period'], ['Record', 'video', 'MetaLeft', 'AltLeft', 'KeyR'], ['Full screen', 'maximize', 'F11']];
@@ -28,7 +29,7 @@ const entityIcon = (id) => ({ light: 'lightbulb', scene: 'palette', script: 'ter
 const act = (type, more) => ({ type, ...structuredClone(START[type]), ...more });
 // A button as it starts out. `auto` means its name and icon may still change with what it does.
 const plainKey = (label, icon, action, more = {}) => ({ label, icon, auto: true, action, ...more });
-const liveKey = ([type, name, icon]) => ({ label: ['weather', 'song', 'landing', 'sensor'].includes(type) ? '' : name, icon, action: null, show: { type, ...(type === 'timer' ? { minutes: 5 } : {}) }, ...(['song', 'net'].includes(type) ? { w: 2 } : {}) });
+const liveKey = ([type, name, icon]) => ({ label: ['weather', 'song', 'landing', 'sensor', 'voice'].includes(type) ? '' : name, icon, action: null, show: { type, ...(type === 'timer' ? { minutes: 5 } : {}) }, ...(['song', 'net'].includes(type) ? { w: 2 } : {}) });
 const simKey = (e) => plainKey(e.label, e.icon, { type: 'sim', event: e.event }, e.repeat ? { press: 'repeat' } : {});
 
 // The shelf: [section, open at first, items]. An item is { name, note, icon, make }.
@@ -45,6 +46,7 @@ function shelves({ config, status, apps }) {
     ['Music and sound', false, [...MEDIA.map(([k, name, icon]) => item(name, icon, () => plainKey(name, icon, act('media', { key: k }), /^Volume/.test(k) ? { press: 'repeat' } : {}))),
       ...MUTES.map(([target, name, icon]) => item(name, icon, () => plainKey(name, icon, act('mute', { target })))),
       item('Switch sound device', 'headphones', () => plainKey('Sound device', 'headphones', act('output'))), item('Play a sound', 'bell', () => plainKey('Sound', 'bell', act('sound')))]],
+    ['Discord', false, DISCORD.map(([what, name, icon]) => item(name, icon, () => plainKey(name, icon, act('discord', { act: what }))))],
     ['Keys and automation', false, [item('Key combination', 'keyboard', () => plainKey('Keys', 'keyboard', act('hotkey'))), item('Type text', 'type', () => plainKey('Text', 'type', act('text'))), item('Several steps', 'list-checks', () => plainKey('Steps', 'list-checks', act('multi'))),
       ...SHORTCUTS.map(([name, icon, ...keys]) => item(name, icon, () => plainKey(name, icon, { type: 'hotkey', keys }), comboName(keys)))]],
     ['This PC', false, SYSTEM.map(([what, name, icon]) => item(name, icon, () => plainKey(name, icon, act('system', { act: what }))))],
@@ -64,6 +66,7 @@ const PAGE_KINDS = [
   ['Music page', 'headphones', () => ({ name: 'Music', icon: 'headphones', header: 'media', columns: 3, rows: 4, keys: Object.fromEntries(['MediaPrev', 'MediaPlay', 'MediaNext', 'Shuffle', 'Repeat', 'MediaStop'].map((k, i) => { const [, label, icon] = MEDIA.find((m) => m[0] === k); return [i, { label, icon, action: { type: 'media', key: k } }]; })) })],
   ['Flight page', 'plane', () => ({ name: 'Flight', icon: 'plane', header: 'sim', columns: 4, rows: 6, keys: {} })],
   ['Mixer', 'sliders-vertical', () => ({ name: 'Mixer', icon: 'sliders-vertical', header: 'mixer', columns: 3, rows: 6, keys: {} })],
+  ['Discord', 'headset', () => ({ name: 'Discord', icon: 'headset', header: 'discord', columns: 3, rows: 6, keys: {} })],
   ['Fenix A320', 'plane', () => ({ name: 'A320', icon: 'plane', header: 'a320', columns: 3, rows: 6, keys: {} })],
 ];
-const READY_MADE = { a320: 'The Fenix A320 pages are ready made, so there are no buttons to edit. The deck opens them when the Fenix is loaded.', mixer: 'The mixer fills itself with the apps that are playing sound, so there are no buttons to edit.' };
+const READY_MADE = { a320: 'The Fenix A320 pages are ready made, so there are no buttons to edit. The deck opens them when the Fenix is loaded.', mixer: 'The mixer fills itself with the apps that are playing sound, so there are no buttons to edit.', discord: 'The Discord page fills itself with the call you are in, so there are no buttons to edit. Connect Discord in Settings.' };
