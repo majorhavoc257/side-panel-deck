@@ -8,6 +8,8 @@ class FakeDiscord {
     this.pipe = pipe; this.asked = []; this.good = 'access-1'; this.sockets = new Set();
     this.settings = { mute: false, deaf: false };
     this.call = { id: '300000000000000001', guild_id: '300000000000000009', name: 'Flight deck', type: 2, voice_states: [voice('100000000000000001', 'Pilot'), voice('100000000000000002', 'Copilot', { volume: 80 }), voice('100000000000000003', 'Tower')] };
+    this.guilds = [{ id: '300000000000000009', name: 'Hangar', icon_url: null }];
+    this.rooms = [{ ...this.call, position: 2 }, { id: '300000000000000002', name: 'general', type: 0 }, { id: '300000000000000003', guild_id: '300000000000000009', name: 'Lounge', type: 2, position: 1, voice_states: [] }];
   }
   start() {
     if (process.platform !== 'win32') fs.rmSync(this.pipe, { force: true });
@@ -27,9 +29,10 @@ class FakeDiscord {
           else if (m.cmd === 'GET_VOICE_SETTINGS') say(this.settings);
           else if (m.cmd === 'SET_VOICE_SETTINGS') { Object.assign(this.settings, m.args); say(this.settings); this.tell('VOICE_SETTINGS_UPDATE', this.settings); }
           else if (m.cmd === 'GET_SELECTED_VOICE_CHANNEL') say(this.call);
-          else if (m.cmd === 'SELECT_VOICE_CHANNEL') { if (m.args.channel_id === null) this.call = null; say(this.call); this.tell('VOICE_CHANNEL_SELECT', { channel_id: m.args.channel_id }); }
-          else if (m.cmd === 'GET_GUILDS') say({ guilds: [{ id: '300000000000000009', name: 'Hangar' }] });
-          else if (m.cmd === 'GET_CHANNELS') say({ channels: [{ id: '300000000000000001', name: 'Flight deck', type: 2 }, { id: '300000000000000002', name: 'general', type: 0 }] });
+          else if (m.cmd === 'SELECT_VOICE_CHANNEL') { this.call = this.rooms.find((r) => r.id === m.args.channel_id) || null; say(this.call); this.tell('VOICE_CHANNEL_SELECT', { channel_id: m.args.channel_id }); }
+          else if (m.cmd === 'GET_GUILDS') say({ guilds: this.guilds });
+          else if (m.cmd === 'GET_CHANNELS') say({ channels: this.rooms.map(({ id, name, type }) => ({ id, name, type })) });
+          else if (m.cmd === 'GET_CHANNEL') say(this.rooms.find((r) => r.id === m.args.channel_id));
           else say({});
         }
       });

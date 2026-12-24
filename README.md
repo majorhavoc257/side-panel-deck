@@ -29,7 +29,8 @@ or show only while a program is in front. Backups are made by themselves; restor
 DISCORD
 In the deck editor open Settings, then Discord, and follow the four steps. You create your own free application on
 Discord's developer page, because Discord only lets unapproved applications control their owner's account. After that
-the Discord page shows your call: mute, deafen, leave, who is talking, and a volume slider for each person. The volumes
+the Discord page shows your servers. Tap one for its voice channels and who is in them, and tap a channel to join it.
+In a call you get mute, deafen, leave, who is talking, and a volume slider for each person. The volumes
 only change what you hear. The deck talks to the Discord app on this PC, and gets profile pictures from Discord.
 
 CONNECT THE LIGHTS

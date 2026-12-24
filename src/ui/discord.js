@@ -1,4 +1,4 @@
-// The Discord page: the call you are in, who is talking, and how loud each person is here.
+// The Discord page: your servers and their voice channels, and once you are in one, who is talking and how loud each person is here.
 const VOICE_HELP = {
   off: ['Connect Discord', 'Set it up once in Settings, under Discord.'], signin: ['Sign in to Discord', 'Open Settings, then Discord, and click Sign in.'],
   closed: ['Discord is closed', 'This page wakes up when Discord is open.'], connecting: ['Connecting to Discord', ''], error: ['Discord did not connect', ''],
@@ -9,12 +9,55 @@ function buildDiscord(page) {
   const title = h('b'), note = h('small'), act = (what) => () => api.act({ type: 'discord', act: what });
   const big = (name, icon, what) => { const b = h('button', { class: `do ${what}`, onclick: act(what) }); b.innerHTML = svg(icon); b.append(h('span', {}, name)); return b; };
   const mute = big('Mute', 'mic', 'mute'), deaf = big('Deafen', 'headphones', 'deafen'), leave = big('Leave', 'log-out', 'leave');
-  const doing = h('div', { class: 'doing' }, mute, deaf, leave), rows = h('div', { class: 'rows' }), list = scroller(rows);
-  el.append(h('div', { class: 'callhead' }, title, note), doing, list);
+  const servers = h('button', { class: 'do servers', onclick: () => { browsing = !browsing; server = null; load(); paint(); } }); servers.innerHTML = svg('layout-grid'); servers.append(h('span', {}, 'Servers'));
+  const doing = h('div', { class: 'doing' }, mute, deaf, leave, servers), rows = h('div', { class: 'rows' }), list_ = scroller(rows);
+  el.append(h('div', { class: 'callhead' }, title, note), doing, list_);
   el.insertAdjacentHTML('beforeend', editButton());
-  for (const t of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) for (const box of [doing, list]) box.addEventListener(t, (e) => e.stopPropagation());
+  for (const t of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) for (const box of [doing, list_]) box.addEventListener(t, (e) => e.stopPropagation());
   const strips = new Map();
   let shown = '';
+  // Looking around the servers. It is what the page shows outside a call, and one tap away during one.
+  let browsing = false, server = null, lists = {}, joining = null, room = status.discord.channel?.id || null, loaded = 0;
+  async function load() {
+    if (status.discord.status !== 'ready') return;
+    loaded = Date.now();
+    const id = server?.id || '', r = server ? await api.discord('rooms', id) : await api.discord('servers');
+    lists[id] = r?.list || lists[id] || []; paint();
+  }
+  function enter(id) {
+    if (id === status.discord.channel?.id) { browsing = false; server = null; paint(); return; }
+    joining = { id, until: Date.now() + 15000 }; api.act({ type: 'discord', act: 'join', channel: id }); paint();
+  }
+  const heading = (t) => h('p', { class: 'heading' }, t);
+  function line(icon, name, onclick, more = '', cls = '') {
+    const b = h('button', { class: `room ${cls}`, onclick }), pic = h('i', { class: 'face' }); pic.innerHTML = svg(icon);
+    b.append(pic, h('span', {}, name, more ? h('small', {}, more) : null)); return b;
+  }
+  function browse(d) {
+    const id = server?.id || '', list = lists[id];
+    if (!loaded || Date.now() - loaded > (server ? 15000 : 120000)) load();
+    if (joining && Date.now() > joining.until) joining = null;
+    const kind = `browse ${JSON.stringify([id, list, joining?.id, d.channel?.id, server ? 0 : status.rooms])}`;
+    if (shown === kind) return;
+    const same = shown.startsWith(`browse ["${id}"`), top = same ? list_.scrollTop : 0;
+    clear(kind);
+    const roomLine = (r) => line('volume-2', r.name, () => enter(r.id), r.id === joining?.id ? 'Joining…' : r.id === d.channel?.id ? 'You are here' : (r.people || []).join(', '), r.id === d.channel?.id ? 'here' : '');
+    if (server) rows.append(line('chevron-left', 'All servers', () => { server = null; paint(); }, '', 'up'));
+    else if (status.rooms.length) rows.append(heading('Lately'), ...status.rooms.slice(0, 3).map(roomLine), heading('Servers'));
+    if (!list) rows.append(heading('Asking Discord…'));
+    else if (!list.length) rows.append(heading(server ? 'This server has no voice channels you can see.' : 'No servers found.'));
+    else if (server) rows.append(...list.map(roomLine));
+    else {
+      const grid = h('div', { class: 'guilds' });
+      for (const g of list) {
+        const pic = h('i', { class: 'face' }, [...g.name][0]?.toUpperCase() || '?');
+        grid.append(h('button', { class: 'guild', onclick: () => { server = g; load(); paint(); list_.scrollTop = 0; } }, pic, h('span', {}, g.name)));
+        api.discord('icon', g.id).then((r) => { if (r?.list?.startsWith?.('data:image/')) { pic.textContent = ''; pic.style.backgroundImage = `url("${r.list}")`; } }).catch(() => {});
+      }
+      rows.append(grid);
+    }
+    list_.scrollTop = top;
+  }
 
   function strip(p, me) {
     const s = volumeStrip(p.name, { max: 200, level: (level) => api.person({ id: p.id, level }), mute: (quiet) => api.person({ id: p.id, quiet }) });
@@ -26,9 +69,12 @@ function buildDiscord(page) {
   function clear(kind) { if (shown === kind) return; shown = kind; strips.clear(); rows.replaceChildren(); }
   function paint() {
     const d = status.discord, ready = d.status === 'ready', help = VOICE_HELP[d.status];
-    put(title, ready ? d.channel?.name || 'Not in a call' : help[0]);
-    put(note, !ready ? help[1] || d.message : d.channel ? [`${d.people.length} ${d.people.length === 1 ? 'person' : 'people'}`, d.ping && `${d.ping} ms`].filter(Boolean).join(', ') : status.rooms.length ? 'Tap a channel to join it again.' : 'Channels you join show up here.');
-    doing.hidden = !ready; leave.disabled = !d.channel;
+    if ((d.channel?.id || null) !== room) { room = d.channel?.id || null; browsing = false; server = null; joining = null; } // joined, moved or left
+    const looking = ready && (browsing || !d.channel);
+    put(title, !ready ? help[0] : looking && server ? server.name : looking && d.channel ? 'Your servers' : d.channel?.name || 'Not in a call');
+    put(note, !ready ? help[1] || d.message : looking && d.channel ? `Still in ${d.channel.name}` : looking ? (server ? 'Tap a channel to join it.' : 'Pick a server to see its voice channels.') : d.channel ? [`${d.people.length} ${d.people.length === 1 ? 'person' : 'people'}`, d.ping && `${d.ping} ms`].filter(Boolean).join(', ') : '');
+    doing.hidden = !ready; leave.hidden = servers.hidden = !d.channel;
+    put(servers.querySelector('span'), browsing ? 'Call' : 'Servers'); servers.classList.toggle('open', browsing);
     for (const [b, on, icon] of [[mute, d.mute || d.deaf, d.mute || d.deaf ? 'mic-off' : 'mic'], [deaf, d.deaf, d.deaf ? 'volume-x' : 'headphones']]) {
       b.classList.toggle('on', on);
       if (b.dataset.icon !== icon) { b.dataset.icon = icon; b.querySelector('svg').outerHTML = svg(icon); }
@@ -39,11 +85,7 @@ function buildDiscord(page) {
       if (!rows.children.length && ['off', 'signin', 'error'].includes(d.status)) rows.append(h('button', { class: 'room', onclick: () => api.edit(page.id, null, 'discord') }, 'Open Discord settings'));
       return;
     }
-    if (!d.channel) {
-      clear(`rooms ${JSON.stringify(status.rooms)}`);
-      if (!rows.children.length) rows.append(...status.rooms.map((r) => { const b = h('button', { class: 'room', onclick: () => api.act({ type: 'discord', act: 'join', channel: r.id }) }); b.innerHTML = svg('volume-2'); b.append(h('span', {}, r.name)); return b; }));
-      return;
-    }
+    if (looking) { browse(d); return; }
     clear('people');
     for (const [id, s] of strips) if (!d.people.some((p) => p.id === id)) { s.row.remove(); strips.delete(id); }
     for (const p of d.people) {

@@ -9,7 +9,7 @@ const SCOPES = ['identify', 'rpc'];
 const REDIRECT = 'http://localhost';
 const API = 'https://discord.com/api/oauth2/token';
 const HANDSHAKE = 0, FRAME = 1, CLOSE = 2, PING = 3, PONG = 4;
-const MAX_FRAME = 8e6;
+const MAX_FRAME = 64e6;
 const IN_CHANNEL = ['VOICE_STATE_CREATE', 'VOICE_STATE_UPDATE', 'VOICE_STATE_DELETE', 'SPEAKING_START', 'SPEAKING_STOP'];
 const isId = (s) => /^\d{15,22}$/.test(s);
 const pipes = () => Array.from({ length: 10 }, (_, i) => (process.platform === 'win32' ? `\\\\?\\pipe\\discord-ipc-${i}` : path.join(process.env.XDG_RUNTIME_DIR || process.env.TMPDIR || '/tmp', `discord-ipc-${i}`)));
@@ -216,26 +216,49 @@ class Discord extends EventEmitter {
     if (!isId(id)) return;
     await this.ask('SET_USER_VOICE_SETTINGS', { user_id: id, ...(level !== undefined ? { volume: Math.min(200, Math.max(0, Math.round(Number(level) || 0))) } : {}), ...(quiet !== undefined ? { mute: quiet === true } : {}) });
   }
-  async servers() { this.need(); return ((await this.ask('GET_GUILDS')).guilds || []).map((g) => ({ id: g.id, name: g.name })); }
+  async servers() {
+    this.need();
+    const list = (await this.ask('GET_GUILDS')).guilds || [];
+    this.icons = new Map(list.map((g) => [g.id, g.icon_url]));
+    return list.map((g) => ({ id: g.id, name: g.name }));
+  }
+  async serverIcon(id) {
+    if (!this.icons?.has(id)) return null;
+    if (this.icons.get(id) === undefined) this.icons.set(id, (await this.ask('GET_GUILD', { guild_id: id }).catch(() => null))?.icon_url || null);
+    return serverPicture(this.icons.get(id));
+  }
   async rooms(server) {
     this.need();
     if (!isId(server)) return [];
-    return ((await this.ask('GET_CHANNELS', { guild_id: server })).channels || []).filter((c) => c.type === 2).map((c) => ({ id: c.id, name: c.name }));
+    const list = ((await this.ask('GET_CHANNELS', { guild_id: server })).channels || []).filter((c) => c.type === 2).map((c) => ({ id: c.id, name: c.name, people: [], place: 0 }));
+    // The list has only names. Order and who is inside come one channel at a time.
+    const queue = [...list];
+    await Promise.all(Array.from({ length: 5 }, async () => {
+      for (let c = queue.shift(); c; c = queue.shift()) {
+        const more = await this.ask('GET_CHANNEL', { channel_id: c.id }, { wait: 4000 }).catch(() => null);
+        if (more) { c.people = (more.voice_states || []).map((v) => person(v).name); c.place = more.position ?? 0; }
+      }
+    }));
+    return list.sort((a, b) => a.place - b.place).map(({ place, ...c }) => c);
   }
 }
 
-// Profile pictures, as data because the deck window loads nothing from the internet itself.
-const faces = new Map();
-function face({ id, avatar }) {
-  if (!isId(id) || !/^(a_)?[0-9a-f]{32}$/.test(avatar || '')) return Promise.resolve(null);
-  const key = `${id}/${avatar}`;
-  if (!faces.has(key)) {
-    if (faces.size > 200) faces.clear();
-    faces.set(key, fetch(`https://cdn.discordapp.com/avatars/${key}.png?size=128`, { signal: AbortSignal.timeout(10000) }).then(async (r) => {
-      if (!r.ok) throw new Error(String(r.status));
-      return `data:image/png;base64,${Buffer.from(await r.arrayBuffer()).toString('base64')}`;
-    }).catch(() => { faces.delete(key); return null; }));
+// Pictures from Discord, as data because the deck window loads nothing from the internet itself.
+const pictures = new Map();
+function picture(url) {
+  if (!pictures.has(url)) {
+    if (pictures.size > 300) pictures.clear();
+    pictures.set(url, fetch(url, { signal: AbortSignal.timeout(10000) }).then(async (r) => {
+      const type = /^image\/(png|webp|jpeg|gif)/.exec(r.headers.get('content-type') || '')?.[0];
+      if (!r.ok || !type) throw new Error(String(r.status));
+      return `data:${type};base64,${Buffer.from(await r.arrayBuffer()).toString('base64')}`;
+    }).catch(() => { pictures.delete(url); return null; }));
   }
-  return faces.get(key);
+  return pictures.get(url);
+}
+async function face({ id, avatar }) { return isId(id) && /^(a_)?[0-9a-f]{32}$/.test(avatar || '') ? picture(`https://cdn.discordapp.com/avatars/${id}/${avatar}.png?size=128`) : null; }
+async function serverPicture(url) {
+  const m = /^https:\/\/cdn\.discordapp\.com\/icons\/(\d{15,22})\/((?:a_)?[0-9a-f]{32})\b/.exec(url || '');
+  return m ? picture(`https://cdn.discordapp.com/icons/${m[1]}/${m[2]}.png?size=128`) : null;
 }
 module.exports = { Discord, face, isId, REDIRECT };
