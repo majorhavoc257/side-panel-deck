@@ -52,6 +52,8 @@
   const n = (x, y, pair, z = 24, anchor = 'middle') => t(x, y, pair[0], pair[1], z, anchor);
   const line = (d, c = W, w = 2.4) => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}"/>`;
   const frame = (x, y, w, h, c = W) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="${c}" stroke-width="2.2"/>`;
+  // A part that moves: drawn around 0,0 and put in place, so the view can glide it from its last place to this one.
+  const moving = (x, y, turn, s) => `<g class="mv" data-at="${f1(x)} ${f1(y)} ${turn.toFixed(2)}" style="transform:translate(${f1(x)}px,${f1(y)}px) rotate(${turn.toFixed(2)}deg)">${s}</g>`;
   const pulse = (on, s) => (on ? `<g class="flash">${s}</g>` : s);
   const title = (s, c = W) => t(12, 30, s, c, 26, 'start') + line(`M12 36h${s.length * 16.8}`, c, 2.4);
   // Valve: a circle with a bar, in line with the pipe when open. 0 open, 1 closed, 2 moving, 3 stuck open, 4 stuck closed, 5 unknown.
@@ -74,7 +76,7 @@
     if (v !== null) {
       for (const [at, label] of scale) s += line(`M${pt(ang(at), r)}L${pt(ang(at), r - 8)}`, W, 2.2) + (label ? t(cx + Math.sin(ang(at) * DEG) * (r - 19), cy - Math.cos(ang(at) * DEG) * (r - 19) + 6, label, W, 16) : '');
       if (amber && amber < top) s += line(`M${pt(ang(amber), r - 2)}L${pt(ang(amber), r + 9)}`, A, 4);
-      s += line(`M${pt(ang(v), r * 0.34)}L${pt(ang(v), r + 5)}`, c, 4);
+      s += moving(cx, cy, ang(v), line(`M0 ${f1(-r * 0.34)}V${-r - 5}`, c, 4));
     }
     const text = v === null ? 'XX' : v.toFixed(places);
     return s + (box ? frame(cx - 8, cy + 6, 78, 30, D) : '') + t(cx + 64, cy + 30, text, c, 25, 'end') + note;
@@ -164,7 +166,7 @@
     4(d, p) { // COND
       let s = title('COND') + t(470, 30, 'TEMP', W, 20) + t(512, 30, '°C', C, 19, 'start');
       const zone = (x, y, name, temp, duct, trim) => t(x, y, name, W, 20) + n(x, y + 32, val(temp), 26) + n(x, y + 62, val(duct), 22) + needle(x, y + 104, trim);
-      const needle = (x, y, v) => `<path d="M${x - 24} ${y}a30 30 0 0 1 48 0" fill="none" stroke="${W}" stroke-width="2.4"/>${t(x - 36, y + 6, 'C', W, 15)}${t(x + 36, y + 6, 'H', W, 15)}${v === null ? '' : `<path d="M${x} ${y + 20}V${y - 16}" stroke="${G}" stroke-width="3" transform="rotate(${f1(-45 + 90 * Math.min(1, Math.max(0, v)))} ${x} ${y + 20})"/>`}`;
+      const needle = (x, y, v) => `<path d="M${x - 24} ${y}a30 30 0 0 1 48 0" fill="none" stroke="${W}" stroke-width="2.4"/>${t(x - 36, y + 6, 'C', W, 15)}${t(x + 36, y + 6, 'H', W, 15)}${v === null ? '' : moving(x, y + 20, -45 + 90 * Math.min(1, Math.max(0, v)), line('M0 0V-36', G, 3))}`;
       ['CKPT', 'FWD', 'AFT'].forEach((name, i) => { const x = 130 + i * 178; s += zone(x, 84, name, p.temp[i], p.duct[i], p.trim[i]) + line(`M${x} 214v38`, G); });
       s += line('M130 252H560', G) + valve(588 - 14, 252, p.hot === null ? 5 : [0, 1, 2].includes(p.hot) ? p.hot : 5, { flat: true }) + t(626, 246, 'HOT', W, 18) + t(626, 268, 'AIR', W, 18);
       if (p.hasFwd) s += zone(210, 320, 'FWD CARGO', p.cargoTemp[0], p.cargoDuct[0], p.cargoTrim[0]);
@@ -231,14 +233,14 @@
       const spoiler = (x, q, k) => { if (!ok) return X(x, 78); const c = q.fault ? A : G, out = Math.abs(up(q.at)) > 2.5; return line(`M${x - 13} 84h26`, c, 3) + (out ? `<path d="M${x} 84V62" stroke="${c}" stroke-width="3"/><path d="M${x} 44l9 18h-18z" fill="none" stroke="${c}" stroke-width="2.6"/>` : q.fault ? t(x, 76, String(k), A, 20) : ''); };
       p.left.forEach((q, i) => { s += spoiler(296 - i * 48, q, i + 1); }); p.right.forEach((q, i) => { s += spoiler(380 + i * 48, q, i + 1); });
       // A pointer that moves along a scale; up is negative.
-      const scale = (x, y, h, q, side, range) => line(`M${x} ${y - h}V${y + h}M${x - 6} ${y - h}h12M${x - 9} ${y}h18M${x - 6} ${y + h}h12`) + (ok ? `<path d="M${x + side * 8} ${f1(y + (h * Math.max(-1, Math.min(1, up(q.at) / range))))}l${side * 18} -9v18z" fill="none" stroke="${q.fault ? A : G}" stroke-width="2.8"/>` : X(x + side * 26, y + 7));
+      const scale = (x, y, h, q, side, range) => line(`M${x} ${y - h}V${y + h}M${x - 6} ${y - h}h12M${x - 9} ${y}h18M${x - 6} ${y + h}h12`) + (ok ? moving(x + side * 8, y + h * Math.max(-1, Math.min(1, up(q.at) / range)), 0, line(`M0 0l${side * 18} -9v18z`, q.fault ? A : G, 2.8)) : X(x + side * 26, y + 7));
       s += t(56, 158, 'L', W, 19) + t(56, 178, 'AIL', W, 19) + scale(98, 206, 52, p.ail[0], 1, 25) + t(620, 158, 'R', W, 19) + t(620, 178, 'AIL', W, 19) + scale(578, 206, 52, p.ail[1], -1, 25);
       const comp = (x, y, name, on) => frame(x - 24, y - 20, 48, 28, on ? D : A) + t(x, y, name, on ? G : A, 20);
       s += t(204, 168, 'ELAC', W, 19) + comp(180, 200, '1', p.computers[0]) + comp(234, 200, '2', p.computers[1]) + t(442, 168, 'SEC', W, 19) + comp(388, 200, '1', p.computers[2]) + comp(442, 200, '2', p.computers[3]) + comp(496, 200, '3', p.computers[4]);
       const th = p.ths.at; s += t(338, 274, 'PITCH TRIM', W, 20) + (ok ? n(334, 306, val(th === null ? null : Math.abs(th), 1, p.ths.fault), 26, 'end') + t(342, 306, '°', C, 22, 'start') + t(366, 306, deg(th, 'UP', 'DN'), G, 22, 'start') : X(338, 306));
       s += t(56, 356, 'L', W, 19) + t(56, 376, 'ELEV', W, 19) + scale(110, 392, 56, p.elev[0], 1, 30) + t(620, 356, 'R', W, 19) + t(620, 376, 'ELEV', W, 19) + scale(566, 392, 56, p.elev[1], -1, 30);
       s += t(338, 354, 'RUD', W, 20) + line('M248 440a130 130 0 0 0 180 0M248 440v-10M428 440v-10M338 477v-10');
-      const r = p.rudder.at; s += ok && r !== null ? `<path d="M338 366v76l-10 22h20l-10 -22" fill="none" stroke="${p.rudder.fault ? A : G}" stroke-width="3" transform="rotate(${f1(-Math.max(-32, Math.min(32, r)) * 1.3)} 338 366)"/>` : X(338, 420);
+      const r = p.rudder.at; s += ok && r !== null ? moving(338, 366, -Math.max(-32, Math.min(32, r)) * 1.3, line('M0 0v76l-10 22h20l-10 -22', p.rudder.fault ? A : G, 3)) : X(338, 420);
       const tr = p.rudTrim; return s + t(338, 504, `TRIM ${tr === null ? 'XX' : `${deg(tr, 'L', 'R')} ${Math.abs(tr).toFixed(1)}`}`, tr === null ? A : C, 19);
     },
     10(d, p) { // FUEL

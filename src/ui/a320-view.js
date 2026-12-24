@@ -26,10 +26,28 @@ function buildCockpit(page, status) {
       board = A320.board(cockpitSub, glow, { tabs: tabs(), version });
       still.innerHTML = board.still;
       live.innerHTML = board.live.map(() => '<g></g>').join('');
-      parts = [...live.children]; last = [];
+      parts = [...live.children]; last = []; places.clear();
       el.style.background = board.gap;
     }
-    board.live.forEach((draw, i) => { const s = draw(read); if (s !== last[i]) { last[i] = s; parts[i].innerHTML = s; } });
+    board.live.forEach((draw, i) => { const s = draw(read); if (s !== last[i]) { last[i] = s; parts[i].innerHTML = s; settle(parts[i], i); } });
+  }
+
+  // Needles glide from where they were to where they are now, which fills the gaps between updates.
+  const GLIDE = 100, places = new Map();
+  function settle(part, i) {
+    const now = performance.now(), smooth = motion() !== 'off';
+    for (const f of part.querySelectorAll('.flash')) f.style.animationDelay = `${-Math.round(Date.now() % 1000)}ms`; // redrawing must not restart the blinking
+    const seen = new Set();
+    part.querySelectorAll('.mv').forEach((m, n) => {
+      const to = m.dataset.at.split(' ').map(Number), was = places.get(`${i}:${n}`), key = `${i}:${n}`;
+      let from = to;
+      if (smooth && was) { const k = Math.min(1, (now - was.time) / GLIDE); from = was.to.map((v, j) => was.from[j] + (v - was.from[j]) * k); }
+      if (Math.hypot(from[0] - to[0], from[1] - to[1]) > 130) from = to; // another gauge, after a page change
+      seen.add(key); places.set(key, { from, to, time: now });
+      const put = ([x, y, a]) => ({ transform: `translate(${x}px,${y}px) rotate(${a}deg)` });
+      if (from.some((v, j) => Math.abs(v - to[j]) > 0.02)) m.animate([put(from), put(to)], { duration: GLIDE });
+    });
+    for (const key of places.keys()) if (key.startsWith(`${i}:`) && !seen.has(key)) places.delete(key);
   }
 
   // Annunciator light test: every light on, then back to what the aircraft says.

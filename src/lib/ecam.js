@@ -109,7 +109,7 @@ function decode(buf) {
 
 // Emits 'change' with { state: 'off' | 'waiting' | 'live' | 'refused', reason, data }.
 class Ecam extends EventEmitter {
-  constructor({ url = FEED, connect = http2.connect, fetchImpl = globalThis.fetch, gap = 110 } = {}) {
+  constructor({ url = FEED, connect = http2.connect, fetchImpl = globalThis.fetch, gap = 35 } = {}) {
     super();
     Object.assign(this, { url, connect, fetch: fetchImpl, gap, build: null, wanted: false, refused: null, state: 'off', reason: '', data: null, count: 0, delay: 3000 });
   }
@@ -190,7 +190,7 @@ class Ecam extends EventEmitter {
     stream.end(Buffer.alloc(5)); // one empty request
   }
 
-  // The screens are redrawn about nine times a second at most, always from the newest push.
+  // Every push is drawn, except that pushes arriving in a bunch count as one.
   take(buf) {
     this.newest = buf;
     if (this.later) return;

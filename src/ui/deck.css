@@ -118,6 +118,7 @@ body.cockpit #notice { bottom: 14vw; z-index: 4; }
 .cockpit-page text { font-family: Engraved, sans-serif; text-anchor: middle; }
 .cockpit-page .seg { font-family: Segments; }
 .cockpit-page .mono text { font-family: 'B612 Mono', monospace; }
+.cockpit-page .mv { transform-box: view-box; transform-origin: 0 0; }
 .cockpit-page .flash { animation: ecam-flash 1s steps(2, jump-none) infinite; }
 @keyframes ecam-flash { from { opacity: 1; } to { opacity: .25; } }
 .cockpit-page .an { filter: drop-shadow(0 0 3px var(--c)) drop-shadow(0 0 7px var(--c)); }
