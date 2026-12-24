@@ -1,0 +1,138 @@
+// Things that come up over a page: lyrics, the landing report, the screensaver and sounds.
+
+/* ---- A sheet over the page ---- */
+
+const sheetEl = document.querySelector('#sheet');
+let sheet = null; // { kind, tick, timer }
+function openSheet(kind, title, body, { tick, closeAfter } = {}) {
+  closeSheet();
+  sheet = { kind, tick };
+  const shut = h('button', { class: 'shut', 'aria-label': 'Close', onclick: closeSheet });
+  shut.innerHTML = svg('x');
+  sheetEl.className = kind;
+  sheetEl.replaceChildren(h('div', { class: 'top' }, h('b', {}, title), shut), ...body);
+  sheetEl.hidden = false;
+  if (motion() !== 'off') sheetEl.animate([{ opacity: 0, transform: 'translateY(6vw)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2, 1, .3, 1)' });
+  if (closeAfter) sheet.timer = setTimeout(closeSheet, closeAfter);
+}
+function closeSheet() { if (!sheet) return; clearTimeout(sheet.timer); sheet = null; sheetEl.hidden = true; sheetEl.replaceChildren(); }
+sheetEl.addEventListener('pointerdown', () => { if (sheet) clearTimeout(sheet.timer); }); // someone is reading it
+
+/* ---- Lyrics ---- */
+
+async function openLyrics() {
+  const song = status.media;
+  if (!song) return;
+  if (!config.look.lyrics) return notice('Lyrics are turned off in Settings.');
+  const box = scroller(h('p', {}, 'Looking for the lyrics…'));
+  openSheet('lyrics', song.title, [box, h('p', { class: 'from' }, 'Lyrics from LRCLIB')]);
+  const mine = sheet, found = await api.lyrics();
+  if (sheet !== mine) return;
+  if (found.error || found.instrumental) {
+    box.replaceChildren(h('p', {}, found.instrumental ? 'This one is instrumental.' : found.error === 'offline' ? 'The lyrics library can\'t be reached right now.' : 'No lyrics found for this song.'));
+    return;
+  }
+  if (!found.lines.length) { box.replaceChildren(h('pre', {}, found.plain)); return; }
+  let now = -1, touched = 0;
+  box.addEventListener('pointerdown', () => { touched = Date.now(); });
+  const rows = found.lines.map((l) => h('button', { class: 'line', onclick: () => { if (song.canSeek) { touched = 0; seekTo(l.at); } } }, l.text || '♪'));
+  box.replaceChildren(...rows);
+  mine.tick = () => {
+    if (!status.media || status.media.title !== song.title) { openLyrics(); return; } // the next song has its own
+    const at = songAt(status.media) + 0.25, i = found.lines.findLastIndex((l) => l.at <= at);
+    if (i === now) return;
+    rows[now]?.classList.remove('on'); rows[i]?.classList.add('on'); now = i;
+    if (Date.now() - touched < 4000) return; // let a person scroll in peace
+    const top = i < 0 ? 0 : rows[i].offsetTop - box.clientHeight * 0.38;
+    box.scrollTo({ top, behavior: motion() === 'off' ? 'instant' : 'smooth' });
+  };
+}
+
+/* ---- Landing report ---- */
+
+const wind = (l) => { const a = Math.abs(l.head), c = Math.abs(l.cross); return a < 1 && c < 1 ? 'Calm' : [a >= 1 && `${a} kt ${l.head > 0 ? 'headwind' : 'tailwind'}`, c >= 1 && `${c} kt from the ${l.cross > 0 ? 'right' : 'left'}`].filter(Boolean).join(', '); };
+async function openLandings(fresh) {
+  const list = await api.landings(), l = fresh || list[0];
+  if (!l) return notice('Your landings are recorded here. Fly one first.');
+  const row = (name, value) => h('div', {}, h('span', {}, name), h('b', {}, value));
+  const past = list.slice(0, 24).reverse(), top = Math.max(400, ...past.map((x) => x.fpm));
+  openSheet('landing', fresh ? 'Welcome down' : 'Landings', [
+    h('div', { class: `rate ${l.fpm > 400 ? 'firm' : l.fpm > 240 ? 'fair' : 'good'}` }, h('b', {}, String(l.fpm)), h('span', {}, 'ft/min')), h('p', { class: 'grade' }, l.grade),
+    h('div', { class: 'facts' }, row('G force', `${l.g.toFixed(2)} g`), row('Speed', `${l.ias} kt`), row('Pitch', `${l.pitch.toFixed(1)}°`), row('Bank', `${l.bank.toFixed(1)}°`), row('Bounces', l.bounces ? String(l.bounces) : 'None'), row('Wind', wind(l))),
+    past.length > 1 ? h('div', { class: 'history' }, h('p', {}, `Last ${past.length} landings`), h('div', { class: 'bars' }, ...past.map((x) => h('i', { class: x.at === l.at ? 'on' : '', style: `height:${Math.max(4, (x.fpm / top) * 100)}%` }))),
+      h('p', {}, `Average ${Math.round(past.reduce((a, x) => a + x.fpm, 0) / past.length)} ft/min, best ${Math.min(...past.map((x) => x.fpm))}`)) : null,
+  ].filter(Boolean), { closeAfter: fresh ? 45000 : 0 });
+}
+
+/* ---- Forecast ---- */
+
+function openForecast() {
+  const w = status.weather;
+  if (!w?.daily.length && !w?.hourly.length) return;
+  const icon = (f) => { const i = h('i'); i.innerHTML = svg(sky(f.sky)[0]); return i; };
+  const lows = w.daily.map((d) => d.low ?? d.temp), highs = w.daily.map((d) => d.temp), lo = Math.min(...lows), hi = Math.max(...highs), at = (v) => ((v - lo) / (hi - lo || 1)) * 100;
+  openSheet('forecast', w.name || 'Weather', [scroller(
+    h('div', { class: 'nowline' }, icon(w), h('b', {}, degrees(w.temp)), h('span', {}, [sky(w.sky)[1], w.humidity !== null && `${Math.round(w.humidity)}% humidity`, w.wind !== null && `wind ${Math.round(w.wind)} ${w.windUnit}`].filter(Boolean).join(', '))),
+    w.hourly.length ? h('div', { class: 'hours' }, ...w.hourly.slice(0, 12).map((f) => h('div', {}, h('span', {}, new Date(f.at).toLocaleTimeString([], { hour: 'numeric', hourCycle: config.look.clock24 ? 'h23' : 'h12' })), icon(f), h('b', {}, degrees(f.temp)), h('small', {}, f.rain ? `${f.rain}%` : '')))) : null,
+    h('div', { class: 'days' }, ...w.daily.slice(0, 7).map((f) => h('div', {}, h('span', {}, new Date(f.at).toLocaleDateString([], { weekday: 'short' })), icon(f), h('small', {}, f.rain ? `${f.rain}%` : ''), h('em', {}, degrees(f.low)), h('u', {}, h('i', { style: `left:${at(f.low ?? f.temp)}%;right:${100 - at(f.temp)}%` })), h('em', {}, degrees(f.temp))))))]);
+}
+
+/* ---- Sounds ---- */
+
+const playing = new Map(); // file -> Audio
+let ears;
+function playSound({ file, data, volume }) {
+  const old = playing.get(file);
+  if (old) { old.pause(); old.onended(); return; } // a second tap stops it
+  const url = URL.createObjectURL(new Blob([data])), a = new Audio(url);
+  a.volume = volume / 100;
+  a.onended = () => { playing.delete(file); URL.revokeObjectURL(url); paint(); };
+  playing.set(file, a); paint();
+  a.play().catch((e) => { a.onended(); notice(`That sound could not be played (${e.message}).`); });
+}
+function tone(list, volume) { // [frequency, start, length] in seconds
+  ears ||= new AudioContext();
+  for (const [f, at, length] of list) {
+    const o = ears.createOscillator(), g = ears.createGain(), t = ears.currentTime + at;
+    o.frequency.value = f; o.type = 'sine'; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(volume, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + length);
+    o.connect(g).connect(ears.destination); o.start(t); o.stop(t + length + 0.02);
+  }
+}
+const tick = () => { if (config.sounds.taps) tone([[1900, 0, 0.022], [900, 0.004, 0.03]], (config.sounds.volume / 100) * 0.25); };
+const chime = () => tone([0, 0.9, 1.8].flatMap((t) => [[880, t, 0.35], [1175, t + 0.16, 0.35], [1568, t + 0.32, 0.6]]), 0.05 + (config.sounds.volume / 100) * 0.3);
+
+/* ---- Screensaver ---- */
+
+const saverEl = document.querySelector('#saver');
+let lastTouch = Date.now(), saverStyle = '', wokeUp = false;
+const saving = () => !saverEl.hidden;
+function wake() { lastTouch = Date.now(); if (!saving()) return false; saverEl.hidden = true; saverStyle = ''; document.body.classList.remove('saving'); schedule(); return true; }
+function maybeSave(force) {
+  const { after, style } = config.saver;
+  if (!force && (!after || saving() || calm() || sheet || card || [...TIMERS.values()].some((t) => t.end || t.rang) || Date.now() - lastTouch < after * 60000)) return;
+  saverEl.hidden = false; document.body.classList.add('saving');
+  paintSaver(style); schedule();
+}
+function paintSaver(style = config.saver.style) {
+  if (!saving()) return;
+  if (calm()) { wake(); return; }
+  const m = status.media?.playing ? status.media : null, kind = style === 'cover' && !m?.art ? 'clock' : style;
+  if (kind !== saverStyle) {
+    saverStyle = kind; saverEl.className = kind;
+    saverEl.innerHTML = '<canvas></canvas><div class="float"><i class="pic"></i><b class="time"></b><span class="day"></span><span class="title"></span><span class="artist"></span></div>';
+  }
+  const pic = saverEl.querySelector('.pic'), art = kind === 'cover' ? m?.art || '' : '';
+  if (pic.dataset.art !== art) { pic.dataset.art = art; pic.style.backgroundImage = art ? `url("${art}")` : ''; }
+  put(saverEl.querySelector('.time'), clockText());
+  const w = status.weather;
+  put(saverEl.querySelector('.day'), [new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }), w && `${degrees(w.temp)} ${sky(w.sky)[1].toLowerCase()}`].filter(Boolean).join(', '));
+  put(saverEl.querySelector('.title'), m?.title || ''); put(saverEl.querySelector('.artist'), (m?.artist || '').split(' — ')[0]);
+  // It wanders slowly, so nothing burns into the screen.
+  const t = Date.now() / 60000;
+  saverEl.querySelector('.float').style.transform = `translate(${Math.sin(t * 0.7) * 5}vw, ${Math.cos(t * 0.45) * 16}vw)`;
+}
+// The touch that wakes the deck does nothing else.
+for (const type of ['pointerdown', 'pointermove', 'pointerup', 'click']) addEventListener(type, (e) => {
+  if (type === 'pointerdown') wokeUp = wake();
+  if (wokeUp) { e.stopPropagation(); e.preventDefault(); if (type === 'click') wokeUp = false; }
+}, true);

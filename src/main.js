@@ -10,6 +10,10 @@ const { HomeAssistant } = require('./lib/homeassistant');
 const { Sim } = require('./lib/sim');
 const { Fenix } = require('./lib/fenix');
 const { Ecam } = require('./lib/ecam');
+const { Landings } = require('./lib/landings');
+const { Pc } = require('./lib/pc');
+const system = require('./lib/system');
+const lyrics = require('./lib/lyrics');
 const { watchNowPlaying } = require('./lib/now-playing');
 const covers = require('./lib/covers');
 const apps = require('./lib/apps');
@@ -45,10 +49,13 @@ const ha = new HomeAssistant();
 const sim = new Sim();
 const fenix = new Fenix();
 const ecam = new Ecam();
-let config, deck, editor, tray, stopMusic, quitting = false;
+const pc = new Pc();
+const landings = new Landings(app.getPath('userData'));
+let config, deck, editor, tray, music, quitting = false;
 const updater = new Updater({ dir: app.getPath('userData'), version, electron: process.versions.electron });
 let lastTouch = Date.now();
-const status = { update: updater.state, audio: null, mic: null, media: null, ha: { status: 'off', message: '' }, entities: {}, sim: { connected: false, values: {} }, fenix: { ready: false, values: {}, mcdu: null }, ecam: null, page: null };
+const status = { update: updater.state, audio: null, mic: null, media: null, ha: { status: 'off', message: '' }, entities: {}, sim: { connected: false, values: {} }, fenix: { ready: false, values: {}, mcdu: null }, ecam: null, page: null,
+  pc: { apps: [], outputs: [], stats: null, gpu: null, front: null }, weather: null, readings: {}, landing: landings.list.at(-1) || null };
 
 /* ---- Windows ---- */
 
@@ -102,12 +109,12 @@ function createDeck() {
 
 function openEditor(select) {
   if (!editor) {
-    editor = new BrowserWindow({ width: 1180, height: 860, minWidth: 940, minHeight: 640, title: 'Side Panel Deck editor', backgroundColor: '#0d1116', autoHideMenuBar: true, webPreferences: web });
+    editor = new BrowserWindow({ width: 1480, height: 940, minWidth: 1120, minHeight: 680, title: 'Side Panel Deck editor', backgroundColor: '#0d1116', autoHideMenuBar: true, webPreferences: web });
     editor.removeMenu();
     lockDown(editor);
     editor.loadFile(path.join(__dirname, 'ui/editor.html'));
     const { workArea } = screen.getPrimaryDisplay();
-    editor.setPosition(workArea.x + Math.max(0, (workArea.width - 1180) >> 1), workArea.y + Math.max(0, (workArea.height - 860) >> 1));
+    editor.setPosition(workArea.x + Math.max(0, (workArea.width - 1480) >> 1), workArea.y + Math.max(0, (workArea.height - 940) >> 1));
     editor.on('closed', () => { editor = null; });
     if (select) editor.webContents.once('did-finish-load', () => editor.webContents.send('select', select));
   } else {
@@ -166,13 +173,66 @@ function onFenix(ready) {
   if (!page) return;
   if (ready) { if (status.page !== page.id) beforeFenix = status.page; goTo(page.id); } else if (status.page === page.id && beforeFenix) goTo(beforeFenix);
 }
+// A page can belong to a program: it shows while that program is in front, then the deck goes back.
+let followed = null;
+function onFront(exe) {
+  const front = String(exe || '').toLowerCase();
+  status.pc.front = front || null;
+  if (!front || front === path.basename(process.execPath).toLowerCase()) return; // our own editor changes nothing
+  const page = config.pages.find((p) => p.follow && p.follow.toLowerCase() === front);
+  if (page) {
+    if (status.page === page.id) return;
+    followed = { page: page.id, from: followed?.page === status.page ? followed.from : status.page };
+    goTo(page.id);
+  } else if (followed) {
+    const { page: id, from } = followed; followed = null;
+    if (status.page === id) goTo(from);
+  }
+}
 function goTo(id) {
+  if (id === '~back') { deck?.webContents.send('page', id); return; } // only the deck knows where it came from
   if (!config.pages.some((p) => p.id === id)) return;
-  status.page = id;
+  setPage(id);
   deck?.webContents.send('page', id);
 }
 
+// Load, meters, sensors and weather are read only as far as something on the deck shows them.
+function setPage(id) { status.page = id; watchPc(); }
+function watchPc() {
+  const page = config.pages.find((p) => p.id === status.page), shows = Object.values(page?.keys || {}).map((k) => k.show?.type);
+  pc.watch({ mixer: page?.header === 'mixer', stats: shows.some((s) => ['cpu', 'gpu', 'ram', 'net'].includes(s)) });
+}
+function watchHome() {
+  const shows = config.pages.flatMap((p) => Object.values(p.keys)).map((k) => k.show).filter(Boolean);
+  const sensors = [...new Set(shows.filter((s) => s.type === 'sensor' && s.entity).map((s) => s.entity))];
+  for (const id of Object.keys(status.readings)) if (!sensors.includes(id)) delete status.readings[id];
+  ha.watch({ sensors, weather: config.ha.weather });
+}
+
 /* ---- What buttons do ---- */
+
+const SONG = { Shuffle: () => music.say('shuffle'), Repeat: () => music.say('repeat'), Back10: () => skip(-10), Forward10: () => skip(10) };
+function skip(by) {
+  const m = status.media;
+  if (!m?.canSeek) throw new Error('The player does not let other apps move through this song');
+  const at = m.position + (m.playing ? (Date.now() - m.at) / 1000 : 0) + by;
+  music.say(`seek ${Math.max(0, Math.min(m.length - 1, at)).toFixed(1)}`);
+}
+function playSound({ file, volume = 100 }) {
+  if (!file) throw new Error('This button has no sound yet. Pick one in the editor.');
+  if (!/\.(mp3|wav|ogg|m4a|flac|aac|opus|webm)$/i.test(file)) throw new Error('That is not a sound file');
+  if (fs.statSync(file).size > 40e6) throw new Error('That sound is over 40 MB, which is too big for a button');
+  deck.webContents.send('sound', { file, data: fs.readFileSync(file), volume: Math.min(100, Math.max(0, Number(volume) || 0)) });
+}
+// Switches sound to another device. Without a device it takes the next one in the list.
+function switchOutput({ id }) {
+  const list = status.pc.outputs, on = list.findIndex((o) => o.on);
+  const next = id ? list.find((o) => o.id === id) : list[(on + 1) % list.length];
+  if (!next) throw new Error('That sound device is not connected');
+  pc.setOutput(next.id);
+  if (!id) notice(`Sound: ${next.name}`);
+}
+
 
 async function perform(action, phase = 'tap') {
   if (!action) return;
@@ -182,7 +242,7 @@ async function perform(action, phase = 'tap') {
       if (phase === 'down') return os.press(action.keys);
       if (phase === 'up') return os.release(action.keys);
       return os.tap(action.keys);
-    case 'media': return os.tap([action.key]);
+    case 'media': return SONG[action.key] ? SONG[action.key]() : os.tap([action.key]);
     case 'mute': {
       const flow = action.target === 'input' ? os.INPUT : os.OUTPUT;
       os.setMute(flow, !os.readEndpoint(flow).muted);
@@ -194,6 +254,9 @@ async function perform(action, phase = 'tap') {
     case 'ha': return ha.call(action.entity, action.service || 'toggle');
     case 'sim': return sim.send(action.event, action.value || 0);
     case 'page': return goTo(action.page);
+    case 'system': return system.act(action.act);
+    case 'sound': return playSound(action);
+    case 'output': return switchOutput(action);
     case 'multi':
       for (const step of action.steps || []) {
         if (step.type === 'wait') await os.pause(Math.min(step.ms || 0, 60000));
@@ -209,6 +272,7 @@ function onFenixTouch(action) {
 }
 
 const held = new Map();
+// phase: tap, down, up, or 'second' for what a button does when it is held.
 function onKey({ page, slot, phase }) {
   lastTouch = Date.now();
   const key = config.pages.find((p) => p.id === page)?.keys[slot];
@@ -216,9 +280,9 @@ function onKey({ page, slot, phase }) {
   const id = `${page}/${slot}`;
   if (phase === 'down') held.set(id, key.action);
   // Release what was pressed, even if the button was edited in between.
-  const action = phase === 'up' ? held.get(id) : key.action;
+  const action = phase === 'up' ? held.get(id) : phase === 'second' ? key.hold : key.action;
   if (phase === 'up') held.delete(id);
-  perform(action, phase).catch((e) => fail(`${key.label || id}`, e));
+  perform(action, phase === 'second' ? 'tap' : phase).catch((e) => fail(`${key.label || id}`, e));
 }
 function releaseAll() {
   for (const action of held.values()) perform(action, 'up').catch(() => {});
@@ -270,6 +334,12 @@ function saveGroup({ id, members = [], page, remove }) {
 
 /* ---- Settings ---- */
 
+// Puts another layout in place, but keeps what belongs to this PC.
+function takeLayout(next) {
+  undo.length = 0;
+  saveConfig({ ...next, link: config.link, ha: config.ha, update: config.update, display: config.display, added: [...new Set([...config.added, ...next.added])] });
+  return config;
+}
 function readToken() {
   try { return safeStorage.decryptString(fs.readFileSync(tokenFile)); } catch { return ''; }
 }
@@ -278,6 +348,7 @@ function saveConfig(next) {
   store.save(config);
   link.set(config.link);
   ha.setGroups(config.groups);
+  watchHome(); watchPc();
   placeDeck();
   broadcast('config', config);
 }
@@ -320,8 +391,9 @@ const linkMethods = {
     displays: screen.getAllDisplays().map((d) => ({ id: d.id, label: d.label, bounds: d.bounds, scale: d.scaleFactor, touch: d.touchSupport, chosen: d.id === deckDisplay()?.id })),
     sound: status.audio, microphone: status.mic, playing: status.media && { ...status.media, art: !!status.media.art },
     homeAssistant: { ...status.ha, entities: Object.keys(status.entities).length, tokenSaved: fs.existsSync(tokenFile) },
+    pc: { ...status.pc, watching: pc.watching }, weather: status.weather && { name: status.weather.name, sky: status.weather.sky, temp: status.weather.temp, days: status.weather.daily.length, hours: status.weather.hourly.length }, sensors: Object.keys(status.readings).length, landings: landings.list.length, backups: store.list().length,
     update: status.update, sim: status.sim, fenix: fenix.report(), ecam: ecam.report(), startsWithWindows: app.getLoginItemSettings().openAtLogin,
-    settings: { motion: config.motion, theme: config.theme, visual: config.visual, look: config.look, onTop: config.onTop, display: config.display },
+    settings: { motion: config.motion, theme: config.theme, visual: config.visual, look: config.look, saver: config.saver, sounds: config.sounds, onTop: config.onTop, display: config.display },
   }),
   logs: ({ count = 100 }) => log.lines.slice(-Math.min(400, count)),
   screenshot: async ({ window = 'deck' }) => {
@@ -347,15 +419,17 @@ const linkMethods = {
     if (!button) { delete p.keys[slot]; return { cleared: slot }; }
     const { image, ...rest } = button;
     p.keys[slot] = { icon: 'circle-dot', ...p.keys[slot], ...rest };
+    if (rest.action && !rest.show) delete p.keys[slot].show; // a button either does something or shows something
+    if (rest.show) p.keys[slot].action = null;
     return { slot, button: p.keys[slot].label };
   }),
   update_page: ({ page, changes }) => change((c) => {
     const p = c.pages.find((x) => x.id === findPage(page).id);
-    for (const k of ['name', 'icon', 'header', 'columns', 'rows', 'fader', 'openWith']) if (k in changes) p[k] = changes[k];
+    for (const k of ['name', 'icon', 'header', 'columns', 'rows', 'fader', 'openWith', 'follow', 'hidden']) if (k in changes) p[k] = changes[k];
     return plain(p);
   }),
   update_settings: ({ changes }) => change((c) => {
-    for (const k of ['motion', 'onTop', 'display']) if (k in changes) c[k] = changes[k];
+    for (const k of ['motion', 'onTop', 'display', 'saver', 'sounds']) if (k in changes) c[k] = changes[k];
     if (changes.theme) Object.assign(c.theme, changes.theme);
   }),
   undo: () => {
@@ -410,14 +484,15 @@ function maybeUpdate() {
 function wire() {
   ipcMain.handle('load', () => ({
     config, status, version, hasToken: fs.existsSync(tokenFile), startup: app.getLoginItemSettings().openAtLogin,
+    size: (({ width, height }) => ({ width, height }))(deck.getBounds()),
     displays: screen.getAllDisplays().map((d, i) => ({ id: d.id, label: `${d.label || `Display ${i + 1}`} (${Math.round(d.size.width * d.scaleFactor)}×${Math.round(d.size.height * d.scaleFactor)})` })),
   }));
   ipcMain.handle('save', (_e, next) => { undo.length = 0; saveConfig(next); }); // hand edits must not be undone by Claude
   ipcMain.handle('test', (_e, action) => perform(action).then(() => null, (e) => e.message));
   ipcMain.handle('apps', () => apps.listApps());
   ipcMain.handle('app-icon', (_e, name) => apps.appIcon(name));
-  ipcMain.handle('pick-file', async () => {
-    const r = await dialog.showOpenDialog(editor, { properties: ['openFile'] });
+  ipcMain.handle('pick-file', async (_e, kind) => {
+    const r = await dialog.showOpenDialog(editor, { properties: ['openFile'], ...(kind === 'sound' ? { filters: [{ name: 'Sounds', extensions: ['mp3', 'wav', 'ogg', 'm4a', 'flac', 'aac', 'opus', 'webm'] }] } : {}) });
     return r.canceled ? null : { path: r.filePaths[0], icon: await apps.fileIcon(r.filePaths[0]) };
   });
   ipcMain.handle('ha-token', (_e, { url, token }) => {
@@ -439,7 +514,42 @@ function wire() {
   ipcMain.handle('light', (_e, id) => { openLight = id || null; return id ? ha.card(id) : null; });
   ipcMain.on('adjust', (_e, { id, change: c }) => { lastTouch = Date.now(); if (c && typeof c === 'object') ha.adjust(id, c).catch((e) => fail('light', e)); });
   ipcMain.handle('group', (_e, g) => saveGroup(g));
-  ipcMain.on('page', (_e, id) => { releaseAll(); status.page = id; });
+  ipcMain.on('page', (_e, id) => { releaseAll(); setPage(id); });
+  ipcMain.on('mixer', (_e, { id, level, mute, output }) => {
+    lastTouch = Date.now();
+    try { if (output) pc.setOutput(output); else if (level !== undefined) pc.setLevel(id, level); else pc.setMute(id, mute === true); } catch (e) { fail('mixer', e); }
+  });
+  ipcMain.on('seek', (_e, s) => { lastTouch = Date.now(); if (Number.isFinite(s) && s >= 0) music.say(`seek ${s.toFixed(1)}`); });
+  ipcMain.on('do', (_e, action) => { lastTouch = Date.now(); perform(action).catch((e) => fail('button', e)); });
+  ipcMain.handle('lyrics', async () => {
+    if (!config.look.lyrics || !status.media) return { error: 'off' };
+    try { return (await lyrics.find(status.media)) || { error: 'none' }; } catch (e) { console.warn('lyrics:', e.message); return { error: 'offline' }; }
+  });
+  ipcMain.handle('program-icon', (_e, id) => { const a = status.pc.apps.find((x) => x.id === id); return a?.path ? apps.fileIcon(a.path) : null; });
+  ipcMain.handle('landings', () => landings.list.slice(-60).reverse());
+  ipcMain.handle('sensors', () => ({ sensors: ha.sensors(), weathers: ha.weathers() }));
+  ipcMain.handle('programs', () => [...os.runningPrograms()].sort());
+  ipcMain.handle('backups', (_e, make) => { if (make) store.backup('manual'); return store.list(); });
+  ipcMain.handle('restore', (_e, name) => { const next = store.read(name); store.backup('before-restore'); return takeLayout(next); });
+  ipcMain.handle('export', async (_e, pageId) => {
+    const page = pageId && config.pages.find((p) => p.id === pageId);
+    const r = await dialog.showSaveDialog(editor, { defaultPath: `${page ? page.name : 'Side Panel Deck'}.deck.json`, filters: [{ name: 'Deck layout', extensions: ['json'] }] });
+    if (r.canceled) return null;
+    const { link: _l, ha: _h, update: _u, display: _d, added: _a, ...rest } = config; // addresses and permissions stay on this PC
+    fs.writeFileSync(r.filePath, JSON.stringify(page ? { deckPage: page } : { deck: rest }, null, 2));
+    return r.filePath;
+  });
+  ipcMain.handle('import', async () => {
+    const r = await dialog.showOpenDialog(editor, { properties: ['openFile'], filters: [{ name: 'Deck layout', extensions: ['json'] }] });
+    if (r.canceled) return null;
+    try {
+      if (fs.statSync(r.filePaths[0]).size > 60e6) throw new Error('too big');
+      const file = JSON.parse(fs.readFileSync(r.filePaths[0], 'utf8'));
+      if (file.deckPage) return { page: clean({ pages: [file.deckPage] }).pages[0] };
+      store.backup('before-import');
+      return { config: takeLayout(clean(file.deck || file)) };
+    } catch { return { error: 'That file is not a deck layout.' }; }
+  });
   ipcMain.handle('update', (_e, what) => (what === 'install' ? applyUpdate() : updater.check(config.update.repo)));
   ipcMain.handle('update-page', () => { if (status.update.page) return apps.open(status.update.page); });
   ipcMain.on('edit', (_e, s) => openEditor(s));
@@ -466,16 +576,20 @@ app.whenReady().then(() => {
     broadcast('status', { changed });
   });
   ha.on('light', showLight);
+  ha.on('weather', (weather) => push({ weather }));
+  ha.on('reading', (readings) => { Object.assign(status.readings, readings); broadcast('status', { readings: status.readings }); });
   ha.setGroups(config.groups);
+  watchHome();
   ha.configure(config.ha.url, readToken());
 
-  sim.on('attached', (handle) => fenix.attach(handle));
+  sim.on('attached', (handle) => { fenix.attach(handle); landings.attach(handle); });
+  landings.on('landing', (landing) => { push({ landing }); deck.webContents.send('landed', landing); });
   fenix.on('ready', onFenix);
   fenix.on('values', (v) => { Object.assign(status.fenix.values, v); broadcast('status', { fenixValues: v }); });
   fenix.on('ready', (ready) => { if (!ready) ecam.watch(false); });
   ecam.on('change', (now) => push({ ecam: now }));
   fenix.on('mcdu', (mcdu) => push({ fenix: { ...status.fenix, mcdu } }));
-  sim.on('connected', (connected) => { if (!connected) fenix.detach(); push({ sim: { connected, values: {} } }); if (connected) deck.webContents.send('power-up'); });
+  sim.on('connected', (connected) => { if (!connected) { fenix.detach(); landings.detach(); } push({ sim: { connected, values: {} } }); if (connected) deck.webContents.send('power-up'); });
   sim.on('value', (v) => { Object.assign(status.sim.values, v); broadcast('status', { simValues: v }); });
   sim.start();
 
@@ -484,7 +598,11 @@ app.whenReady().then(() => {
   const look = () => { if (config.update.auto) updater.check(config.update.repo); };
   setTimeout(look, 15000); setInterval(look, 30 * 60000); setInterval(maybeUpdate, 15000);
 
-  stopMusic = watchNowPlaying(onSong);
+  for (const kind of ['apps', 'outputs', 'stats', 'gpu']) pc.on(kind, (data) => push({ pc: { ...status.pc, [kind]: data } }));
+  pc.on('peaks', (peaks) => deck.webContents.send('peaks', peaks));
+  pc.on('front', onFront);
+  pc.start(); watchPc();
+  music = watchNowPlaying(onSong);
   pollAudio(); setInterval(pollAudio, 700);
   pollPrograms(); setInterval(pollPrograms, 3000);
   if (store.fresh) addInstalledApps();
@@ -496,4 +614,4 @@ app.on('second-instance', (_e, _argv, _cwd, other) => {
   showDeck(); openEditor();
 });
 app.on('window-all-closed', () => {});
-app.on('before-quit', () => { quitting = true; releaseAll(); stopMusic?.(); ha.disconnect(); fenix.detach(); ecam.watch(false); sim.stop(); link.stop(); });
+app.on('before-quit', () => { quitting = true; releaseAll(); music?.stop(); pc.stop(); ha.disconnect(); fenix.detach(); ecam.watch(false); sim.stop(); link.stop(); });

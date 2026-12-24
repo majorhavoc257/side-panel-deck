@@ -2,7 +2,9 @@ const { EventEmitter } = require('events');
 
 const DOMAINS = ['light', 'switch', 'scene', 'script', 'fan', 'input_boolean', 'media_player', 'cover', 'automation'];
 const slim = (s) => ({ name: s.attributes?.friendly_name || s.entity_id, state: s.state, brightness: s.attributes?.brightness ?? null, color: s.attributes?.rgb_color ?? null });
+const EXTRAS = /^(sensor|binary_sensor|weather|climate|person|counter|input_number|number|sun)\./; // things a button can show but not switch
 const COLOR_MODES = ['hs', 'xy', 'rgb', 'rgbw', 'rgbww'];
+const SLOT = 15 * 60000, SLOTS = 48; // sensor history: a value per quarter hour, for 12 hours
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.round(Number(v) || 0)));
 
 // Live connection to Home Assistant. Emits 'status' (text state) and 'entities' (changed entities).
@@ -16,6 +18,9 @@ class HomeAssistant extends EventEmitter {
     this.groups = {}; // light groups made in this app: light.~id -> { name, members }
     this.raw = {}; // full state of lights, and of the numbers and lists that tune them
     this.tuners = {}; // WLED light -> { palette, speed, intensity } entities
+    this.extras = {}; // full state of sensors and weather
+    this.wanted = { sensors: [], weather: '' }; // what the deck shows of them
+    this.feeds = new Map(); // subscription id -> what to do with its events
     this.status = 'off';
     this.pending = new Map();
     this.nextId = 1;
@@ -40,7 +45,7 @@ class HomeAssistant extends EventEmitter {
     const ws = this.ws; this.ws = null;
     if (ws) ws.close();
     for (const { reject } of this.pending.values()) reject(new Error('Home Assistant is not connected'));
-    this.pending.clear();
+    this.pending.clear(); this.feeds.clear(); this.followed = '';
   }
 
   connect() {
@@ -64,9 +69,10 @@ class HomeAssistant extends EventEmitter {
     this.delay = Math.min(this.delay * 2, 60000);
   }
 
-  request(msg) {
+  request(msg, onId) {
     if (!this.ws || this.status === 'denied') return Promise.reject(new Error('Home Assistant is not connected'));
     const id = this.nextId++;
+    onId?.(id);
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => { this.pending.delete(id); reject(new Error('Home Assistant did not answer')); }, 10000);
       this.pending.set(id, {
@@ -85,9 +91,11 @@ class HomeAssistant extends EventEmitter {
       const p = this.pending.get(msg.id);
       this.pending.delete(msg.id);
       if (p) msg.success === false ? p.reject(new Error(msg.error?.message || 'Home Assistant refused')) : p.resolve(msg.result);
-    } else if (msg.type === 'event') {
+    } else if (msg.type === 'event' && this.feeds.has(msg.id)) this.feeds.get(msg.id)(msg.event);
+    else if (msg.type === 'event') {
       const { entity_id: id, new_state: state } = msg.event.data;
       if (/^(light|number|select)\./.test(id)) { if (state) this.raw[id] = state; else delete this.raw[id]; this.emit('light', id); }
+      if (EXTRAS.test(id)) { if (state) this.extras[id] = state; else delete this.extras[id]; this.extraChanged(id); }
       if (!DOMAINS.includes(id.split('.')[0])) return;
       const next = state ? slim(state) : null;
       if (JSON.stringify(next) === JSON.stringify(this.entities[id] ?? null)) return;
@@ -146,7 +154,8 @@ class HomeAssistant extends EventEmitter {
     // Subscribe first so nothing changes unseen between the two requests.
     await this.request({ type: 'subscribe_events', event_type: 'state_changed' });
     const states = await this.request({ type: 'get_states' });
-    this.entities = {}; this.raw = {}; this.tuners = {};
+    this.entities = {}; this.raw = {}; this.tuners = {}; this.extras = {};
+    for (const s of states) if (EXTRAS.test(s.entity_id)) this.extras[s.entity_id] = s;
     for (const s of states) if (/^(light|number|select)\./.test(s.entity_id)) this.raw[s.entity_id] = s;
     for (const s of states) if (DOMAINS.includes(s.entity_id.split('.')[0])) this.entities[s.entity_id] = slim(s);
     try {
@@ -158,7 +167,70 @@ class HomeAssistant extends EventEmitter {
     this.delay = 3000;
     this.setStatus('connected');
     this.emit('entities', Object.fromEntries([...Object.keys(this.entities), ...Object.keys(this.groups)].map((id) => [id, this.view(id)])));
+    this.watch(this.wanted);
     this.beat = setInterval(() => this.request({ type: 'ping' }).catch(() => this.lost()), 30000);
+  }
+
+  /* ---- Weather and sensors, only the ones the deck shows ---- */
+
+  // Everything a sensor button could show, for the editor.
+  sensors() {
+    return Object.values(this.extras).filter((s) => !/^(weather|sun)\./.test(s.entity_id))
+      .map((s) => ({ id: s.entity_id, name: s.attributes?.friendly_name || s.entity_id, state: s.state, unit: s.attributes?.unit_of_measurement || '' }));
+  }
+  weathers() { return Object.values(this.extras).filter((s) => s.entity_id.startsWith('weather.')).map((s) => ({ id: s.entity_id, name: s.attributes?.friendly_name || s.entity_id })); }
+
+  watch({ sensors = [], weather = '' }) {
+    this.wanted = { sensors, weather };
+    if (this.status !== 'connected') return;
+    for (const id of sensors) if (!this.past?.[id]) this.loadPast(id);
+    for (const id of sensors) this.emit('reading', { [id]: this.reading(id) });
+    const id = this.extras[weather] ? weather : Object.keys(this.extras).filter((e) => e.startsWith('weather.')).sort()[0] || '';
+    if (this.followed === id) return;
+    this.followed = id; this.forecast = {};
+    for (const sub of this.feeds.keys()) this.request({ type: 'unsubscribe_events', subscription: sub }).catch(() => {});
+    this.feeds.clear();
+    this.emit('weather', this.weather());
+    if (!id) return;
+    for (const kind of ['daily', 'hourly']) { // a provider without one of them refuses it, which is fine
+      let sub;
+      this.request({ type: 'weather/subscribe_forecast', entity_id: id, forecast_type: kind }, (n) => { sub = n; this.feeds.set(n, (e) => { this.forecast[kind] = (e.forecast || []).slice(0, 12); this.emit('weather', this.weather()); }); })
+        .catch(() => this.feeds.delete(sub));
+    }
+  }
+  extraChanged(id) {
+    if (id === this.followed) this.emit('weather', this.weather());
+    if (!this.wanted.sensors.includes(id)) return;
+    const v = Number(this.extras[id]?.state), past = (this.past ||= {})[id];
+    if (past && Number.isFinite(v)) { const last = past.at(-1), at = Date.now(); if (last && at - last[0] < SLOT) last[1] = v; else past.push([at, v]); while (past.length > SLOTS) past.shift(); }
+    this.emit('reading', { [id]: this.reading(id) });
+  }
+  reading(id) {
+    const s = this.extras[id];
+    if (!s) return null;
+    return { name: s.attributes?.friendly_name || id, state: s.state, unit: s.attributes?.unit_of_measurement || '', kind: s.attributes?.device_class || '', past: (this.past?.[id] || []).map((p) => p[1]) };
+  }
+  // The last 12 hours, thinned out to one value per quarter of an hour.
+  async loadPast(id) {
+    (this.past ||= {})[id] = [];
+    if (!Number.isFinite(Number(this.extras[id]?.state))) return;
+    try {
+      const start = Date.now() - SLOT * SLOTS;
+      const r = await this.request({ type: 'history/history_during_period', start_time: new Date(start).toISOString(), entity_ids: [id], minimal_response: true, no_attributes: true });
+      const slots = [];
+      for (const e of r?.[id] || []) { const v = Number(e.s), at = (e.lu ?? e.lc) * 1000; if (Number.isFinite(v) && e.s !== '') slots[Math.min(SLOTS - 1, Math.max(0, Math.floor((at - start) / SLOT)))] = v; }
+      const out = []; let last = null;
+      for (let i = 0; i < SLOTS; i++) { last = slots[i] ?? last; if (last !== null) out.push([start + (i + 1) * SLOT, last]); }
+      this.past[id] = out;
+      this.emit('reading', { [id]: this.reading(id) });
+    } catch (e) { console.warn(`History of ${id}:`, e.message); }
+  }
+  weather() {
+    const s = this.extras[this.followed];
+    if (!s) return null;
+    const a = s.attributes || {}, slimmed = (f) => ({ at: f.datetime, sky: f.condition, temp: f.temperature ?? null, low: f.templow ?? null, rain: f.precipitation_probability ?? null });
+    return { id: this.followed, name: a.friendly_name || '', sky: s.state, temp: a.temperature ?? null, unit: a.temperature_unit || '°', humidity: a.humidity ?? null, wind: a.wind_speed ?? null, windUnit: a.wind_speed_unit || '',
+      daily: (this.forecast?.daily || []).map(slimmed), hourly: (this.forecast?.hourly || []).map(slimmed) };
   }
 
   // WLED keeps palette, speed and intensity in entities of their own. Their unique ids end in the segment
@@ -213,6 +285,7 @@ class HomeAssistant extends EventEmitter {
   }
 
   async call(entity, service, data = {}) {
+    if (!entity) throw new Error('This button has no device yet. Tap the gear to pick one in the editor.');
     const group = this.groups[entity];
     if (!group && !this.mainOf[entity] && !this.partsOf[entity]) return this.send(entity, service, data);
     const isOn = (id) => this.view(id)?.state === 'on';

@@ -252,13 +252,14 @@ test('A320 pages: draw at any value, and every touch area is on the board and bi
     }
   }
 });
-test('An existing deck gets the A320 page once, next to its flight page', () => {
+test('An existing deck gets each new page once', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deck-')), store = new Store(dir);
   const old = require('../src/lib/defaults').defaults();
   fs.writeFileSync(store.file, JSON.stringify(old));
   const c = store.load();
-  assert.deepStrictEqual(c.pages.map((p) => p.id), ['media', 'lights', 'flight', 'a320']);
-  assert.strictEqual(Object.keys(c.pages[2].keys).length, Object.keys(old.pages[2].keys).length);
-  c.pages.pop(); store.save(c);
-  assert.deepStrictEqual(store.load().pages.map((p) => p.id), ['media', 'lights', 'flight']);
+  assert.deepStrictEqual(c.pages.map((p) => p.id), ['home', 'media', 'mixer', 'lights', 'flight', 'a320', 'pc']);
+  assert.strictEqual(Object.keys(c.pages[4].keys).length, Object.keys(old.pages[2].keys).length);
+  assert.deepStrictEqual(store.list().map((b) => b.why), ['before-update']);
+  c.pages = c.pages.filter((p) => !['a320', 'home'].includes(p.id)); store.save(c);
+  assert.deepStrictEqual(store.load().pages.map((p) => p.id), ['media', 'mixer', 'lights', 'flight', 'pc']);
 });

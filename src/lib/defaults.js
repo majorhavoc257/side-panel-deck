@@ -13,7 +13,10 @@ const lay = (list) => Object.fromEntries(list.map((k, i) => [i, k]).filter(([, k
 const THEME = { bg: '#06080b', active: '#38a8ff', sim: '#35e08a', light: '#ffb224' };
 // Music visualizer and general look.
 const VISUAL = { style: 'bars', place: 'panel', color: 'album', custom: '#ff4fa3', bars: 40, boost: 100, bright: 100, smooth: 60, peaks: false, sim: true };
-const LOOK = { skin: 'glass', blur: 60, shade: 45, frost: 11, round: 18, glow: 100, albumTint: true, clock24: false, findCovers: true };
+const LOOK = { skin: 'glass', blur: 60, shade: 45, frost: 11, round: 18, glow: 100, albumTint: true, clock24: false, findCovers: true, lyrics: true };
+// What the deck shows when nobody has touched it for a while. after: minutes, 0 is never.
+const SAVER = { after: 15, style: 'cover' };
+const SOUNDS = { taps: false, volume: 40 };
 const UPDATE = { repo: require('../../package.json').updateFrom || '', auto: true };
 
 // First of these found in the Start menu fill the bottom of the Media page.
@@ -28,6 +31,8 @@ function defaults() {
     theme: { ...THEME },
     visual: { ...VISUAL },
     look: { ...LOOK },
+    saver: { ...SAVER },
+    sounds: { ...SOUNDS },
     update: { ...UPDATE },
     ha: { url: '' },
     groups: [],
@@ -52,4 +57,23 @@ function defaults() {
 // The Fenix A320 pages draw themselves, so there are no buttons to lay out.
 const A320_PAGE = { id: 'a320', name: 'A320', icon: 'plane', header: 'a320', columns: 3, rows: 6, fader: { type: 'volume' }, keys: {} };
 
-module.exports = { A320_PAGE, defaults, THEME, VISUAL, LOOK, UPDATE, APP_PICKS };
+
+const system = (label, icon, act) => key(label, icon, { type: 'system', act });
+const show = (label, icon, type, extra = {}, more = {}) => ({ label, icon, action: null, show: { type, ...extra }, ...more });
+const HOME_PAGE = { id: 'home', name: 'Home', icon: 'house', header: 'home', columns: 3, rows: 5, fader: { type: 'volume' }, keys: lay([
+  show('Now playing', 'eighth-notes', 'song', {}, { w: 3 }), null, null,
+  show('CPU', 'cpu', 'cpu'), show('GPU', 'gpu', 'gpu'), show('Memory', 'memory-stick', 'ram'),
+  show('Network', 'activity', 'net', {}, { w: 2 }), null, show('Timer', 'hourglass', 'timer', { minutes: 5 }),
+  show('Zulu', 'globe', 'clock', { zone: 'UTC' }), show('Stopwatch', 'timer', 'stopwatch'), key('PC', 'folder', { type: 'page', page: 'pc' }),
+  key('Screenshot', 'scissors', { type: 'hotkey', keys: ['MetaLeft', 'ShiftLeft', 'KeyS'] }), system('Lock PC', 'lock', 'lock'), system('Screens off', 'monitor-off', 'screens'),
+]) };
+const MIXER_PAGE = { id: 'mixer', name: 'Mixer', icon: 'sliders-vertical', header: 'mixer', columns: 3, rows: 6, fader: { type: 'volume' }, keys: {} };
+const PC_PAGE = { id: 'pc', name: 'PC', icon: 'monitor', header: 'clock', hidden: true, columns: 3, rows: 5, fader: { type: 'volume' }, keys: lay([
+  key('Desktop', 'monitor', { type: 'hotkey', keys: ['MetaLeft', 'KeyD'] }), key('Task view', 'layers', { type: 'hotkey', keys: ['MetaLeft', 'Tab'] }), system('Task Manager', 'activity', 'tasks'),
+  key('Copy', 'copy', { type: 'hotkey', keys: ['ControlLeft', 'KeyC'] }), key('Paste', 'clipboard-paste', { type: 'hotkey', keys: ['ControlLeft', 'KeyV'] }), key('Clipboard', 'clipboard', { type: 'hotkey', keys: ['MetaLeft', 'KeyV'] }),
+  key('Record', 'video', { type: 'hotkey', keys: ['MetaLeft', 'AltLeft', 'KeyR'] }), key('Emoji', 'face-grinning', { type: 'hotkey', keys: ['MetaLeft', 'Period'] }), key('Settings', 'settings', { type: 'open', target: 'ms-settings:' }),
+  system('Lock', 'lock', 'lock'), system('Screens off', 'monitor-off', 'screens'), system('Sleep', 'moon', 'sleep'),
+  system('Restart', 'refresh-cw', 'restart'), system('Shut down', 'power', 'shutdown'), key('Back', 'corner-up-left', { type: 'page', page: '~back' }),
+]) };
+
+module.exports = { A320_PAGE, HOME_PAGE, MIXER_PAGE, PC_PAGE, defaults, THEME, VISUAL, LOOK, SAVER, SOUNDS, UPDATE, APP_PICKS };

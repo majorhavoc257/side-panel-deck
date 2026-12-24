@@ -1,6 +1,25 @@
 const fs = require('fs');
 const path = require('path');
-const { defaults, THEME, VISUAL, LOOK, UPDATE, A320_PAGE } = require('./defaults');
+const { defaults, THEME, VISUAL, LOOK, SAVER, SOUNDS, UPDATE, A320_PAGE, HOME_PAGE, MIXER_PAGE, PC_PAGE } = require('./defaults');
+
+const HEADERS = ['home', 'media', 'clock', 'sim', 'a320', 'mixer'];
+const SKINS = ['glass', 'midnight', 'neon', 'imperial', 'airbus'];
+const SHOWS = ['clock', 'weather', 'cpu', 'gpu', 'ram', 'net', 'sensor', 'timer', 'stopwatch', 'song', 'landing'];
+const isAction = (a) => !!a && typeof a === 'object' && typeof a.type === 'string';
+
+function cleanKey(k) {
+  const { w, h, show, hold, ...rest } = k, out = rest;
+  if (Number.isInteger(w) && w > 1) out.w = Math.min(6, w);
+  if (Number.isInteger(h) && h > 1) out.h = Math.min(9, h);
+  if (SHOWS.includes(show?.type)) {
+    out.show = { type: show.type };
+    if (typeof show.entity === 'string') out.show.entity = show.entity;
+    if (typeof show.zone === 'string') out.show.zone = show.zone;
+    if (show.type === 'timer') out.show.minutes = Math.min(1440, Math.max(0.25, Number(show.minutes) || 5));
+  }
+  if (isAction(hold)) out.hold = hold;
+  return out;
+}
 
 // Fills gaps and clamps values so a hand-edited file cannot break the deck.
 function clean(c) {
@@ -8,7 +27,7 @@ function clean(c) {
   const int = (v, lo, hi, d) => (Number.isInteger(v) ? Math.min(hi, Math.max(lo, v)) : d);
   const hex = (v, d) => (/^#[0-9a-f]{6}$/i.test(v) ? v : d);
   const pick = (v, list, d) => (list.includes(v) ? v : d);
-  const v = { ...VISUAL, ...c.visual }, k = { ...LOOK, ...c.look };
+  const v = { ...VISUAL, ...c.visual }, k = { ...LOOK, ...c.look }, saver = { ...SAVER, ...c.saver }, sounds = { ...SOUNDS, ...c.sounds };
   const seen = new Set();
   // Light groups. Their ids look like light.~x, which Home Assistant itself can never use.
   const groups = (Array.isArray(c.groups) ? c.groups : []).filter((g) => /^light\.~\w+$/.test(g?.id) && Array.isArray(g.members))
@@ -31,11 +50,13 @@ function clean(c) {
       bright: int(v.bright, 20, 200, VISUAL.bright), smooth: int(v.smooth, 0, 95, VISUAL.smooth), peaks: v.peaks === true, sim: v.sim !== false,
     },
     look: {
-      skin: pick(k.skin, ['glass', 'midnight'], LOOK.skin), blur: int(k.blur, 10, 100, LOOK.blur), shade: int(k.shade, 0, 90, LOOK.shade), frost: int(k.frost, 0, 40, LOOK.frost),
-      round: int(k.round, 0, 60, LOOK.round), glow: int(k.glow, 0, 150, LOOK.glow), albumTint: k.albumTint !== false, clock24: k.clock24 === true, findCovers: k.findCovers !== false,
+      skin: pick(k.skin, SKINS, LOOK.skin), blur: int(k.blur, 10, 100, LOOK.blur), shade: int(k.shade, 0, 90, LOOK.shade), frost: int(k.frost, 0, 40, LOOK.frost),
+      round: int(k.round, 0, 60, LOOK.round), glow: int(k.glow, 0, 150, LOOK.glow), albumTint: k.albumTint !== false, clock24: k.clock24 === true, findCovers: k.findCovers !== false, lyrics: k.lyrics !== false,
     },
+    saver: { after: int(saver.after, 0, 240, SAVER.after), style: pick(saver.style, ['cover', 'clock', 'visualizer'], SAVER.style) },
+    sounds: { taps: sounds.taps === true, volume: int(sounds.volume, 0, 100, SOUNDS.volume) },
     update: { repo: typeof c.update?.repo === 'string' ? c.update.repo.trim() : UPDATE.repo, auto: c.update?.auto !== false },
-    ha: { url: String(c.ha?.url || '') },
+    ha: { url: String(c.ha?.url || ''), weather: /^weather\.\w+$/.test(c.ha?.weather) ? c.ha.weather : '' },
     groups,
     pages: c.pages.map((p, i) => {
       let id = String(p.id || `page${i}`);
@@ -44,10 +65,10 @@ function clean(c) {
       const columns = int(p.columns, 2, 6, 3), rows = int(p.rows, 2, 9, 6);
       return {
         id, name: String(p.name || 'Page').slice(0, 24), icon: p.icon || 'layout-grid',
-        header: ['media', 'clock', 'sim', 'a320'].includes(p.header) ? p.header : 'clock', columns, rows,
+        header: pick(p.header, HEADERS, 'clock'), columns, rows,
         fader: p.fader?.type === 'light' && p.fader.entity && !lost(p.fader.entity) ? { type: 'light', entity: p.fader.entity } : { type: 'volume' },
-        ...(p.openWith ? { openWith: String(p.openWith).trim() } : {}),
-        keys: Object.fromEntries(Object.entries(p.keys || {}).filter(([s, k]) => /^\d+$/.test(s) && k && typeof k === 'object' && !lost(k.action?.entity))),
+        ...(p.openWith ? { openWith: String(p.openWith).trim() } : {}), ...(p.follow ? { follow: String(p.follow).trim() } : {}), ...(p.hidden === true ? { hidden: true } : {}),
+        keys: Object.fromEntries(Object.entries(p.keys || {}).filter(([s, k]) => /^\d+$/.test(s) && k && typeof k === 'object' && !lost(k.action?.entity)).map(([s, k]) => [s, cleanKey(k)])),
       };
     }),
   };
@@ -55,28 +76,67 @@ function clean(c) {
 
 // Pages that came with a later release join an existing deck once.
 function addNewPages(c) {
-  if (c.added.includes(A320_PAGE.id)) return c;
-  const flight = c.pages.findIndex((p) => p.header === 'sim');
-  if (!c.pages.some((p) => p.header === 'a320')) c.pages.splice(flight < 0 ? c.pages.length : flight + 1, 0, structuredClone(A320_PAGE));
-  c.added.push(A320_PAGE.id);
-  return clean(c);
+  const before = c.added.length;
+  const join = (page, at) => {
+    if (c.added.includes(page.id)) return;
+    c.added.push(page.id);
+    // A page of the same kind means the person already made one.
+    if (page.header !== 'clock' && c.pages.some((p) => p.header === page.header)) return;
+    if (c.pages.some((p) => p.id === page.id)) return;
+    c.pages.splice(at(), 0, structuredClone(page));
+  };
+  const after = (header) => () => { const i = c.pages.findIndex((p) => p.header === header); return i < 0 ? c.pages.length : i + 1; };
+  join(A320_PAGE, after('sim'));
+  join(MIXER_PAGE, after('media'));
+  join(HOME_PAGE, () => 0);
+  join(PC_PAGE, () => c.pages.length);
+  return c.added.length === before ? c : clean(c);
 }
 
+const KEEP = 20; // backups
 class Store {
-  constructor(dir) { this.file = path.join(dir, 'deck.json'); }
+  constructor(dir) { this.dir = dir; this.file = path.join(dir, 'deck.json'); this.backups = path.join(dir, 'backups'); }
   load() {
     this.fresh = !fs.existsSync(this.file);
     if (this.fresh) return addNewPages(clean(defaults()));
-    try { return addNewPages(clean(JSON.parse(fs.readFileSync(this.file, 'utf8')))); } catch (e) {
+    try {
+      const saved = clean(JSON.parse(fs.readFileSync(this.file, 'utf8'))), had = saved.added.length;
+      const next = addNewPages(saved);
+      if (next.added.length !== had) this.backup('before-update'); // a release is about to add pages
+      return next;
+    } catch (e) {
       console.warn('deck.json could not be read, starting over:', e.message);
       fs.renameSync(this.file, this.file.replace('.json', `.broken-${Date.now()}.json`));
       return addNewPages(clean(defaults()));
     }
   }
   save(config) {
-    fs.mkdirSync(path.dirname(this.file), { recursive: true });
+    fs.mkdirSync(this.dir, { recursive: true });
+    const [latest] = this.list();
+    if (!latest || Date.now() - latest.at > 12 * 3600e3) this.backup('auto'); // the layout as it was before this change
     fs.writeFileSync(this.file + '.tmp', JSON.stringify(config, null, 2));
     fs.renameSync(this.file + '.tmp', this.file);
+  }
+
+  /* Backups are plain copies of deck.json, named <time>-<why>.json. */
+  backup(why = 'manual') {
+    try {
+      if (!fs.existsSync(this.file)) return null;
+      fs.mkdirSync(this.backups, { recursive: true });
+      const name = `${Date.now()}-${why}.json`;
+      fs.copyFileSync(this.file, path.join(this.backups, name));
+      for (const old of this.list().slice(KEEP)) fs.rmSync(path.join(this.backups, old.name), { force: true });
+      return name;
+    } catch (e) { console.warn('Backup failed:', e.message); return null; }
+  }
+  list() {
+    let names = [];
+    try { names = fs.readdirSync(this.backups); } catch { return []; }
+    return names.map((name) => { const m = /^(\d{13})-([\w-]+)\.json$/.exec(name); return m && { name, at: Number(m[1]), why: m[2] }; }).filter(Boolean).sort((a, b) => b.at - a.at);
+  }
+  read(name) {
+    if (!this.list().some((b) => b.name === name)) throw new Error('That backup is gone');
+    return clean(JSON.parse(fs.readFileSync(path.join(this.backups, name), 'utf8')));
   }
 }
 module.exports = { Store, clean };

@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "side-panel-deck",
   "display_name": "Side Panel Deck",
-  "version": "1.1.0",
+  "version": "2.0.0",
   "description": "Lets Claude see and adjust the touchscreen deck running on this PC.",
   "long_description": "Connects to the Side Panel Deck app on this PC only. Turn on \"Let Claude connect to this deck\" in the deck's Settings first.",
   "author": { "name": "Side Panel Deck" },

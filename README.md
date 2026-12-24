@@ -11,6 +11,18 @@ IF TOUCHES LAND ON THE WRONG SCREEN
 Press Win+R, run tabletpc.cpl, click Setup, choose Touch input. Press Enter until
 the message shows on the small display, tap it there, then press Esc.
 
+THE PAGES
+- Home: clock, weather, what is playing, PC load, a timer and shortcuts. Tap the weather for the forecast.
+- Media: tap the cover for lyrics, drag the line under the song to move through it.
+- Mixer: volume and mute for each app, and which device plays the sound.
+- PC: a folder of shortcuts, opened from Home. Sleep, restart and shut down need a press and hold.
+
+THE EDITOR
+Drag things from the list on the left onto the deck in the middle. Drag a button to move it, hold Ctrl to copy
+it, and pull its corner to make it bigger. Right-click for more. Undo is Ctrl+Z.
+A button can do a second thing when you press and hold it. A page can be a folder, open when a program starts,
+or show only while a program is in front. Backups are made by themselves; restore one under Backups.
+
 CONNECT THE LIGHTS
 In Home Assistant open your profile, then Security, and create a long-lived access
 token. Paste it into Settings in the deck editor and click Connect. It is stored
@@ -27,7 +39,7 @@ cockpit logic and may ignore some of the standard controls.
 
 FENIX A320
 When the Fenix A318, A319, A320 or A321 is loaded in Flight Simulator, the deck opens its A320 page: autopilot,
-two overhead pages, radio, ECAM, pedestal and MCDU. Tap the upper or lower half of a switch, or the left or right side of
+two overhead pages, radio, ECAM, pedestal, MCDU and checklists that tick themselves. Tap the upper or lower half of a switch, or the left or right side of
 a knob, to move it one step. Drag a knob to turn it. Gear, engine masters and guarded switches need a press and hold.
 The ECAM page shows both ECAM screens, redrawn from the Fenix's own display feed on this PC. The feed is only read, and
 only while that page is open. A Fenix update can change it; the page says so when it meets a version nobody has checked.
@@ -43,6 +55,13 @@ ALBUM COVERS
 Apple Music often gives Windows a blank square instead of the cover. When it does,
 the deck sends the song title and artist to Apple's public iTunes search to find the
 real one. You can turn this off in Settings.
+
+LYRICS
+When you open the lyrics view, the deck sends the song title and artist to LRCLIB, a free public lyrics library.
+Nothing is sent until then. You can turn this off in Settings.
+
+LANDINGS
+The deck measures every landing in Flight Simulator and shows a short report. The list stays on this PC.
 
 LET CLAUDE HELP
 1. In the deck editor, tick Settings > Let Claude connect to this deck.

@@ -12,5 +12,5 @@ const attempt = (name, fn) => { try { show(name, fn()); } catch (e) { show(name,
   attempt('microphone', () => win.readEndpoint(win.INPUT));
   let song = 'nothing reported in 8 seconds';
   const stop = watchNowPlaying((m) => { if (m) song = { ...m, art: m.art ? `${m.art.length} characters` : null }; });
-  setTimeout(() => { show('now playing', song); stop(); process.exit(0); }, 8000);
+  setTimeout(() => { show('now playing', song); stop.stop(); process.exit(0); }, 8000);
 })();

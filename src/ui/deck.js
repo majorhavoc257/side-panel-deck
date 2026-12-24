@@ -2,38 +2,45 @@ const $ = (s, r = document) => r.querySelector(s);
 const stage = $('#stage'), tabs = $('#tabs'), faderEl = $('#fader');
 let config, status, version, current, view; // view: the page element on screen
 
+const inTabs = () => config.pages.filter((p) => !p.hidden);
+let backTo = null; // where a folder was opened from
 const pageOf = (id) => config.pages.find((p) => p.id === id);
 const calm = () => status.sim.connected; // the sim needs the graphics card more than we do
-const motion = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : config.motion);
+const motion = () => (window.PREVIEW || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : config.motion);
 
 /* ---- Headers ---- */
 
 const HEADERS = {
   clock: '<div class="time"></div><div class="side"><b class="day"></b><span class="info"></span></div>',
-  media: `<canvas></canvas><span class="mini time"></span><div class="art">${svg('disc-3')}</div><div class="song"><div class="title"></div><div class="artist"></div></div>`,
+  home: '<div class="hi"><div class="time"></div><b class="day"></b></div><button class="now"><i class="sky"></i><b class="temp"></b><span class="cond"></span></button><button class="strip"></button>',
+  media: `<canvas></canvas><span class="mini time"></span><button class="art" aria-label="Lyrics">${svg('disc-3')}</button><div class="song"><div class="title"></div><div class="artist"></div></div>
+    <div class="prog"><button data-song="Shuffle" aria-label="Shuffle">${svg('shuffle')}</button><span class="at"></span><div class="track"><i></i></div><span class="all"></span><button data-song="Repeat" aria-label="Repeat">${svg('repeat')}</button></div>`,
   sim: `<div class="nums"><div>Speed<b data-v="ias"></b></div><div>Heading<b data-v="hdg"></b></div><div>Altitude<b data-v="alt"></b></div><div>Climb<b data-v="vs"></b></div></div>
     <canvas class="tape"></canvas><div class="off">${svg('plane')}<span>Waiting for Flight Simulator</span></div>`,
 };
 
+const editButton = () => `<button class="edit" aria-label="Edit buttons">${svg('settings')}<small>${version}</small></button>`;
 function buildPage(page) {
   if (page.header === 'a320') { const cockpit = buildCockpit(page, status); cockpit.cockpit.paint(); return cockpit; }
+  if (page.header === 'mixer') return buildMixer(page);
   const el = document.createElement('section');
   el.className = 'page';
   el.dataset.id = page.id;
   const head = document.createElement('header');
   head.className = page.header;
-  head.innerHTML = HEADERS[page.header] + `<button class="edit" aria-label="Edit buttons">${svg('settings')}<small>${version}</small></button>`;
+  head.innerHTML = HEADERS[page.header] + editButton();
+  if (page.hidden) { head.classList.add('folder'); head.insertAdjacentHTML('afterbegin', `<button class="back" aria-label="Back">${svg('chevron-left')}</button>`); }
   el.append(head, buildGrid(page, status));
   paintHeader(el, page);
   return el;
 }
 
-const timeText = () => new Date().toLocaleTimeString([], { hour: config.look.clock24 ? '2-digit' : 'numeric', minute: '2-digit', hourCycle: config.look.clock24 ? 'h23' : 'h12' }).replace(/\s?[AP]M$/i, '');
-function text(el, value) { if (el && el.textContent !== value) el.textContent = value; }
+const text = put;
 
 let lampTest = false;
 function paintHeader(el, page) {
-  text($('.time', el), timeText());
+  text($('.time', el), clockText());
+  if (page.header === 'home') paintHome(el);
   if (page.header === 'clock') {
     text($('.day', el), new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }));
     const lights = Object.values(page.keys).filter((k) => k.action?.type === 'ha' && /^light\.\w/.test(k.action.entity)); // groups would count twice
@@ -43,8 +50,9 @@ function paintHeader(el, page) {
   }
   if (page.header === 'media') {
     const m = status.media;
+    paintProgress(el);
     text($('.title', el), m?.title || 'Nothing playing');
-    text($('.artist', el), m?.artist || '');
+    text($('.artist', el), (m?.artist || '').split(' — ')[0]); // Apple Music adds the album after a dash
     const art = $('.art', el);
     if (art.dataset.art !== (m?.art || '')) {
       art.dataset.art = m?.art || '';
@@ -65,6 +73,42 @@ function paintHeader(el, page) {
       drawTape($('.tape', el), status.sim.values.hdg || 0);
     }
   }
+}
+
+function paintHome(el) {
+  text($('.day', el), new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }));
+  const w = status.weather, head = $('header', el);
+  head.classList.toggle('plain', !w);
+  if (!w) return;
+  const key = JSON.stringify([w, config.look.clock24]);
+  if (head.dataset.key === key) return;
+  head.dataset.key = key;
+  $('.sky', el).innerHTML = svg(sky(w.sky)[0]); text($('.temp', el), degrees(w.temp)); text($('.cond', el), sky(w.sky)[1]);
+  const soon = w.hourly.length ? w.hourly.filter((f) => Date.parse(f.at) > Date.now() - 1800000).filter((_f, i) => i % 2 === 0).slice(0, 5) : w.daily.slice(0, 5);
+  const name = (f) => (w.hourly.length ? new Date(f.at).toLocaleTimeString([], { hour: 'numeric', hourCycle: config.look.clock24 ? 'h23' : 'h12' }) : new Date(f.at).toLocaleDateString([], { weekday: 'short' }));
+  $('.strip', el).replaceChildren(...soon.map((f) => { const i = h('i'); i.innerHTML = svg(sky(f.sky)[0]); return h('span', {}, h('small', {}, name(f)), i, h('b', {}, degrees(f.temp))); }));
+}
+
+/* ---- Song progress ---- */
+
+let seeking = null; // seconds, while a finger is on the bar
+function paintProgress(el = view) {
+  const m = status.media, box = $('.prog', el);
+  if (!box) return;
+  box.classList.toggle('none', !m?.length);
+  if (!m?.length) return;
+  const at = seeking ?? songAt(m);
+  $('.track i', box).style.transform = `scaleX(${at / m.length})`;
+  text($('.at', box), songText(at)); text($('.all', box), songText(m.length));
+  box.classList.toggle('fixed', !m.canSeek);
+  for (const b of box.querySelectorAll('[data-song]')) { const v = m[b.dataset.song.toLowerCase()]; b.hidden = v === undefined; b.classList.toggle('on', v === true || /^(track|list)$/i.test(v)); }
+}
+function seekTo(s) { Object.assign(status.media, { position: s, at: Date.now() }); api.seek(s); paintProgress(); }
+function seekFrom(e, done) {
+  const r = $('.track', view).getBoundingClientRect(), m = status.media;
+  if (!m?.length) return;
+  seeking = Math.min(m.length - 1, Math.max(0, ((e.clientX - r.left) / r.width) * m.length));
+  if (done) { seekTo(seeking); seeking = null; } else paintProgress();
 }
 
 function fit(canvas) {
@@ -160,6 +204,7 @@ window.listen = async () => {
 
 const spectrumCanvas = () => {
   const v = config.visual, header = pageOf(current)?.header;
+  if (saving()) return saverStyle !== 'clock' ? $('canvas', saverEl) : null;
   if (v.style === 'off' || header === 'a320' || (v.place !== 'all' && header !== 'media')) return null;
   return v.place === 'panel' ? $('header.media canvas', view) : $('#backdrop');
 };
@@ -239,7 +284,8 @@ function drawSpectrum(now) {
   lastDraw = now;
   const canvas = wantsSpectrum();
   if (!canvas) return;
-  const v = config.visual, n = v.bars, peak = measure(n, v);
+  const v = saving() ? { ...config.visual, style: saverStyle === 'visualizer' ? 'ring' : config.visual.style === 'off' ? 'wave' : config.visual.style } : config.visual;
+  const n = v.bars, peak = measure(n, v);
   const g = fit(canvas), { width: w, height: h } = canvas;
   const color = v.color === 'custom' ? v.custom : getComputedStyle(document.documentElement).getPropertyValue('--art');
   const root = canvas.id === 'backdrop' ? 0.7 : 1; // calmer behind the buttons
@@ -261,7 +307,9 @@ function paint() {
   if (!page || !view) return;
   document.body.dataset.header = page.header;
   document.body.classList.toggle('cockpit', page.header === 'a320');
+  paintSaver();
   if (view.cockpit) { view.cockpit.paint(); return; }
+  if (view.mixer) view.mixer.paint();
   document.body.classList.toggle('playing', !!status.media?.playing);
   document.body.classList.toggle('tinted', config.look.albumTint);
   const canvas = spectrumCanvas(), live = !!wantsSpectrum();
@@ -271,18 +319,21 @@ function paint() {
   paintHeader(view, page);
   for (const el of view.querySelectorAll('.key')) paintKey(el, page.keys[el.dataset.slot], status);
   tint(status.media?.art || null);
-  if (config.look.skin === 'glass') paintCover(status.media?.art || null);
+  paintCover(config.look.skin === 'glass' ? status.media?.art || null : null);
   document.body.classList.toggle('drift', motion() === 'full' && !calm() && !!status.media?.playing);
   paintFader(page);
   schedule();
+  window.afterPaint?.();
 }
 
 function paintTabs() {
   tabs.innerHTML = '<i></i>';
-  for (const p of config.pages) {
+  tabs.classList.toggle('many', inTabs().length > 4);
+  tabs.hidden = inTabs().length < 2 && !config.pages.some((p) => p.hidden);
+  for (const p of inTabs()) {
     const b = document.createElement('button');
     b.innerHTML = svg(p.icon);
-    b.append(p.name);
+    b.append(h('span', {}, p.name));
     b.dataset.id = p.id;
     b.onpointerdown = () => show(p.id);
     tabs.append(b);
@@ -290,19 +341,22 @@ function paintTabs() {
   markTab();
 }
 function markTab() {
-  const i = config.pages.findIndex((p) => p.id === current);
+  const list = inTabs(), here = pageOf(current)?.hidden ? backTo : current, i = list.findIndex((p) => p.id === here);
   const bar = $('i', tabs);
-  bar.style.width = `${100 / config.pages.length}%`;
+  bar.style.opacity = i < 0 ? 0 : 1;
+  bar.style.width = `${100 / list.length}%`;
   bar.style.transform = `translateX(${i * 100}%)`;
-  for (const b of tabs.querySelectorAll('button')) b.classList.toggle('on', b.dataset.id === current);
+  for (const b of tabs.querySelectorAll('button')) b.classList.toggle('on', b.dataset.id === here);
 }
 
 let sliding = [];
 function show(id, { tell = true, from = 0 } = {}) {
+  if (id === '~back') id = pageOf(backTo) ? backTo : inTabs()[0]?.id;
   const page = pageOf(id);
   if (!page) return;
   if (id === current && view) { if (from) view.animate([{ transform: `translateX(${from}px)` }, { transform: 'none' }], { duration: 220, easing: 'ease-out' }); return; }
-  letGo(); closeCard();
+  letGo(); closeCard(); if (sheet?.kind !== 'landing') closeSheet();
+  if (page.hidden && !pageOf(current)?.hidden) backTo = current;
   const order = (x) => config.pages.findIndex((p) => p.id === x);
   const dir = order(id) > order(current) ? 1 : -1;
   for (const el of sliding) el.remove(); // a second change mid-slide starts clean
@@ -377,12 +431,24 @@ function powerUp() {
 
 /* ---- Touch ---- */
 
+const ringEl = $('#ring');
+const GUARDED = ['sleep', 'restart', 'shutdown']; // only with a press and hold
+const guarded = (a) => a?.type === 'system' && GUARDED.includes(a.act);
+function pressed(t, key) { // what a tap does
+  const type = key.show?.type;
+  if (type === 'timer' || type === 'stopwatch') { tapTimer(`${t.page}/${t.slot}`, key); paint(); return; }
+  if (key.action) { api.key(t.page, t.slot, 'tap'); return; }
+  if (type === 'song') api.act({ type: 'media', key: 'MediaPlay' });
+  if (type === 'landing') openLandings();
+  if (type === 'weather') openForecast();
+}
 const touches = new Map(); // pointer id -> the press it started
 
 function stopRepeat(t) { clearTimeout(t.wait); clearInterval(t.repeat); }
 function finish(t) {
   stopRepeat(t);
   t.el?.classList.remove('down');
+  ringEl.classList.remove('on');
   if (t.mode === 'hold' && t.sent) { api.key(t.page, t.slot, 'up'); t.sent = false; }
 }
 function letGo() { view?.cockpit?.release(); for (const t of touches.values()) { finish(t); t.dead = true; } }
@@ -393,16 +459,30 @@ stage.addEventListener('pointerdown', (e) => {
   touches.set(e.pointerId, t);
   stage.setPointerCapture(e.pointerId);
   if (e.target.closest('.edit')) { t.edit = true; return; }
+  if (e.target.closest('.track') && status.media?.canSeek) { t.seek = true; seekFrom(e); return; }
+  t.go = e.target.closest('.back') ? () => show('~back') : e.target.closest('[data-song]') ? () => api.act({ type: 'media', key: e.target.closest('[data-song]').dataset.song })
+    : e.target.closest('.art') ? openLyrics : e.target.closest('.now, .strip') ? openForecast : null;
   const el = e.target.closest('.key');
   if (!el) return;
   t.el = el; t.slot = el.dataset.slot;
   const key = pageOf(current).keys[t.slot];
   el.classList.add('down');
   if (!key) { t.mode = 'empty'; return; }
-  t.mode = key.press || 'tap';
+  t.mode = guarded(key.action) ? 'guard' : key.press || 'tap';
+  tick();
   shockwave(e.clientX, e.clientY, getComputedStyle(el).getPropertyValue('--c'));
   if (t.mode === 'hold') { api.key(t.page, t.slot, 'down'); t.sent = true; }
-  if (t.mode === 'tap' && key.action?.type === 'ha' && key.action.entity.startsWith('light.')) {
+  const second = key.hold ? () => api.key(t.page, t.slot, 'second') : key.show?.type === 'timer' || key.show?.type === 'stopwatch' ? () => { TIMERS.delete(`${t.page}/${t.slot}`); paint(); } : null;
+  if (t.mode === 'guard' || (guarded(key.hold) && t.mode === 'tap')) {
+    const r = el.getBoundingClientRect(), wait = t.mode === 'guard' ? 100 : 450;
+    t.wait = setTimeout(() => {
+      ringEl.style.left = `${r.left + r.width / 2}px`; ringEl.style.top = `${r.top + r.height / 2}px`; ringEl.classList.add('on');
+      if (t.mode !== 'guard') t.repeated = true;
+      t.wait = setTimeout(() => { ringEl.classList.remove('on'); t.repeated = true; shockwave(r.left + r.width / 2, r.top + r.height / 2, 'var(--light)'); api.key(t.page, t.slot, t.mode === 'guard' ? 'tap' : 'second'); }, 900);
+    }, wait);
+  } else if (t.mode === 'tap' && second) {
+    t.wait = setTimeout(() => { t.repeated = true; el.classList.remove('down'); shockwave(e.clientX, e.clientY, 'var(--light)'); second(); }, 450);
+  } else if (t.mode === 'tap' && key.action?.type === 'ha' && key.action.entity?.startsWith('light.')) {
     t.wait = setTimeout(() => { t.repeated = true; el.classList.remove('down'); openCard(key.action.entity); }, 450);
   }
   if (t.mode === 'repeat') {
@@ -412,6 +492,7 @@ stage.addEventListener('pointerdown', (e) => {
 
 stage.addEventListener('pointermove', (e) => {
   const t = touches.get(e.pointerId);
+  if (t?.seek) { seekFrom(e); return; }
   if (!t || t.dead || t.mode === 'hold' || t.repeated) return;
   const dx = e.clientX - t.x, dy = e.clientY - t.y;
   if (!t.swipe && Math.abs(dx) > innerWidth * 0.045 && Math.abs(dx) > Math.abs(dy) * 1.4) { finish(t); t.swipe = true; }
@@ -422,16 +503,19 @@ function end(e, cancelled) {
   const t = touches.get(e.pointerId);
   if (!t) return;
   touches.delete(e.pointerId);
+  if (t.seek) { seekFrom(e, true); return; }
   const tapped = !cancelled && !t.dead && !t.swipe && Math.hypot(e.clientX - t.x, e.clientY - t.y) < innerWidth * 0.08;
   finish(t);
   if (t.swipe && !t.dead) {
     view.style.transform = '';
-    const i = config.pages.findIndex((p) => p.id === current);
-    const next = config.pages[i + (t.dx < 0 ? 1 : -1)];
+    const list = inTabs(), i = list.findIndex((p) => p.id === current);
+    const next = pageOf(current).hidden ? pageOf(backTo) || list[0] : list[i + (t.dx < 0 ? 1 : -1)];
     show(!cancelled && next && Math.abs(t.dx) > innerWidth * 0.14 ? next.id : current, { from: t.dx });
   } else if (tapped && t.edit) api.edit(t.page, null);
+  else if (tapped && t.go) t.go();
+  else if (tapped && t.mode === 'guard') { if (!t.repeated) notice('Press and hold for this one.'); }
   else if (tapped && t.mode === 'empty') api.edit(t.page, Number(t.slot));
-  else if (tapped && t.el && t.mode !== 'hold' && !t.repeated) api.key(t.page, t.slot, 'tap');
+  else if (tapped && t.el && t.mode !== 'hold' && !t.repeated) pressed(t, pageOf(t.page).keys[t.slot]);
 }
 stage.addEventListener('pointerup', (e) => end(e, false));
 stage.addEventListener('pointercancel', (e) => end(e, true));
@@ -486,7 +570,10 @@ api.onStatus((patch) => {
   if (boarded) setTimeout(() => { if (motion() !== 'off') view?.cockpit?.lightTest(); }, 700); // after the page has opened
   if (!queuedPaint) queuedPaint = requestAnimationFrame(() => { queuedPaint = 0; paint(); });
 });
-api.onPage((id) => show(id, { tell: false }));
+api.onPage((id) => show(id, { tell: id === '~back' }));
+api.onPeaks((p) => view?.mixer?.meters(p));
+api.onSound(playSound);
+api.onLanded((l) => { if (sheet?.kind !== 'landing') openLandings(l); });
 api.onPowerUp(powerUp);
 api.onConfig((c) => {
   config = c;
@@ -502,10 +589,19 @@ api.onConfig((c) => {
 });
 api.load().then((s) => {
   ({ config, status, version } = s);
+  status.sounding = playing;
   applyLook(config);
   current = pageOf(status.page) ? status.page : config.pages[0].id;
   stage.append(view = buildPage(pageOf(current)));
   paintTabs(); paint();
   document.fonts.ready.then(() => { const t = $('.tape', view); if (t) delete t.dataset.hdg; paint(); });
   setInterval(paint, 5000);
+  setInterval(() => { // only what moves by itself
+    const done = ringing();
+    if (done.length) { wake(); chime(); notice(`${done.map((t) => t.name).join(', ')}: time is up`); }
+    else if ([...TIMERS.values()].some((t) => t.rang) && Math.floor(Date.now() / 1000) % 6 === 0) chime();
+    for (const el of view?.querySelectorAll('.w-timer, .w-stopwatch, .w-song') || []) paintKey(el, pageOf(current).keys[el.dataset.slot], status);
+    if (seeking === null && pageOf(current)?.header === 'media') paintProgress();
+    sheet?.tick?.(); maybeSave();
+  }, 500);
 });

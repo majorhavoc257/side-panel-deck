@@ -1,5 +1,6 @@
 // The A320 page on the deck: keeps the drawing in step with the aircraft and turns touches into cockpit actions.
-let cockpitSub = 'ap';
+let cockpitSub = 'ap', checkList = 0;
+const ticks = new Set(); // checklist items ticked by hand
 
 function buildCockpit(page, status) {
   const el = document.createElement('section');
@@ -11,19 +12,19 @@ function buildCockpit(page, status) {
   let board, shown = '', parts = [], last = [], test = false, dragged = null;
 
   const S = () => {
-    const read = A320.reader(status.fenix, test, status.ecam);
+    const read = A320.reader(status.fenix, test, status.ecam, ticks);
     if (!dragged) return read;
     return Object.assign((name) => (name === dragged.name ? dragged.value : read(name)), read); // a control being dragged follows the finger
   };
-  const tabs = () => config.pages.map((p) => ({ id: p.id, name: p.name, icon: ICONS[p.icon] || ICONS['circle-dot'], on: p.id === page.id }));
+  const tabs = () => config.pages.filter((p) => !p.hidden).map((p) => ({ id: p.id, name: p.name, icon: ICONS[p.icon] || ICONS['circle-dot'], on: p.id === page.id }));
 
   function paint() {
     const read = S();
     const glow = Math.round(Math.min(1, Math.max(0, read('A_OH_LIGHTING_OVD'))) * 12) / 12;
-    const key = JSON.stringify([cockpitSub, glow, tabs()]);
+    const key = JSON.stringify([cockpitSub, glow, tabs(), cockpitSub === 'chk' && checkList]);
     if (key !== shown) {
       shown = key;
-      board = A320.board(cockpitSub, glow, { tabs: tabs(), version });
+      board = A320.board(cockpitSub, glow, { tabs: tabs(), version, list: checkList });
       still.innerHTML = board.still;
       live.innerHTML = board.live.map(() => '<g></g>').join('');
       parts = [...live.children]; last = []; places.clear();
@@ -132,6 +133,9 @@ function buildCockpit(page, status) {
     if (h.hold) { notice('Press and hold to move this one.'); return; }
     flash(h);
     if (h.do === 'sub') go(h.sub);
+    else if (h.do === 'list') { checkList = h.list; paint(); }
+    else if (h.do === 'tick') { if (!ticks.delete(h.id)) ticks.add(h.id); paint(); }
+    else if (h.do === 'untick') { for (const id of [...ticks]) if (id.startsWith(`${checkList}:`)) ticks.delete(id); paint(); }
     else if (h.do === 'page') show(h.page);
     else if (h.do === 'edit') api.edit(page.id, null);
     else if (h.do === 'turn') send({ do: 'step', name: h.name, by: p.x < h.x + h.w / 2 ? -1 : 1 });

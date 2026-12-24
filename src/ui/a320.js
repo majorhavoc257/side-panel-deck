@@ -4,7 +4,63 @@
 (function (root) {
   const DEG = Math.PI / 180;
   const Ecam = typeof module !== 'undefined' && module.exports ? require('./ecam') : root.Ecam;
-  const SUBS = [['ap', 'AUTO|PILOT'], ['o1', 'OVHD 1|SYSTEMS'], ['o2', 'OVHD 2|LIGHTS'], ['rad', 'RADIO'], ['ecam', 'ECAM'], ['ped', 'PEDESTAL'], ['mcdu', 'MCDU']];
+  const SUBS = [['ap', 'AUTO|PILOT'], ['o1', 'OVHD 1|SYSTEMS'], ['o2', 'OVHD 2|LIGHTS'], ['rad', 'RADIO'], ['ecam', 'ECAM'], ['ped', 'PEDESTAL'], ['mcdu', 'MCDU'], ['chk', 'CHECK|LISTS']];
+
+  /* ---- Checklists ---- */
+
+  // Each item: what to check, what it should say, and how to tell from the aircraft. Items without a test are ticked by hand.
+  // For simulator use. The lights say more than the switches here: an OFF light that is dark, with power on, means on.
+  const powered = (S) => S('B_FCU_POWER') > 0;
+  const offLight = (...names) => (S) => powered(S) && names.every((n) => !S.lamp(`I_${n}_L`)); // on, because OFF is dark
+  const onLight = (...names) => (S) => names.every((n) => S.lamp(`I_${n}_L`));
+  const isOffLight = (...names) => (S) => powered(S) && names.every((n) => S.lamp(`I_${n}_L`));
+  const at = (name, ...ok) => (S) => ok.includes(Math.round(S(name)));
+  const all = (...tests) => (S) => tests.map((t) => t(S)).every(Boolean); // runs every test, so names() finds each reading
+  const pumps = ['LEFT_1', 'LEFT_2', 'CENTER_1', 'CENTER_2', 'RIGHT_1', 'RIGHT_2'].map((k) => `OH_FUEL_${k}`);
+  const adirs = (v) => all(...[1, 2, 3].map((k) => at(`S_OH_NAV_IR${k}_MODE`, v)));
+  const armed = (S) => powered(S) && S('A_FC_SPEEDBRAKE') < 0.5, stowed = (S) => Math.abs(S('A_FC_SPEEDBRAKE') - 1) < 0.2;
+  const CHECKLISTS = [
+    ['Cockpit prep', [
+      ['BATTERIES 1 + 2', 'ON', offLight('OH_ELEC_BAT1', 'OH_ELEC_BAT2')], ['ADIRS 1, 2, 3', 'NAV', adirs(1)], ['CREW OXYGEN', 'ON', offLight('OH_OXYGEN_CREW_OXYGEN')], ['NAV &amp; LOGO LIGHTS', 'ON', at('S_OH_EXT_LT_NAV_LOGO', 1, 2)],
+      ['NO SMOKING SIGNS', 'AUTO', at('S_OH_SIGNS_SMOKING', 1)], ['PARKING BRAKE', 'ON', at('S_MIP_PARKING_BRAKE', 1)], ['LANDING GEAR LEVER', 'DOWN', at('S_MIP_GEAR', 1)], ['FLAPS', 'UP', at('S_FC_FLAPS', 0)], ['FUEL QUANTITY', 'CHECKED'], ['MCDU', 'PROGRAMMED'], ['BRIEFING', 'DONE'],
+    ]],
+    ['Before start', [
+      ['PARKING BRAKE', 'ON', at('S_MIP_PARKING_BRAKE', 1)], ['SEAT BELT SIGNS', 'ON', at('S_OH_SIGNS', 1)], ['ADIRS', 'NAV', adirs(1)], ['FUEL PUMPS', 'ON', offLight(...pumps)], ['APU BLEED', 'ON', onLight('OH_PNEUMATIC_APU_BLEED')],
+      ['BEACON', 'ON', at('S_OH_EXT_LT_BEACON', 1)], ['ALTIMETER', 'QNH SET'], ['TAKEOFF DATA', 'SET'], ['WINDOWS AND DOORS', 'CLOSED'],
+    ]],
+    ['After start', [
+      ['ENGINES 1 + 2', 'RUNNING', all(at('S_ENG_MASTER_1', 1), at('S_ENG_MASTER_2', 1))], ['ENGINE MODE', 'NORM', at('S_ENG_MODE', 1)], ['APU BLEED', 'OFF', (S) => powered(S) && !S.lamp('I_OH_PNEUMATIC_APU_BLEED_L')], ['APU MASTER', 'OFF', (S) => powered(S) && !S.lamp('I_OH_ELEC_APU_MASTER_L')],
+      ['GROUND SPOILERS', 'ARMED', armed], ['FLAPS', 'TAKEOFF', at('S_FC_FLAPS', 1, 2, 3)], ['ANTI ICE', 'AS NEEDED'], ['RUDDER TRIM', 'ZERO', (S) => powered(S) && Math.abs(S('N_FC_RUDDER_TRIM_DECIMAL')) < 0.35], ['PITCH TRIM', 'SET'], ['ECAM STATUS', 'CHECKED'],
+    ]],
+    ['Before takeoff', [
+      ['FLIGHT CONTROLS', 'CHECKED'], ['FLAPS', 'TAKEOFF', at('S_FC_FLAPS', 1, 2, 3)], ['GROUND SPOILERS', 'ARMED', armed], ['AUTOBRAKE', 'MAX', onLight('MIP_AUTOBRAKE_MAX')], ['TCAS', 'TA/RA', at('S_XPDR_MODE', 2)], ['TRANSPONDER', 'AUTO OR ON', at('S_XPDR_OPERATION', 1, 2)],
+      ['PREDICTIVE WINDSHEAR', 'AUTO', (S) => S('S_WR_PRED_WS') > 0], ['STROBE', 'ON', at('S_OH_EXT_LT_STROBE', 1, 2)], ['LANDING LIGHTS', 'ON', all(at('S_OH_EXT_LT_LANDING_L', 2), at('S_OH_EXT_LT_LANDING_R', 2))], ['NOSE LIGHT', 'TO', at('S_OH_EXT_LT_NOSE', 2)], ['T.O CONFIG', 'NO BLUE'], ['CABIN', 'READY'],
+    ]],
+    ['After takeoff', [
+      ['LANDING GEAR', 'UP', at('S_MIP_GEAR', 0)], ['FLAPS', 'ZERO', at('S_FC_FLAPS', 0)], ['GROUND SPOILERS', 'DISARMED', stowed], ['PACKS 1 + 2', 'ON', offLight('OH_PNEUMATIC_PACK_1', 'OH_PNEUMATIC_PACK_2')], ['ALTIMETER', 'STD', (S) => powered(S) && !(S('I_FCU_EFIS1_QNH') > 0)],
+      ['LANDING LIGHTS', 'OFF', all(at('S_OH_EXT_LT_LANDING_L', 0, 1), at('S_OH_EXT_LT_LANDING_R', 0, 1))], ['NOSE LIGHT', 'OFF', at('S_OH_EXT_LT_NOSE', 0)], ['SEAT BELT SIGNS', 'AS NEEDED'],
+    ]],
+    ['Approach', [
+      ['BRIEFING', 'DONE'], ['ECAM STATUS', 'CHECKED'], ['SEAT BELT SIGNS', 'ON', at('S_OH_SIGNS', 1)], ['ALTIMETER', 'QNH', (S) => S('I_FCU_EFIS1_QNH') > 0], ['MINIMUMS', 'SET'], ['LANDING LIGHTS', 'ON', all(at('S_OH_EXT_LT_LANDING_L', 2), at('S_OH_EXT_LT_LANDING_R', 2))],
+      ['AUTOBRAKE', 'LO OR MED', (S) => [S.lamp('I_MIP_AUTOBRAKE_LO_L'), S.lamp('I_MIP_AUTOBRAKE_MED_L')].some(Boolean)], ['ENGINE MODE', 'AS NEEDED'],
+    ]],
+    ['Landing', [
+      ['LANDING GEAR', '3 GREENS', (S) => [1, 2, 3].map((k) => S.lamp(`I_MIP_GEAR_${k}_L`)).every(Boolean)], ['FLAPS', '3 OR FULL', at('S_FC_FLAPS', 3, 4)], ['GROUND SPOILERS', 'ARMED', armed], ['AUTOTHRUST', 'ON', (S) => S.lamp('I_FCU_ATHR')], ['GO-AROUND ALTITUDE', 'SET'], ['CABIN', 'READY'], ['ECAM MEMO', 'NO BLUE'],
+    ]],
+    ['After landing', [
+      ['GROUND SPOILERS', 'DISARMED', stowed], ['FLAPS', 'UP', at('S_FC_FLAPS', 0)], ['LANDING LIGHTS', 'OFF', all(at('S_OH_EXT_LT_LANDING_L', 0, 1), at('S_OH_EXT_LT_LANDING_R', 0, 1))], ['NOSE LIGHT', 'TAXI', at('S_OH_EXT_LT_NOSE', 1)], ['STROBE', 'AUTO', at('S_OH_EXT_LT_STROBE', 1)],
+      ['TCAS', 'STBY', at('S_XPDR_MODE', 0)], ['PREDICTIVE WINDSHEAR', 'OFF', (S) => powered(S) && !(S('S_WR_PRED_WS') > 0)], ['APU', 'AVAIL', (S) => S.lamp('I_OH_ELEC_APU_START_U')],
+    ]],
+    ['Parking', [
+      ['PARKING BRAKE', 'ON', at('S_MIP_PARKING_BRAKE', 1)], ['ENGINES 1 + 2', 'OFF', (S) => [S('S_ENG_MASTER_1'), S('S_ENG_MASTER_2')].every((v) => v < 0.5)], ['APU BLEED', 'ON', onLight('OH_PNEUMATIC_APU_BLEED')], ['SEAT BELT SIGNS', 'OFF', at('S_OH_SIGNS', 0)], ['BEACON', 'OFF', at('S_OH_EXT_LT_BEACON', 0)], ['FUEL PUMPS', 'OFF', isOffLight(...pumps)], ['NOSE LIGHT', 'OFF', at('S_OH_EXT_LT_NOSE', 0)],
+    ]],
+    ['Securing', [
+      ['ADIRS 1, 2, 3', 'OFF', adirs(0)], ['CREW OXYGEN', 'OFF', isOffLight('OH_OXYGEN_CREW_OXYGEN')], ['APU BLEED', 'OFF', (S) => !S.lamp('I_OH_PNEUMATIC_APU_BLEED_L')], ['EXTERIOR LIGHTS', 'OFF', all(at('S_OH_EXT_LT_NAV_LOGO', 0), at('S_OH_EXT_LT_STROBE', 0), at('S_OH_EXT_LT_BEACON', 0))], ['SIGNS', 'OFF', all(at('S_OH_SIGNS', 0), at('S_OH_SIGNS_SMOKING', 0))],
+      ['APU MASTER', 'OFF', (S) => !S.lamp('I_OH_ELEC_APU_MASTER_L')], ['BATTERIES', 'OFF'],
+    ]],
+  ];
+  // What is done in one list: 'auto' from the aircraft, 'hand' ticked by a person, or ''.
+  const checked = (list, S) => CHECKLISTS[list][1].map(([, , test], i) => (test ? (S.ready && test(S) ? 'auto' : '') : S.ticks?.has(`${list}:${i}`) ? 'hand' : ''));
 
   function mix(a, b, t) {
     const h = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)), A = h(a), B = h(b);
@@ -170,6 +226,37 @@
     };
 
     const PAGES = {
+      chk() {
+        const now = extra.list || 0, [title, items] = CHECKLISTS[now], [done, todo] = ['#6dff6a', mix('#dfe6e2', '#ffb765', n)];
+        panel(6, 6, 708, 262, [25, -40]);
+        CHECKLISTS.forEach(([name], i) => {
+          const w = 134, x = 26 + w / 2 + (i % 5) * 133.4, y = 26 + Math.floor(i / 5) * 116, on = i === now, words = name.toUpperCase().split(' ');
+          add(`<rect x="${x - w / 2 + 3}" y="${y}" width="${w - 6}" height="104" rx="4" fill="${on ? mix('#e8ece8', '#3a2412', n) : 'url(#key)'}" stroke="${on ? C.leg : C.shade}" stroke-width="${on ? 3 : 4}"/>`);
+          const lines_ = words.length > 1 ? [words[0], words.slice(1).join(' ')] : words;
+          lines_.forEach((t, j) => legend.push(`<text x="${x}" y="${y + (lines_.length > 1 ? 40 : 52) + j * 25}" font-size="19" fill="${on ? mix('#1a2127', '#ffd9a8', n) : C.leg}">${t}</text>`));
+          dyn((S) => { const c = checked(i, S), k = c.filter(Boolean).length; return `<rect x="${x - 48}" y="${y + 86}" width="96" height="6" rx="2" fill="${mix('#4c5154', '#17110d', n)}"/>${k ? `<rect x="${x - 48}" y="${y + 86}" width="${(96 * k) / c.length}" height="6" rx="2" fill="${k === c.length ? done : C.amber}"/>` : ''}`; });
+          hit(x - w / 2, y - 3, w, 112, { do: 'list', list: i });
+        });
+        panel(6, 276, 708, 1446);
+        T(360, 330, title.toUpperCase(), 36); ln(40, 356, 680, 356);
+        const step = Math.min(104, 1140 / items.length);
+        items.forEach(([what, want, test], i) => {
+          const y = 366 + i * step, mid = y + step / 2;
+          dyn((S) => {
+            const how = checked(now, S)[i], c = how ? done : todo, z = Math.min(27, step * 0.29);
+            const dots = `<path d="M${74 + what.replace('&amp;', '&').length * z * 0.62} ${mid + 4}H${666 - want.length * z * 0.62}" stroke="${c}" stroke-width="2.4" stroke-dasharray="2 9" opacity=".55"/>`;
+            const box = test ? `<circle cx="44" cy="${mid}" r="15" fill="none" stroke="${c}" stroke-width="2.6"/>` : `<rect x="29" y="${mid - 15}" width="30" height="30" rx="3" fill="none" stroke="${c}" stroke-width="2.6"/>`;
+            const tick = how ? `<path d="M36 ${mid}l6 7l11 -14" fill="none" stroke="${c}" stroke-width="4"/>` : '';
+            return `<g fill="${c}">${box}${tick}<text x="74" y="${mid + z * 0.35}" font-size="${z}" style="text-anchor:start">${what}</text>${dots}<text x="680" y="${mid + z * 0.35}" font-size="${z}" style="text-anchor:end">${want}</text></g>`;
+          });
+          if (!test) hit(16, y, 688, step, { do: 'tick', id: `${now}:${i}` });
+        });
+        ln(40, 1520, 680, 1520);
+        dyn((S) => { const c = checked(now, S), left = c.filter((x) => !x).length; return left ? `<text x="360" y="1562" font-size="24" fill="${todo}">${left} ITEM${left > 1 ? 'S' : ''} LEFT</text>` : glow(done, `<text x="360" y="1564" font-size="30" fill="${done}">${title.toUpperCase()} CHECKLIST COMPLETE</text>`); });
+        btn(140, 1596, 200, 84, 'START OVER', { do: 'untick' }, { z: 20 });
+        btn(460, 1596, 400, 84, now < CHECKLISTS.length - 1 ? `NEXT: ${CHECKLISTS[now + 1][0].toUpperCase()}` : 'BACK TO THE FIRST LIST', { do: 'list', list: (now + 1) % CHECKLISTS.length }, { z: 22, lamp: (S) => checked(now, S).every(Boolean) });
+        T(360, 1708, 'ROUND ITEMS TICK THEMSELVES. TAP THE SQUARE ONES. FOR SIMULATOR USE ONLY', 14);
+      },
       ap() {
         panel(6, 6, 708, 420);
         for (const [y, name, second, color] of [[34, 'WARNING', 'WARN', C.red], [152, 'CAUTION', 'CAUT', C.amber]]) { const lamp = `I_MIP_MASTER_${name}_CAPT`; key(88, y, 100, ['MASTER', color, lamp], [second, color, lamp], push(`S_MIP_MASTER_${name}_CAPT`), { boxB: false }); }
@@ -423,18 +510,18 @@
   function nearest(values, v) { let best = 0; values.forEach((x, i) => { if (Math.abs(x - v) < Math.abs(values[best] - v)) best = i; }); return best; }
 
   // What the drawing code reads: S(name) is a number, S.lamp(name) says whether a light is lit.
-  function reader(fenix, test = false, ecam = null) {
+  function reader(fenix, test = false, ecam = null, ticks = null) {
     const S = (name) => { const v = fenix.values[name]; return Number.isFinite(v) && Math.abs(v) > 1e-9 ? v : 0; };
     S.lamp = (name) => test || S(name) > 0;
-    S.test = test; S.ready = fenix.ready; S.mcdu = fenix.mcdu; S.ecam = ecam;
+    S.test = test; S.ready = fenix.ready; S.mcdu = fenix.mcdu; S.ecam = ecam; S.ticks = ticks;
     return S;
   }
 
   // Every variable the pages read, and the ones they may write. Found by drawing each page with stand-in values, so the lists cannot drift from the pages.
   function names() {
     const reads = new Set(['N_CONFIG_AIRCRAFT_TYPE']), writes = new Set(), mcduKeys = new Set();
-    for (const [sub] of SUBS) {
-      const b = board(sub, 0);
+    for (const [sub, list] of SUBS.flatMap(([id]) => (id === 'chk' ? CHECKLISTS.map((_, i) => [id, i]) : [[id, 0]]))) {
+      const b = board(sub, 0, { list });
       for (const value of [0, 1, 2, 5000]) {
         const S = (name) => { reads.add(name); return value; };
         S.lamp = (name) => { reads.add(name); return value > 0; };
@@ -445,12 +532,13 @@
       for (const odd of [...reads]) { const S = (name) => { reads.add(name); return name === odd ? 0 : 1; }; S.lamp = (name) => { reads.add(name); return false; }; S.ready = true; for (const fn of b.live) fn(S); }
       for (const h of b.hits) {
         if (h.do === 'mcdu') { mcduKeys.add(h.name); continue; }
+        if (!h.name) continue;
         for (const name of [h.name, h.latch, h.cover && `${h.name}_Cover`]) if (name) { writes.add(name); reads.add(name); }
       }
     }
     return { reads: [...reads], writes, mcduKeys };
   }
 
-  const A320 = { SUBS, board, reader, names, nearest, mcduScreen };
+  const A320 = { SUBS, CHECKLISTS, checked, board, reader, names, nearest, mcduScreen };
   if (typeof module !== 'undefined' && module.exports) module.exports = A320; else root.A320 = A320;
 })(typeof window === 'undefined' ? globalThis : window);

@@ -14,6 +14,7 @@ function load() {
   api = {
     koffi,
     SendInput: user32.func('uint32_t __stdcall SendInput(uint32_t n, void *inputs, int size)'),
+    PostMessage: user32.func('int __stdcall PostMessageW(intptr_t hwnd, uint32_t msg, uintptr_t w, intptr_t l)'),
     Snapshot: kernel32.func('intptr_t __stdcall CreateToolhelp32Snapshot(uint32_t flags, uint32_t pid)'),
     First: kernel32.func('int __stdcall Process32FirstW(intptr_t snap, void *entry)'),
     Next: kernel32.func('int __stdcall Process32NextW(intptr_t snap, void *entry)'),
@@ -116,4 +117,10 @@ function runningPrograms() {
   return names;
 }
 
-module.exports = { windows, press, release, tap, type, pause, OUTPUT, INPUT, readEndpoint, setLevel, setMute, runningPrograms };
+// Switches the screens off until the mouse or keyboard is used.
+function screensOff() {
+  if (!windows) throw new Error('This only works on Windows');
+  load().PostMessage(0xffff, 0x112, 0xf170, 2); // to every window: WM_SYSCOMMAND, SC_MONITORPOWER, off
+}
+
+module.exports = { windows, screensOff, press, release, tap, type, pause, OUTPUT, INPUT, readEndpoint, setLevel, setMute, runningPrograms };

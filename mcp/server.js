@@ -25,7 +25,7 @@ function ask(method, params) {
   });
 }
 
-const server = new McpServer({ name: 'side-panel-deck', version: '1.1.0' });
+const server = new McpServer({ name: 'side-panel-deck', version: '2.0.0' });
 const read = { readOnlyHint: true, openWorldHint: false };
 const edit = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
 function tool(name, method, description, inputSchema, annotations, show = (r) => [{ type: 'text', text: r === null ? 'Done.' : JSON.stringify(r, null, 1) }]) {
@@ -43,15 +43,16 @@ tool('deck_layout', 'layout', 'Pages and buttons. Give a page for just that one.
 tool('deck_entities', 'entities', 'Home Assistant devices and scenes the deck can control, with their state.', { search: z.string().optional() }, read);
 tool('deck_show_page', 'show_page', 'Switch the deck to a page.', { page }, edit);
 tool('deck_press', 'press', 'Press a button for real: it changes lights, sound, the sim or opens an app. Buttons that press keys, type, open files or run several steps are refused.', { page, slot }, { readOnlyHint: false, destructiveHint: true, openWorldHint: true });
-tool('deck_set_button', 'set_button', 'Create or change a button; fields left out keep their value. button: null clears the slot. Actions: {type:"media",key:"MediaPlay|MediaNext|MediaPrev|MediaStop|VolumeUp|VolumeDown"}, {type:"mute",target:"input|output"}, {type:"ha",entity,service:"toggle|turn_on|turn_off"}, {type:"sim",event:SimConnect event name}, {type:"hotkey",keys:[KeyboardEvent codes]}, {type:"app",id:Start menu AppID,name}, {type:"open",target:file or URL}, {type:"text",text}, {type:"page",page}, {type:"multi",steps:[actions or {type:"wait",ms}]}.', {
+tool('deck_set_button', 'set_button', 'Create or change a button; fields left out keep their value. button: null clears the slot. Actions: {type:"media",key:"MediaPlay|MediaNext|MediaPrev|MediaStop|VolumeUp|VolumeDown|Shuffle|Repeat|Back10|Forward10"}, {type:"mute",target:"input|output"}, {type:"ha",entity,service:"toggle|turn_on|turn_off"}, {type:"sim",event:SimConnect event name}, {type:"hotkey",keys:[KeyboardEvent codes]}, {type:"app",id:Start menu AppID,name}, {type:"open",target:file or URL}, {type:"text",text}, {type:"page",page} (page "~back" goes back), {type:"system",act:"lock|screens|tasks|sleep|restart|shutdown"}, {type:"output",id} (next sound device without id), {type:"sound",file}, {type:"multi",steps:[actions or {type:"wait",ms}]}. hold is a second action for press and hold. Instead of an action, show makes a live tile: {type:"clock|weather|cpu|gpu|ram|net|sensor|timer|stopwatch|song|landing"}, with entity for a sensor, zone for a clock and minutes for a timer. w and h make a button wider or taller over empty slots.', {
   page, slot,
-  button: z.object({ label: z.string().max(40).optional(), icon: z.string().optional().describe('Lucide icon name'), color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(), press: z.enum(['tap', 'repeat', 'hold']).optional(), action: z.object({ type: z.enum(['media', 'mute', 'ha', 'sim', 'hotkey', 'app', 'open', 'text', 'page', 'multi']) }).passthrough().optional() }).nullable(),
+  button: z.object({ label: z.string().max(40).optional(), icon: z.string().optional().describe('Lucide icon name'), color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(), press: z.enum(['tap', 'repeat', 'hold']).optional(), action: z.object({ type: z.enum(['media', 'mute', 'ha', 'sim', 'hotkey', 'app', 'open', 'text', 'page', 'multi', 'system', 'output', 'sound']) }).passthrough().optional(),
+    hold: z.object({ type: z.string() }).passthrough().optional(), show: z.object({ type: z.enum(['clock', 'weather', 'cpu', 'gpu', 'ram', 'net', 'sensor', 'timer', 'stopwatch', 'song', 'landing']), entity: z.string().optional(), zone: z.string().optional(), minutes: z.number().optional() }).optional(), w: z.number().int().min(1).max(6).optional(), h: z.number().int().min(1).max(9).optional() }).nullable(),
 }, { ...edit, destructiveHint: true });
-tool('deck_update_page', 'update_page', 'Change a page: name, icon, grid size, top strip, slider, or the program that opens it.', {
-  page, changes: z.object({ name: z.string(), icon: z.string(), header: z.enum(['clock', 'media', 'sim']), columns: z.number().int().min(2).max(6), rows: z.number().int().min(2).max(9), fader: z.object({ type: z.enum(['volume', 'light']), entity: z.string().optional() }), openWith: z.string() }).partial(),
+tool('deck_update_page', 'update_page', 'Change a page: name, icon, grid size, top strip, slider, the program that opens it, the program it follows while in front, or whether it is a folder (hidden from the tabs).', {
+  page, changes: z.object({ name: z.string(), icon: z.string(), header: z.enum(['home', 'clock', 'media', 'sim', 'mixer', 'a320']), columns: z.number().int().min(2).max(6), rows: z.number().int().min(2).max(9), fader: z.object({ type: z.enum(['volume', 'light']), entity: z.string().optional() }), openWith: z.string(), follow: z.string(), hidden: z.boolean() }).partial(),
 }, edit);
-tool('deck_update_settings', 'update_settings', 'Change animations, colors, which display is used, or whether the deck stays on top.', {
-  changes: z.object({ motion: z.enum(['full', 'light', 'off']), onTop: z.boolean(), display: z.number().nullable(), theme: z.object({ bg: z.string(), active: z.string(), sim: z.string(), light: z.string() }).partial() }).partial(),
+tool('deck_update_settings', 'update_settings', 'Change animations, colors, which display is used, whether the deck stays on top, the screensaver (after: minutes, 0 is never) or tap sounds.', {
+  changes: z.object({ motion: z.enum(['full', 'light', 'off']), onTop: z.boolean(), display: z.number().nullable(), saver: z.object({ after: z.number().int().min(0).max(240), style: z.enum(['cover', 'clock', 'visualizer']) }).partial(), sounds: z.object({ taps: z.boolean(), volume: z.number().int().min(0).max(100) }).partial(), theme: z.object({ bg: z.string(), active: z.string(), sim: z.string(), light: z.string() }).partial() }).partial(),
 }, edit);
 tool('deck_undo', 'undo', 'Undo the last change made through this connection.', {}, edit);
 

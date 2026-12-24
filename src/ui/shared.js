@@ -19,14 +19,20 @@ function applyStatus(status, patch) {
   if (simValues) Object.assign(status.sim.values, simValues);
   if (fenixValues) Object.assign(status.fenix.values, fenixValues);
 }
-// Album glass looks best with its own colors, so they stand in for any color still at its default.
+// Each theme has its own colors. They stand in for any color still at its default.
 const STOCK = { bg: '#06080b', active: '#38a8ff', sim: '#35e08a', light: '#ffb224' };
-const GLASS = { bg: '#0a1216', active: '#ffffff', sim: '#ffffff', light: '#ffcf7a' };
-const themeColor = (config, k) => (config.look.skin === 'glass' && config.theme[k].toLowerCase() === STOCK[k] ? GLASS[k] : config.theme[k]);
+const SKINS = {
+  glass: { name: 'Album glass', bg: '#0a1216', active: '#ffffff', sim: '#ffffff', light: '#ffcf7a' },
+  midnight: { name: 'Midnight', ...STOCK },
+  neon: { name: 'Neon sunset', bg: '#0d0524', active: '#ff3fb4', sim: '#2ff3e0', light: '#ff9d3c' },
+  imperial: { name: 'Imperial console', bg: '#1a1b1c', active: '#e9eef0', sim: '#e9eef0', light: '#ff2a1f' },
+  airbus: { name: 'Airbus cockpit', bg: '#4d6471', active: '#4fd8ff', sim: '#7dff9a', light: '#ffc24d' },
+};
+const themeColor = (config, k) => (config.theme[k].toLowerCase() === STOCK[k] ? SKINS[config.look.skin][k] : config.theme[k]);
 
 function applyLook(config) {
   const root = document.documentElement, { look } = config, set = (k, v) => root.style.setProperty(k, v);
-  root.classList.toggle('glass', look.skin === 'glass');
+  for (const s of Object.keys(SKINS)) root.classList.toggle(s, look.skin === s);
   for (const k of Object.keys(STOCK)) set(`--${k}`, themeColor(config, k));
   set('--round', look.round / 10); set('--glow', look.glow / 100);
   set('--blur', look.blur / 100); set('--shade', look.shade / 100); set('--frost', `${look.frost}%`);
@@ -44,7 +50,9 @@ function keyState(key, status) {
   const a = key.action || {};
   const s = { color: 'var(--active)', lit: false, gone: false, level: 1, read: null };
   if (a.type === 'mute') s.lit = !!(a.target === 'input' ? status.mic : status.audio)?.muted;
-  if (a.type === 'media' && a.key === 'MediaPlay') s.lit = !!status.media?.playing;
+  if (a.type === 'media') s.lit = !!({ MediaPlay: status.media?.playing, Shuffle: status.media?.shuffle, Repeat: /^(track|list)$/i.test(status.media?.repeat) }[a.key]);
+  if (a.type === 'output' && a.id) { const o = status.pc.outputs.find((x) => x.id === a.id); s.lit = !!o?.on; s.gone = !o && status.pc.outputs.length > 0; }
+  if (a.type === 'sound') s.lit = !!status.sounding?.has(a.file);
   if (a.type === 'ha') {
     const e = status.entities[a.entity];
     s.color = 'var(--light)';
@@ -69,6 +77,7 @@ function keyState(key, status) {
 function buildKey(key) {
   const el = document.createElement('button');
   el.className = key ? 'key' : 'key empty';
+  if (key?.show) { el.classList.add('widget', `w-${key.show.type}`); WIDGETS[key.show.type].build(el, key); return el; }
   if (!key) { el.innerHTML = svg('plus'); el.setAttribute('aria-label', 'Empty slot'); return el; }
   if (key.image?.startsWith('data:image/')) { const i = new Image(); i.src = key.image; i.alt = ''; i.draggable = false; el.append(i); }
   else el.innerHTML = svg(key.icon);
@@ -76,11 +85,18 @@ function buildKey(key) {
   const label = document.createElement('span'); label.className = 'label'; label.textContent = key.label || '';
   label.hidden = !key.label;
   el.append(read, label);
+  if (key.hold) el.classList.add('more');
   return el;
 }
 
 function paintKey(el, key, status) {
   if (!key) return;
+  if (key.show) {
+    el.style.setProperty('--c', key.color || 'var(--active)');
+    if (key.color) el.style.setProperty('--ink', inkOn(key.color));
+    WIDGETS[key.show.type].paint(el, key, status);
+    return;
+  }
   const s = keyState(key, status);
   el.style.setProperty('--c', s.color);
   el.style.setProperty('--level', s.level);
@@ -98,14 +114,35 @@ function paintKey(el, key, status) {
   if (s.read !== null && read.textContent !== s.read) read.textContent = s.read;
 }
 
+// Where every button goes. Wide and tall buttons cover empty slots, but never another button.
+function layoutOf(page) {
+  const { columns, rows, keys } = page, taken = new Set(), out = [];
+  for (let slot = 0; slot < columns * rows; slot++) {
+    if (taken.has(slot)) continue;
+    const key = keys[slot], col = slot % columns, row = Math.floor(slot / columns);
+    const free = (s) => !keys[s] && !taken.has(s);
+    let w = 1, h = 1;
+    if (key) {
+      while (w < Math.min(key.w || 1, columns - col) && free(slot + w)) w++;
+      const clear = (r) => Array.from({ length: w }, (_, i) => slot + r * columns + i).every(free);
+      while (h < Math.min(key.h || 1, rows - row) && clear(h)) h++;
+      for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) taken.add(slot + r * columns + c);
+    }
+    out.push({ slot, col, row, w, h });
+  }
+  return out;
+}
+
 function buildGrid(page, status) {
   const grid = document.createElement('div');
   grid.className = `grid ${page.columns > 3 ? 'cols4' : ''}`;
   grid.style.setProperty('--cols', page.columns); grid.style.setProperty('--rows', page.rows);
-  for (let i = 0; i < page.columns * page.rows; i++) {
-    const el = buildKey(page.keys[i]);
-    el.dataset.slot = i;
-    paintKey(el, page.keys[i], status);
+  for (const { slot, col, row, w, h: tall } of layoutOf(page)) {
+    const el = buildKey(page.keys[slot]);
+    el.dataset.slot = slot;
+    el.style.gridArea = `${row + 1} / ${col + 1} / span ${tall} / span ${w}`;
+    if (w > 1) el.classList.add('wide');
+    if (tall > 1) el.classList.add('tall');
     grid.append(el);
   }
   return grid;

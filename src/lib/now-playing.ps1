@@ -1,4 +1,5 @@
-# Prints one JSON line whenever the song Windows reports as playing changes.
+# Prints one JSON line whenever the song Windows reports as playing changes, or its position jumps.
+# Reads commands: "seek 83" (seconds), "shuffle", "repeat".
 param([int]$ParentId)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
@@ -65,9 +66,51 @@ function ConvertTo-Png([byte[]]$bytes) {
   $encoder.Save($out)
   , $out.ToArray()
 }
+# Where the song is. Players report this now and then; the deck counts on from there by itself.
+function Add-Position($info, $s) {
+  $t = $s.GetTimelineProperties()
+  $length = ($t.EndTime - $t.StartTime).TotalSeconds
+  if ($length -le 0) { return }
+  $at = $t.LastUpdatedTime.ToUnixTimeMilliseconds()
+  $now = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+  if ($at -le 0 -or $at -gt $now) { $at = $now }
+  $c = $s.GetPlaybackInfo().Controls
+  $info.length = [Math]::Round($length, 1)
+  $info.position = [Math]::Round(($t.Position - $t.StartTime).TotalSeconds, 1)
+  $info.at = $at
+  $info.canSeek = [bool]$c.IsPlaybackPositionEnabled
+}
+function Add-Modes($info, $s) {
+  $b = $s.GetPlaybackInfo()
+  if ($b.Controls.IsShuffleEnabled) { $info.shuffle = [bool]$b.IsShuffleActive }
+  if ($b.Controls.IsRepeatEnabled) { $info.repeat = [string]$b.AutoRepeatMode }
+}
+function Invoke-Order([string]$line, $s) {
+  $word, $value = $line.Trim() -split ' ', 2
+  switch ($word) {
+    'seek' { [void](Await ($s.TryChangePlaybackPositionAsync([long]([double]::Parse($value, [Globalization.CultureInfo]::InvariantCulture) * 1e7))) ([bool])) }
+    'shuffle' { [void](Await ($s.TryChangeShuffleActiveAsync(-not [bool]$s.GetPlaybackInfo().IsShuffleActive)) ([bool])) }
+    'repeat' {
+      $next = @{ None = 'List'; List = 'Track'; Track = 'None' }[[string]$s.GetPlaybackInfo().AutoRepeatMode]
+      [void](Await ($s.TryChangeAutoRepeatModeAsync([Windows.Media.MediaPlaybackAutoRepeatMode]::$next)) ([bool]))
+    }
+  }
+}
+try { [void][Windows.Media.MediaPlaybackAutoRepeatMode, Windows.Media, ContentType = WindowsRuntime] } catch { }
+$reader = New-Object System.IO.StreamReader ([Console]::OpenStandardInput())
+$heard = $reader.ReadLineAsync()
+# Waits up to a second, but wakes at once for a command.
+function Wait-Turn($s) {
+  if (-not $script:heard) { Start-Sleep -Milliseconds 1000; return }
+  if (-not $script:heard.Wait(1000)) { return }
+  $line = $script:heard.Result
+  $script:heard = if ($null -eq $line) { $null } else { $reader.ReadLineAsync() }
+  if ($line -and $s) { try { Invoke-Order $line $s; Start-Sleep -Milliseconds 250 } catch { [Console]::Error.WriteLine("$line : $($_.Exception.Message)") } }
+}
+$trouble = ''
 $md5 = [System.Security.Cryptography.MD5]::Create()
 $script:artId = ''
-$last = ''; $song = ''; $tries = 0
+$last = ''; $song = ''; $tries = 0; $spot = 0; $long = $null
 while (Get-Process -Id $ParentId -ErrorAction SilentlyContinue) {
   $line = 'null'
   try {
@@ -76,7 +119,12 @@ while (Get-Process -Id $ParentId -ErrorAction SilentlyContinue) {
       $p = Await ($s.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
       $playing = $s.GetPlaybackInfo().PlaybackStatus.ToString() -eq 'Playing'
       $info = @{ title = [string]$p.Title; artist = [string]$p.Artist; app = [string]$s.SourceAppUserModelId; playing = $playing }
+      try { Add-Modes $info $s } catch { if (-not $trouble) { $trouble = $_.Exception.Message; [Console]::Error.WriteLine("song modes: $trouble") } }
       $plain = $info | ConvertTo-Json -Compress
+      # A new position only counts when it is not simply the old one plus the time that went by.
+      try { Add-Position $info $s } catch { if (-not $trouble) { $trouble = $_.Exception.Message; [Console]::Error.WriteLine("song position: $trouble") } }
+      $here = if ($info.length) { if ($playing) { $info.at - $info.position * 1000 } else { $info.position * 1000 } } else { 0 }
+      if ([Math]::Abs($here - $spot) -gt 1500 -or $info.length -ne $long) { $last = '' }
       # The cover can arrive after the title, or replace a stand-in, so keep looking for a while.
       $name = "$($p.Title)|$($p.Artist)"
       if ($name -ne $song) { $song = $name; $tries = 12; $info.art = $null; $last = ''; $artId = ''; $artError = '' }
@@ -85,12 +133,12 @@ while (Get-Process -Id $ParentId -ErrorAction SilentlyContinue) {
         try { $art = Get-Art $p; if ($art) { $info.art = $art; $last = '' } } catch { $artError = $_.Exception.Message }
         if ($tries -eq 0 -and -not $script:artId -and $artError) { [Console]::Error.WriteLine("album art from $($s.SourceAppUserModelId): $artError") }
       }
-      if ($plain -ne $last) { [Console]::Out.WriteLine(($info | ConvertTo-Json -Compress)); [Console]::Out.Flush(); $last = $plain }
-      Start-Sleep -Milliseconds 1000
+      if ($plain -ne $last) { [Console]::Out.WriteLine(($info | ConvertTo-Json -Compress)); [Console]::Out.Flush(); $last = $plain; $spot = $here; $long = $info.length }
+      Wait-Turn $s
       continue
     }
   } catch { $line = 'null' }
   $song = ''
   if ($line -ne $last) { [Console]::Out.WriteLine($line); [Console]::Out.Flush(); $last = $line }
-  Start-Sleep -Milliseconds 1000
+  Wait-Turn $null
 }

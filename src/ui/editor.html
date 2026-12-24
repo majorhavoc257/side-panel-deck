@@ -1,22 +1,30 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; frame-src 'self'">
 <title>Side Panel Deck editor</title>
-<link rel="stylesheet" href="base.css">
 <link rel="stylesheet" href="editor.css">
-<div id="left">
-  <div id="pages" role="tablist"></div>
-  <div id="preview"></div>
-  <p class="hint">Click a slot to edit it. Drag a button to move it.</p>
-</div>
-<div id="right">
-  <nav><button data-tab="button">Button</button><button data-tab="page">Page</button><button data-tab="groups">Light groups</button><button data-tab="settings">Settings</button></nav>
-  <form id="panel" autocomplete="off"></form>
-</div>
+<header id="bar">
+  <div id="history"></div>
+  <nav id="views"></nav>
+</header>
+<aside id="pages" aria-label="Pages"></aside>
+<section id="library" aria-label="Things to add">
+  <input id="find" type="search" placeholder="Search apps, lights, actions" aria-label="Search apps, lights, actions">
+  <div id="shelf"></div>
+</section>
+<main id="table">
+  <div id="wash"></div>
+  <div id="device"><iframe id="screen" src="deck.html" title="Preview of the deck" tabindex="-1"></iframe><div id="spots"></div></div>
+  <p id="hint"></p>
+</main>
+<form id="panel" autocomplete="off"></form>
+<div id="menu" role="menu" hidden></div>
 <div id="toast" role="status"><span></span><button type="button">Undo</button></div>
 <script src="icons.js"></script>
 <script src="sim-catalog.js"></script>
 <script src="shared.js"></script>
+<script src="catalog.js"></script>
+<script src="editor-panels.js"></script>
 <script src="editor.js"></script>
 </html>
