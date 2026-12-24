@@ -231,15 +231,20 @@ class Discord extends EventEmitter {
     this.need();
     if (!isId(server)) return [];
     const list = ((await this.ask('GET_CHANNELS', { guild_id: server })).channels || []).filter((c) => c.type === 2).map((c) => ({ id: c.id, name: c.name, people: [], place: 0 }));
-    // The list has only names. Order and who is inside come one channel at a time.
+    await this.fill(list);
+    return list.sort((a, b) => a.place - b.place).map(({ place, ...c }) => c);
+  }
+  // Who is in channels this person was in before.
+  async inside(rooms) { this.need(); const list = rooms.map(({ id, name }) => ({ id, name, people: [] })); await this.fill(list); return list.map(({ place, ...c }) => c); }
+  // A list of channels has only names. Order and who is inside come one channel at a time.
+  async fill(list) {
     const queue = [...list];
     await Promise.all(Array.from({ length: 5 }, async () => {
       for (let c = queue.shift(); c; c = queue.shift()) {
         const more = await this.ask('GET_CHANNEL', { channel_id: c.id }, { wait: 4000 }).catch(() => null);
-        if (more) { c.people = (more.voice_states || []).map((v) => person(v).name); c.place = more.position ?? 0; }
+        if (more) { c.people = (more.voice_states || []).map(person).map(({ id, name, avatar, muted, deaf }) => ({ id, name, avatar, muted, deaf })); c.place = more.position ?? 0; }
       }
     }));
-    return list.sort((a, b) => a.place - b.place).map(({ place, ...c }) => c);
   }
 }
 

@@ -17,12 +17,19 @@ function buildDiscord(page) {
   const strips = new Map();
   let shown = '';
   // Looking around the servers. It is what the page shows outside a call, and one tap away during one.
-  let browsing = false, server = null, lists = {}, joining = null, room = status.discord.channel?.id || null, loaded = 0;
+  let browsing = false, server = null, lists = {}, joining = null, room = status.discord.channel?.id || null, lately = null, loaded = 0, listed = 0;
+  const known = new Map(); // pictures already fetched, so a redraw does not flash
   async function load() {
     if (status.discord.status !== 'ready') return;
     loaded = Date.now();
-    const id = server?.id || '', r = server ? await api.discord('rooms', id) : await api.discord('servers');
-    lists[id] = r?.list || lists[id] || []; paint();
+    const id = server?.id || '';
+    if (server || !lists[''] || Date.now() - listed > 120000) {
+      if (!server) listed = Date.now();
+      const r = await api.discord(server ? 'rooms' : 'servers', id);
+      lists[id] = r?.list || lists[id] || [];
+    }
+    if (!id && status.rooms.length) lately = (await api.discord('lately'))?.list || lately;
+    paint();
   }
   function enter(id) {
     if (id === status.discord.channel?.id) { browsing = false; server = null; paint(); return; }
@@ -33,17 +40,27 @@ function buildDiscord(page) {
     const b = h('button', { class: `room ${cls}`, onclick }), pic = h('i', { class: 'face' }); pic.innerHTML = svg(icon);
     b.append(pic, h('span', {}, name, more ? h('small', {}, more) : null)); return b;
   }
+  function people(list) {
+    return h('div', { class: 'inside' }, ...list.map((p) => {
+      const pic = h('i', { class: 'face' }, [...p.name][0]?.toUpperCase() || '?'), show = (src) => { if (!src?.startsWith('data:image/')) return; known.set(p.id, src); pic.textContent = ''; pic.style.backgroundImage = `url("${src}")`; };
+      if (known.has(p.id)) show(known.get(p.id)); else api.face({ id: p.id, avatar: p.avatar }).then(show).catch(() => {});
+      const one = h('span', { class: 'one' }, pic, h('span', {}, p.name));
+      if (p.muted || p.deaf) { const mark = h('i', { class: 'mark' }); mark.innerHTML = svg(p.deaf ? 'volume-x' : 'mic-off'); one.append(mark); }
+      return one;
+    }));
+  }
   function browse(d) {
     const id = server?.id || '', list = lists[id];
-    if (!loaded || Date.now() - loaded > (server ? 15000 : 120000)) load();
+    if (!loaded || Date.now() - loaded > 4500) load();
     if (joining && Date.now() > joining.until) joining = null;
-    const kind = `browse ${JSON.stringify([id, list, joining?.id, d.channel?.id, server ? 0 : status.rooms])}`;
+    const kind = `browse ${JSON.stringify([id, list, joining?.id, d.channel?.id, server ? 0 : [status.rooms, lately]])}`;
     if (shown === kind) return;
     const same = shown.startsWith(`browse ["${id}"`), top = same ? list_.scrollTop : 0;
     clear(kind);
-    const roomLine = (r) => line('volume-2', r.name, () => enter(r.id), r.id === joining?.id ? 'Joining…' : r.id === d.channel?.id ? 'You are here' : (r.people || []).join(', '), r.id === d.channel?.id ? 'here' : '');
+    const roomLine = (r) => { const b = plainLine(r); if (r.people?.length) { b.classList.add('busy'); b.append(people(r.people)); } return b; };
+    const plainLine = (r) => line('volume-2', r.name, () => enter(r.id), r.id === joining?.id ? 'Joining…' : r.id === d.channel?.id ? 'You are here' : '', r.id === d.channel?.id ? 'here' : '');
     if (server) rows.append(line('chevron-left', 'All servers', () => { server = null; paint(); }, '', 'up'));
-    else if (status.rooms.length) rows.append(heading('Lately'), ...status.rooms.slice(0, 3).map(roomLine), heading('Servers'));
+    else if (status.rooms.length) rows.append(heading('Lately'), ...status.rooms.slice(0, 3).map((r) => roomLine(lately?.find((x) => x.id === r.id) || r)), heading('Servers'));
     if (!list) rows.append(heading('Asking Discord…'));
     else if (!list.length) rows.append(heading(server ? 'This server has no voice channels you can see.' : 'No servers found.'));
     else if (server) rows.append(...list.map(roomLine));

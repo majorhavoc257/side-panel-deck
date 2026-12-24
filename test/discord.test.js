@@ -53,7 +53,8 @@ test('the call shows people, talking, mutes and leaving', async (t) => {
   assert.deepStrictEqual(app.asked.at(-1).args, { user_id: '100000000000000002', volume: 200 });
   await deck.act({ act: 'leave' }); await until(() => !deck.state.channel);
   assert.deepStrictEqual(deck.state.people, []);
-  assert.deepStrictEqual(await deck.rooms('300000000000000009'), [{ id: '300000000000000003', name: 'Lounge', people: [] }, { id: '300000000000000001', name: 'Flight deck', people: ['Pilot', 'Copilot', 'Tower'] }]); // in Discord's order, without text channels
+  assert.deepStrictEqual(await deck.rooms('300000000000000009'), [{ id: '300000000000000003', name: 'Lounge', people: [] }, { id: '300000000000000001', name: 'Flight deck', people: ['Pilot', 'Copilot', 'Tower'].map((name, i) => ({ id: `10000000000000000${i + 1}`, name, avatar: null, muted: false, deaf: false })) }]);
+  assert.strictEqual((await deck.inside([{ id: '300000000000000001', name: 'Flight deck' }]))[0].people.length, 3); // in Discord's order, without text channels
   assert.deepStrictEqual(await deck.servers(), [{ id: '300000000000000009', name: 'Hangar' }]);
   assert.strictEqual(await deck.serverIcon('300000000000000009'), null);
 });

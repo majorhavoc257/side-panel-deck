@@ -386,6 +386,7 @@ const discordSetup = {
   forget: () => { discord.forget(); discord.configure(config.discord.id); },
   servers: () => discord.servers(),
   rooms: (server) => discord.rooms(server),
+  lately: () => discord.inside(status.rooms.slice(0, 3)),
   icon: (server) => discord.serverIcon(server),
 };
 function readToken() {
