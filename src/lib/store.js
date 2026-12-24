@@ -1,8 +1,10 @@
 const fs = require('fs');
 const path = require('path');
-const { defaults, THEME, VISUAL, LOOK, SAVER, SOUNDS, UPDATE, A320_PAGE, HOME_PAGE, MIXER_PAGE, DISCORD_PAGE, PC_PAGE } = require('./defaults');
+const { defaults, THEME, VISUAL, LOOK, SAVER, SOUNDS, UPDATE, MOOD, A320_PAGE, HOME_PAGE, MIXER_PAGE, MAP_PAGE, DISCORD_PAGE, PC_PAGE } = require('./defaults');
 
-const HEADERS = ['home', 'media', 'clock', 'sim', 'a320', 'mixer', 'discord'];
+const HEADERS = ['home', 'media', 'clock', 'sim', 'a320', 'mixer', 'discord', 'map'];
+// Settings that belong to this PC or this person. They stay out of layout files, and neither those nor Claude can change them.
+const PRIVATE = ['link', 'ha', 'discord', 'update', 'flight', 'mood', 'keepMouseOut', 'display'];
 const SKINS = ['glass', 'midnight', 'neon', 'imperial', 'airbus'];
 const SHOWS = ['clock', 'weather', 'cpu', 'gpu', 'ram', 'net', 'sensor', 'timer', 'stopwatch', 'song', 'landing', 'voice'];
 const isAction = (a) => !!a && typeof a === 'object' && typeof a.type === 'string';
@@ -58,7 +60,9 @@ function clean(c) {
     sounds: { taps: sounds.taps === true, volume: int(sounds.volume, 0, 100, SOUNDS.volume) },
     update: { repo: typeof c.update?.repo === 'string' ? c.update.repo.trim() : UPDATE.repo, auto: c.update?.auto !== false },
     ha: { url: String(c.ha?.url || ''), weather: /^weather\.\w+$/.test(c.ha?.weather) ? c.ha.weather : '' },
-    discord: { id: /^\d{15,22}$/.test(c.discord?.id) ? c.discord.id : '' },
+    discord: { id: /^\d{15,22}$/.test(c.discord?.id) ? c.discord.id : '', notes: c.discord?.notes === true, words: c.discord?.words !== false },
+    flight: { simbrief: typeof c.flight?.simbrief === 'string' && /^[\w.@ -]{1,60}$/.test(c.flight.simbrief.trim()) ? c.flight.simbrief.trim() : '' },
+    mood: { on: c.mood?.on === true, lights: [...new Set((Array.isArray(c.mood?.lights) ? c.mood.lights : []).filter((l) => /^light\.~?\w+$/.test(l) && !lost(l)))], level: int(c.mood?.level, 10, 100, MOOD.level), flash: c.mood?.flash !== false },
     groups,
     pages: c.pages.map((p, i) => {
       let id = String(p.id || `page${i}`);
@@ -88,13 +92,27 @@ function join(c, page, at) {
 const after = (c, header) => { const i = c.pages.findIndex((p) => p.header === header); return i < 0 ? c.pages.length : i + 1; };
 // For Discord, which gets its page when it is first connected.
 function withDiscord(c) { const next = structuredClone(c); join(next, DISCORD_PAGE, after(next, next.pages.some((p) => p.header === 'mixer') ? 'mixer' : 'media')); return next; }
+// One button that gets everything ready to fly, made from what this deck already has.
+function addFly(c) {
+  if (c.added.includes('fly')) return;
+  c.added.push('fly');
+  const home = c.pages.find((p) => p.header === 'home'), all = c.pages.flatMap((p) => Object.values(p.keys)).map((k) => k.action).filter(Boolean);
+  const sim = all.find((a) => (a.type === 'app' && (/rungameid\/2537590/.test(a.id) || /^(Microsoft )?Flight Simulator 2024/i.test(a.name))) || (a.type === 'open' && /rungameid\/2537590/.test(a.target)));
+  if (!home || !sim || home.rows >= 9) return;
+  const plane = all.find((a) => a.type === 'app' && /fenix/i.test(a.name)), lights = [...new Set(c.pages.map((p) => p.fader).filter((f) => f?.type === 'light').map((f) => f.entity))].slice(0, 2);
+  const steps = [sim, plane, ...lights.map((entity) => ({ type: 'ha', entity, service: 'turn_on', level: 35 })), { type: 'music', link: '' }, { type: 'page', page: 'map' }].filter(Boolean).map((s) => structuredClone(s));
+  home.rows++;
+  home.keys[(home.rows - 1) * home.columns] = { label: 'Fly', icon: 'plane-takeoff', w: home.columns, action: { type: 'multi', scene: true, steps } };
+}
 // Pages that came with a later release.
 function addNewPages(c) {
   const before = c.added.length;
   join(c, A320_PAGE, after(c, 'sim'));
+  join(c, MAP_PAGE, after(c, 'sim'));
   join(c, MIXER_PAGE, after(c, 'media'));
   join(c, HOME_PAGE, 0);
   join(c, PC_PAGE, c.pages.length);
+  addFly(c);
   return c.added.length === before ? c : clean(c);
 }
 
@@ -144,4 +162,4 @@ class Store {
     return clean(JSON.parse(fs.readFileSync(path.join(this.backups, name), 'utf8')));
   }
 }
-module.exports = { Store, clean, withDiscord };
+module.exports = { Store, clean, withDiscord, addFly, PRIVATE };

@@ -5,7 +5,7 @@ const crypto = require('crypto');
 const net = require('net');
 const path = require('path');
 
-const SCOPES = ['identify', 'rpc'];
+const SCOPES = ['identify', 'rpc'], NOTES = 'rpc.notifications.read';
 const REDIRECT = 'http://localhost';
 const API = 'https://discord.com/api/oauth2/token';
 const HANDSHAKE = 0, FRAME = 1, CLOSE = 2, PING = 3, PONG = 4;
@@ -13,18 +13,18 @@ const MAX_FRAME = 64e6;
 const IN_CHANNEL = ['VOICE_STATE_CREATE', 'VOICE_STATE_UPDATE', 'VOICE_STATE_DELETE', 'SPEAKING_START', 'SPEAKING_STOP'];
 const isId = (s) => /^\d{15,22}$/.test(s);
 const pipes = () => Array.from({ length: 10 }, (_, i) => (process.platform === 'win32' ? `\\\\?\\pipe\\discord-ipc-${i}` : path.join(process.env.XDG_RUNTIME_DIR || process.env.TMPDIR || '/tmp', `discord-ipc-${i}`)));
-const idle = (status, message = '') => ({ status, message, me: null, mute: false, deaf: false, channel: null, people: [], ping: null });
+const idle = (status, message = '') => ({ status, message, notes: false, me: null, mute: false, deaf: false, channel: null, people: [], ping: null });
 
 function person({ user, nick, voice_state: v = {}, volume, mute }) {
   return { id: user.id, name: nick || user.global_name || user.username, avatar: user.avatar || null, muted: !!(v.self_mute || v.mute || v.suppress), deaf: !!(v.self_deaf || v.deaf), level: Math.round(volume ?? 100), quiet: !!mute, speaking: false };
 }
 
 // status: off (no application id), closed (Discord is not running), signin, connecting, ready or error.
-// Emits 'change' with the state, 'tokens' when they should be saved or forgotten, and 'channel' when one is joined.
+// Emits 'change' with the state, 'tokens' when they should be saved or forgotten, 'channel' when one is joined and 'note' for a notification.
 class Discord extends EventEmitter {
   constructor({ paths = pipes, fetchImpl = (...a) => fetch(...a), retry = 5000 } = {}) {
     super();
-    Object.assign(this, { paths, fetch: fetchImpl, retry, waiting: new Map(), state: idle('off'), clientId: '', tokens: null });
+    Object.assign(this, { paths, fetch: fetchImpl, retry, waiting: new Map(), state: idle('off'), clientId: '', tokens: null, wantNotes: false });
   }
 
   set(patch) { this.state = { ...this.state, ...patch }; this.emit('change', this.state); }
@@ -130,23 +130,33 @@ class Discord extends EventEmitter {
   async login() {
     if (this.state.status === 'closed') throw new Error('Open Discord first, then try again.');
     if (this.state.status !== 'signin') throw new Error(this.state.status === 'ready' ? 'Discord is already connected.' : 'Discord is still connecting. Try again in a moment.');
+    await this.consent(this.wantNotes);
+    await this.begin((await this.ask('AUTHENTICATE', { access_token: this.tokens.access })).user);
+  }
+  // Asks for notifications on top of a sign-in that already works. If Discord says no, the old sign-in stays.
+  async allowNotes() {
+    this.need();
+    if (!this.tokens.notes) await this.consent(true);
+    this.wantNotes = true;
+    this.configure(this.clientId, this.tokens);
+  }
+  async consent(notes) {
     const verifier = crypto.randomBytes(48).toString('base64url');
     let code;
     try {
-      ({ code } = await this.ask('AUTHORIZE', { client_id: this.clientId, scopes: SCOPES, code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256' }, { wait: 180000 }));
-    } catch (e) { throw e.code === 5000 && /denied|cancel/i.test(e.message) ? new Error('The request was declined in Discord.') : e; }
-    await this.token({ grant_type: 'authorization_code', code, code_verifier: verifier, redirect_uri: REDIRECT });
-    await this.begin((await this.ask('AUTHENTICATE', { access_token: this.tokens.access })).user);
+      ({ code } = await this.ask('AUTHORIZE', { client_id: this.clientId, scopes: notes ? [...SCOPES, NOTES] : SCOPES, code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256' }, { wait: 180000 }));
+    } catch (e) { throw e.code === 5000 && /denied|cancel/i.test(e.message) ? new Error('The request was declined in Discord.') : notes && /scope/i.test(e.message) ? new Error('Discord does not allow notifications for this application.') : e; }
+    await this.token({ grant_type: 'authorization_code', code, code_verifier: verifier, redirect_uri: REDIRECT }, notes);
   }
   refresh() { return this.token({ grant_type: 'refresh_token', refresh_token: this.tokens.refresh }); }
-  async token(form) {
+  async token(form, notes = !!this.tokens?.notes) {
     const r = await this.fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: this.clientId, ...form }), signal: AbortSignal.timeout(15000) });
     const t = await r.json().catch(() => ({}));
     if (!r.ok || !t.access_token) {
       const why = t.error === 'invalid_client' ? 'Turn on "Public Client" for your application on Discord\'s OAuth2 page.' : /redirect/i.test(t.error_description || '') ? `Add ${REDIRECT} as a redirect on Discord's OAuth2 page.` : t.error_description || t.error || `Discord answered with error ${r.status}.`;
       throw Object.assign(new Error(why), { denied: r.status === 400 || r.status === 401 });
     }
-    this.tokens = { access: t.access_token, refresh: t.refresh_token || this.tokens?.refresh, until: Date.now() + (t.expires_in || 604800) * 1000 };
+    this.tokens = { access: t.access_token, refresh: t.refresh_token || this.tokens?.refresh, until: Date.now() + (t.expires_in || 604800) * 1000, notes };
     this.emit('tokens', this.tokens);
   }
   forget() { this.tokens = null; this.emit('tokens', null); }
@@ -156,7 +166,9 @@ class Discord extends EventEmitter {
   async begin(user) {
     for (const evt of ['VOICE_SETTINGS_UPDATE', 'VOICE_CHANNEL_SELECT', 'VOICE_CONNECTION_STATUS']) await this.ask('SUBSCRIBE', {}, { evt });
     const s = await this.ask('GET_VOICE_SETTINGS');
-    this.set({ ...idle('ready'), me: user?.id || null, mute: !!s.mute, deaf: !!s.deaf });
+    let notes = false;
+    if (this.wantNotes && this.tokens.notes) await this.ask('SUBSCRIBE', {}, { evt: 'NOTIFICATION_CREATE' }).then(() => { notes = true; }, (e) => console.warn('discord notifications:', e.message));
+    this.set({ ...idle('ready'), notes, me: user?.id || null, mute: !!s.mute, deaf: !!s.deaf });
     await this.sit();
   }
   // Follows the voice channel this person is in.
@@ -175,6 +187,11 @@ class Discord extends EventEmitter {
   event(evt, d) {
     const { people } = this.state;
     switch (evt) {
+      case 'NOTIFICATION_CREATE': {
+        const short = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
+        if (d.title || d.body) this.emit('note', { title: short(d.title, 80), body: short(d.body, 300), channel: isId(d.channel_id) ? d.channel_id : null, icon: short(d.icon_url, 300) });
+        break;
+      }
       case 'VOICE_SETTINGS_UPDATE': this.set({ mute: !!d.mute, deaf: !!d.deaf }); break;
       case 'VOICE_CHANNEL_SELECT': this.sit().catch((e) => { if (this.socket) console.warn('discord:', e.message); }); break;
       case 'VOICE_CONNECTION_STATUS': { const ping = d.state === 'VOICE_CONNECTED' && d.last_ping ? Math.round(d.last_ping) : null; if (ping !== this.state.ping) this.set({ ping }); break; }
@@ -210,6 +227,8 @@ class Discord extends EventEmitter {
       default: throw new Error('Discord cannot do that');
     }
   }
+  // Shows a text channel in the Discord window.
+  async read(channel) { this.need(); if (isId(channel)) await this.ask('SELECT_TEXT_CHANNEL', { channel_id: channel }); }
   // How one person sounds here. Only for this PC: they do not notice.
   async tune(id, { level, quiet }) {
     this.need();
@@ -262,8 +281,13 @@ function picture(url) {
   return pictures.get(url);
 }
 async function face({ id, avatar }) { return isId(id) && /^(a_)?[0-9a-f]{32}$/.test(avatar || '') ? picture(`https://cdn.discordapp.com/avatars/${id}/${avatar}.png?size=128`) : null; }
+// The picture that comes with a notification.
+async function notePicture(url) {
+  const m = /^https:\/\/cdn\.discordapp\.com\/(avatars|icons)\/(\d{15,22})\/((?:a_)?[0-9a-f]{32})\b/.exec(url || '');
+  return m ? picture(`https://cdn.discordapp.com/${m[1]}/${m[2]}/${m[3]}.png?size=128`) : null;
+}
 async function serverPicture(url) {
   const m = /^https:\/\/cdn\.discordapp\.com\/icons\/(\d{15,22})\/((?:a_)?[0-9a-f]{32})\b/.exec(url || '');
   return m ? picture(`https://cdn.discordapp.com/icons/${m[1]}/${m[2]}.png?size=128`) : null;
 }
-module.exports = { Discord, face, isId, REDIRECT };
+module.exports = { Discord, face, isId, notePicture, REDIRECT };

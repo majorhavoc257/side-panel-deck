@@ -16,6 +16,8 @@ const VISUAL = { style: 'bars', place: 'panel', color: 'album', custom: '#ff4fa3
 const LOOK = { skin: 'glass', blur: 60, shade: 45, frost: 11, round: 18, glow: 100, albumTint: true, clock24: false, findCovers: true, lyrics: true };
 // What the deck shows when nobody has touched it for a while. after: minutes, 0 is never.
 const SAVER = { after: 15, style: 'cover' };
+// The room follows the flight. Off until someone picks their lights.
+const MOOD = { on: false, lights: [], level: 80, flash: true };
 const SOUNDS = { taps: false, volume: 40 };
 const UPDATE = { repo: require('../../package.json').updateFrom || '', auto: true };
 
@@ -69,6 +71,7 @@ const HOME_PAGE = { id: 'home', name: 'Home', icon: 'house', header: 'home', col
   key('Screenshot', 'scissors', { type: 'hotkey', keys: ['MetaLeft', 'ShiftLeft', 'KeyS'] }), system('Lock PC', 'lock', 'lock'), system('Screens off', 'monitor-off', 'screens'),
 ]) };
 const MIXER_PAGE = { id: 'mixer', name: 'Mixer', icon: 'sliders-vertical', header: 'mixer', columns: 3, rows: 6, fader: { type: 'volume' }, keys: {} };
+const MAP_PAGE = { id: 'map', name: 'Map', icon: 'map', header: 'map', columns: 3, rows: 6, fader: { type: 'volume' }, keys: {} };
 // Joins the deck once Discord is connected.
 const DISCORD_PAGE = { id: 'discord', name: 'Discord', icon: 'headset', header: 'discord', columns: 3, rows: 6, fader: { type: 'volume' }, keys: {} };
 const PC_PAGE = { id: 'pc', name: 'PC', icon: 'monitor', header: 'clock', hidden: true, columns: 3, rows: 5, fader: { type: 'volume' }, keys: lay([
@@ -79,4 +82,4 @@ const PC_PAGE = { id: 'pc', name: 'PC', icon: 'monitor', header: 'clock', hidden
   system('Restart', 'refresh-cw', 'restart'), system('Shut down', 'power', 'shutdown'), key('Back', 'corner-up-left', { type: 'page', page: '~back' }),
 ]) };
 
-module.exports = { A320_PAGE, HOME_PAGE, MIXER_PAGE, DISCORD_PAGE, PC_PAGE, defaults, THEME, VISUAL, LOOK, SAVER, SOUNDS, UPDATE, APP_PICKS };
+module.exports = { A320_PAGE, HOME_PAGE, MIXER_PAGE, MAP_PAGE, DISCORD_PAGE, PC_PAGE, defaults, MOOD, THEME, VISUAL, LOOK, SAVER, SOUNDS, UPDATE, APP_PICKS };

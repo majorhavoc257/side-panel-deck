@@ -23,7 +23,7 @@ class FakeDiscord {
           if (op === 0) { this.client = m.client_id; this.send(s, { cmd: 'DISPATCH', evt: 'READY', data: {} }); continue; }
           this.asked.push(m);
           const say = (d) => this.send(s, { cmd: m.cmd, nonce: m.nonce, data: d }), no = (code, message) => this.send(s, { cmd: m.cmd, nonce: m.nonce, evt: 'ERROR', data: { code, message } });
-          if (m.cmd === 'AUTHORIZE') say({ code: 'the-code' });
+          if (m.cmd === 'AUTHORIZE') { if (this.refuseNotes && m.args.scopes.includes('rpc.notifications.read')) no(5000, 'OAuth2 Error: invalid_scope'); else say({ code: 'the-code' }); }
           else if (m.cmd === 'AUTHENTICATE') { if (m.args.access_token !== this.good) no(4009, 'Invalid token'); else { signedIn = true; say({ user: { id: '100000000000000001' } }); } }
           else if (!signedIn) no(4006, 'Not authenticated');
           else if (m.cmd === 'GET_VOICE_SETTINGS') say(this.settings);

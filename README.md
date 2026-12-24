@@ -17,6 +17,13 @@ THE PAGES
 - Mixer: volume and mute for each app, and which device plays the sound.
 - PC: a folder of shortcuts, opened from Home. Sleep, restart and shut down need a press and hold.
 
+- Map: where you are in Flight Simulator, with your trail, route, height and time to landing.
+
+ONE BUTTON FOR EVERYTHING
+The Fly button on Home starts the simulator, sets the lights and starts your music, one after the other. Right-click it in
+the editor to change the steps, or drag "Scene" onto any page to make your own. For music, paste the link of a playlist from
+Spotify or Apple Music (Share, then Copy link). If a step fails, the deck shows which one and carries on with the rest.
+
 KEEP THE MOUSE OFF THE DECK
 In the deck editor open Settings, then App, and tick "Keep the mouse off the deck screen". Touch still works.
 
@@ -33,6 +40,9 @@ the Discord page shows your servers. Tap one for its voice channels and who is i
 In a call you get mute, deafen, leave, who is talking, and a volume slider for each person. The volumes
 only change what you hear. The deck talks to the Discord app on this PC, and gets profile pictures from Discord.
 
+To see Discord's notifications slide in on the deck, tick "Show Discord notifications on the deck" in the same place. Discord asks
+you once more for permission. You can hide the text and show only who wrote. Messages are shown and then forgotten.
+
 CONNECT THE LIGHTS
 In Home Assistant open your profile, then Security, and create a long-lived access
 token. Paste it into Settings in the deck editor and click Connect. It is stored
@@ -46,6 +56,16 @@ FLIGHT SIMULATOR 2024
 The Flight page opens when the sim starts and goes back when it closes. Buttons use
 SimConnect, so no key bindings are needed. Some add-on airliners have their own
 cockpit logic and may ignore some of the standard controls.
+
+THE FLIGHT MAP
+The Map page draws the world itself, so it needs no internet. To see your route, enter your SimBrief name under Settings >
+Flight; the deck then asks SimBrief for your latest flight plan. Without SimBrief, tap "Pick a destination" on the map and type an airport code.
+Do not use the map for real navigation. Map data: Natural Earth and OurAirports, both public domain.
+
+LIGHTS THAT FOLLOW THE FLIGHT
+Under Settings > Flight, pick a light and tick the box. The light follows the sun outside the aircraft, glows amber in the
+cruise and flashes three times when you land. "Try it now" plays it all in a few seconds. Your light goes back to how it was
+when the flight ends, and the deck leaves it alone if you change it yourself.
 
 FENIX A320
 When the Fenix A318, A319, A320 or A321 is loaded in Flight Simulator, the deck opens its A320 page: autopilot,

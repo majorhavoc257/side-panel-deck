@@ -4,15 +4,18 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('./lib/win32');
-const { Store, clean, withDiscord } = require('./lib/store');
+const { Store, clean, withDiscord, PRIVATE } = require('./lib/store');
 const { APP_PICKS } = require('./lib/defaults');
 const { HomeAssistant } = require('./lib/homeassistant');
 const { Sim } = require('./lib/sim');
 const { Fenix } = require('./lib/fenix');
 const { Ecam } = require('./lib/ecam');
 const { Landings } = require('./lib/landings');
+const { Flight, fetchPlan } = require('./lib/flight');
+const { Mood } = require('./lib/mood');
+const { play } = require('./lib/music');
 const { Pc } = require('./lib/pc');
-const { Discord, face, isId } = require('./lib/discord');
+const { Discord, face, isId, notePicture } = require('./lib/discord');
 const system = require('./lib/system');
 const lyrics = require('./lib/lyrics');
 const { watchNowPlaying } = require('./lib/now-playing');
@@ -55,11 +58,13 @@ const fenix = new Fenix();
 const ecam = new Ecam();
 const pc = new Pc();
 const landings = new Landings(app.getPath('userData'));
+const flight = new Flight();
+const mood = new Mood(ha);
 let config, deck, editor, tray, music, quitting = false;
 const updater = new Updater({ dir: app.getPath('userData'), version, electron: process.versions.electron });
 let lastTouch = Date.now();
 const status = { update: updater.state, audio: null, mic: null, media: null, ha: { status: 'off', message: '' }, entities: {}, sim: { connected: false, values: {} }, fenix: { ready: false, values: {}, mcdu: null }, ecam: null, page: null,
-  pc: { apps: [], outputs: [], stats: null, gpu: null, front: null }, discord: discord.state, rooms: [], weather: null, readings: {}, landing: landings.list.at(-1) || null };
+  pc: { apps: [], outputs: [], stats: null, gpu: null, front: null }, discord: discord.state, rooms: [], weather: null, readings: {}, landing: landings.list.at(-1) || null, flight: flight.state, route: null };
 
 /* ---- Windows ---- */
 
@@ -245,7 +250,35 @@ function switchOutput({ id }) {
 }
 
 
-async function perform(action, phase = 'tap') {
+// The names of a scene's steps, as its sheet on the deck lists them.
+const stepName = (s) => ({
+  app: () => `Open ${s.name || 'an app'}`, open: () => `Open ${String(s.target || '').split(/[\\/]/).filter(Boolean).pop() || 'a file'}`, music: () => (s.link ? 'Start the playlist' : 'Start the music'), page: () => `Go to ${config.pages.find((p) => p.id === s.page)?.name || 'a page'}`,
+  ha: () => status.entities[s.entity]?.name || s.entity, sound: () => 'Play a sound', output: () => `Sound to ${s.name || 'the next device'}`, wait: () => `Wait ${Math.round((s.ms || 0) / 100) / 10} s`, media: () => 'Music control', discord: () => 'Discord', hotkey: () => 'Press keys', text: () => 'Type text', system: () => 'Control the PC', mute: () => 'Mute', sim: () => 'Sim control',
+}[s.type] || (() => 'Step'))();
+const opensSim = (s) => /rungameid\/2537590|FlightSimulator/i.test(`${s.id || ''} ${s.target || ''}`) || /^(Microsoft )?Flight Simulator 2024/i.test(s.name || '');
+let onStage = null; // the scene that is running
+// Runs every step and shows how each one went. A step that fails does not stop the rest.
+async function runScene({ steps = [] }, title) {
+  if (onStage) return;
+  onStage = { title: title || 'Scene', steps: steps.filter((s) => s.type !== 'multi').map((s) => ({ name: stepName(s), state: 'waiting', note: '' })) };
+  const show = () => deck.webContents.send('scene', onStage);
+  try {
+    show();
+    for (const [i, step] of steps.filter((s) => s.type !== 'multi').entries()) {
+      const row = onStage.steps[i];
+      row.state = 'running'; show();
+      try {
+        if (opensSim(step) && status.sim.connected) row.note = 'Already open';
+        else if (step.type === 'wait') await os.pause(Math.min(step.ms || 0, 60000)); else await perform(step);
+        row.state = 'done';
+      } catch (e) { row.state = 'failed'; row.note = e.message; console.warn(`${onStage.title}, ${row.name}: ${e.message}`); }
+      show();
+    }
+  } finally { onStage = null; }
+}
+const pressPlay = () => { if (!status.media?.playing) os.tap(['MediaPlay']); };
+
+async function perform(action, phase = 'tap', label = '') {
   if (!action) return;
   switch (action.type) {
     case 'hotkey':
@@ -262,7 +295,10 @@ async function perform(action, phase = 'tap') {
     case 'app': return apps.launch(action.id);
     case 'open': return apps.open(action.target);
     case 'text': return os.type(action.text || '');
-    case 'ha': return ha.call(action.entity, action.service || 'toggle');
+    case 'ha':
+      mood.touched(action.entity);
+      return ha.call(action.entity, action.service || 'toggle', action.service === 'turn_on' && action.level ? { brightness_pct: Math.min(100, Math.max(1, action.level)) } : {});
+    case 'music': return action.link ? play(action.link, { open: apps.open, pressPlay }) : pressPlay();
     case 'sim': return sim.send(action.event, action.value || 0);
     case 'page': return goTo(action.page);
     case 'system': return system.act(action.act);
@@ -270,6 +306,7 @@ async function perform(action, phase = 'tap') {
     case 'sound': return playSound(action);
     case 'output': return switchOutput(action);
     case 'multi':
+      if (action.scene) return runScene(action, label);
       for (const step of action.steps || []) {
         if (step.type === 'wait') await os.pause(Math.min(step.ms || 0, 60000));
         else if (step.type !== 'multi') await perform(step);
@@ -294,7 +331,7 @@ function onKey({ page, slot, phase }) {
   // Release what was pressed, even if the button was edited in between.
   const action = phase === 'up' ? held.get(id) : phase === 'second' ? key.hold : key.action;
   if (phase === 'up') held.delete(id);
-  perform(action, phase === 'second' ? 'tap' : phase).catch((e) => fail(`${key.label || id}`, e));
+  perform(action, phase === 'second' ? 'tap' : phase, key.label).catch((e) => fail(`${key.label || id}`, e));
 }
 function releaseAll() {
   for (const action of held.values()) perform(action, 'up').catch(() => {});
@@ -306,6 +343,7 @@ function onFader({ page, value }) {
   const fader = config.pages.find((p) => p.id === page)?.fader;
   const v = Math.round(Math.min(100, Math.max(0, Number(value) || 0)));
   if (fader?.type === 'light') {
+    mood.touched(fader.entity);
     (v ? ha.call(fader.entity, 'turn_on', { brightness_pct: v }) : ha.call(fader.entity, 'turn_off')).catch((e) => notice(e.message));
   } else {
     try { os.setLevel(os.OUTPUT, v); if (v && status.audio?.muted) os.setMute(os.OUTPUT, false); pollAudio(); } catch (e) { notice(e.message); }
@@ -344,12 +382,41 @@ function saveGroup({ id, members = [], page, remove }) {
   return remove ? null : id;
 }
 
+/* ---- The flight ---- */
+
+const spotOn = (p) => p && Number.isFinite(p.lat) && Number.isFinite(p.lon) && Math.abs(p.lat) <= 90 && Math.abs(p.lon) <= 180;
+const flightMap = {
+  trail: () => ({ trail: flight.trail }),
+  // The latest plan from SimBrief. One for another flight is left out when nobody asked for it.
+  plan: async (quiet) => {
+    if (!config.flight.simbrief) throw new Error('Add your SimBrief name in Settings, under Flight.');
+    const plan = await fetchPlan(config.flight.simbrief);
+    if (quiet === true && !flight.fits(plan)) { console.warn('flight: the latest SimBrief plan is for another flight'); return; }
+    flight.setRoute(plan);
+  },
+  // Straight to an airport picked on the deck, from here or from where the flight began.
+  to: (to) => {
+    if (!spotOn(to)) { flight.setRoute(null); return; }
+    const start = flight.trail[0], s = flight.state;
+    if (!s.here) throw new Error('Start a flight first, then pick where you are going.');
+    const text = (v) => String(v || '').slice(0, 40);
+    flight.setRoute({ source: 'direct', flight: '', cruise: null, points: [{ id: '', name: '', lat: start[0], lon: start[1], alt: start[2] }, { id: text(to.id), name: text(to.name), lat: to.lat, lon: to.lon, alt: Number(to.alt) || 0 }] });
+  },
+  demo: async () => { await mood.demo(structuredClone(config.mood)); },
+};
+function startFlight() {
+  flight.on('change', (state) => { push({ flight: state }); mood.update(state).catch((e) => console.warn('flight lights:', e.message)); });
+  flight.on('route', (route) => push({ route: route && { ...route, marks: undefined } }));
+  flight.on('boarded', () => { if (config.flight.simbrief && !flight.route) flightMap.plan(true).catch((e) => console.warn('flight:', e.message)); });
+}
+
 /* ---- Settings ---- */
 
+const own = () => Object.fromEntries(PRIVATE.map((k) => [k, config[k]]));
 // Puts another layout in place, but keeps what belongs to this PC.
 function takeLayout(next) {
   undo.length = 0;
-  saveConfig({ ...next, link: config.link, ha: config.ha, discord: config.discord, update: config.update, display: config.display, added: [...new Set([...config.added, ...next.added])] });
+  saveConfig({ ...next, ...own(), added: [...new Set([...config.added, ...next.added])] });
   return config;
 }
 /* ---- Discord ---- */
@@ -359,6 +426,11 @@ function startDiscord() {
   discord.on('change', (state) => {
     push({ discord: state });
     if (state.status === 'ready' && !config.added.includes('discord')) { saveConfig(withDiscord(config)); editor?.webContents.send('changed', config); }
+  });
+  discord.on('note', async ({ icon, ...note }) => {
+    if (!config.discord.notes) return;
+    if (!config.discord.words) note.body = 'New message';
+    deck.webContents.send('note', { ...note, picture: await notePicture(icon) });
   });
   discord.on('tokens', (tokens) => {
     if (!tokens) { fs.rmSync(discordFile, { force: true }); return; }
@@ -370,6 +442,7 @@ function startDiscord() {
   });
   let tokens = null;
   try { tokens = JSON.parse(safeStorage.decryptString(fs.readFileSync(discordFile))); } catch { /* not signed in */ }
+  discord.wantNotes = config.discord.notes;
   discord.configure(config.discord.id, tokens);
 }
 const discordSetup = {
@@ -383,6 +456,11 @@ const discordSetup = {
     discord.configure(id);
   },
   login: () => discord.login(),
+  notes: async (on) => {
+    if (on) await discord.allowNotes(); else discord.wantNotes = false;
+    config.discord.notes = on === true; saveConfig(config);
+  },
+  read: (channel) => discord.read(channel),
   forget: () => { discord.forget(); discord.configure(config.discord.id); },
   servers: () => discord.servers(),
   rooms: (server) => discord.rooms(server),
@@ -397,6 +475,7 @@ function saveConfig(next) {
   store.save(config);
   link.set(config.link);
   ha.setGroups(config.groups);
+  mood.configure(config.mood);
   watchHome(); watchPc();
   placeDeck();
   broadcast('config', config);
@@ -426,7 +505,8 @@ const plain = (page) => ({ ...page, keys: Object.fromEntries(Object.entries(page
 function change(edit) {
   const next = structuredClone(config);
   const result = edit(next);
-  next.link = config.link; next.ha = config.ha; next.discord = config.discord; next.update = config.update; // not Claude's to change
+  const { display, keepMouseOut, ...rest } = own();
+  Object.assign(next, rest); // not Claude's to change
   undo.push(structuredClone(config));
   if (undo.length > 20) undo.shift();
   saveConfig(next);
@@ -442,13 +522,15 @@ const linkMethods = {
     homeAssistant: { ...status.ha, entities: Object.keys(status.entities).length, tokenSaved: fs.existsSync(tokenFile) },
     discord: { status: status.discord.status, message: status.discord.message, inCall: !!status.discord.channel, people: status.discord.people.length }, // no names
     pc: { ...status.pc, watching: pc.watching }, weather: status.weather && { name: status.weather.name, sky: status.weather.sky, temp: status.weather.temp, days: status.weather.daily.length, hours: status.weather.hourly.length }, sensors: Object.keys(status.readings).length, landings: landings.list.length, backups: store.list().length,
-    update: status.update, sim: status.sim, fenix: fenix.report(), ecam: ecam.report(), startsWithWindows: app.getLoginItemSettings().openAtLogin,
+    update: status.update, sim: status.sim, flight: { ...status.flight, lat: undefined, lon: undefined, route: status.route && { from: status.route.points[0].id, to: status.route.points.at(-1).id, source: status.route.source, points: status.route.points.length } }, flightLights: { on: config.mood.on, lights: config.mood.lights.length, running: mood.running }, fenix: fenix.report(), ecam: ecam.report(), startsWithWindows: app.getLoginItemSettings().openAtLogin,
     settings: { motion: config.motion, theme: config.theme, visual: config.visual, look: config.look, saver: config.saver, sounds: config.sounds, onTop: config.onTop, keepMouseOut: config.keepMouseOut, display: config.display },
   }),
   logs: ({ count = 100 }) => log.lines.slice(-Math.min(400, count)),
   screenshot: async ({ window = 'deck' }) => {
     const win = window === 'editor' ? editor : deck;
     if (!win) throw new Error('The editor is not open');
+    // Messages from other people are not for Claude.
+    if (win === deck) await win.webContents.executeJavaScript('window.hideNote && window.hideNote()').catch(() => {});
     const image = await win.webContents.capturePage();
     if (image.isEmpty()) throw new Error('The window could not be captured. It may be hidden.');
     return { png: (image.getSize().width > 720 ? image.resize({ width: 720 }) : image).toPNG().toString('base64') };
@@ -485,8 +567,8 @@ const linkMethods = {
   undo: () => {
     const last = undo.pop();
     if (!last) throw new Error('Nothing to undo');
-    last.link = config.link; last.ha = config.ha; last.discord = config.discord; last.update = config.update;
-    saveConfig(last);
+    const { display, keepMouseOut, ...rest } = own();
+    saveConfig({ ...last, ...rest });
     editor?.webContents.send('changed', config);
   },
 };
@@ -563,7 +645,7 @@ function wire() {
   ipcMain.on('ecam', (_e, on) => ecam.watch(on === true && fenix.ready));
   ipcMain.on('fader', (_e, f) => onFader(f));
   ipcMain.handle('light', (_e, id) => { openLight = id || null; return id ? ha.card(id) : null; });
-  ipcMain.on('adjust', (_e, { id, change: c }) => { lastTouch = Date.now(); if (c && typeof c === 'object') ha.adjust(id, c).catch((e) => fail('light', e)); });
+  ipcMain.on('adjust', (_e, { id, change: c }) => { lastTouch = Date.now(); mood.touched(id); if (c && typeof c === 'object') ha.adjust(id, c).catch((e) => fail('light', e)); });
   ipcMain.handle('group', (_e, g) => saveGroup(g));
   ipcMain.on('page', (_e, id) => { releaseAll(); setPage(id); });
   ipcMain.on('mixer', (_e, { id, level, mute, output }) => {
@@ -573,6 +655,11 @@ function wire() {
   ipcMain.handle('discord', async (_e, { what, value }) => {
     if (!Object.hasOwn(discordSetup, what)) return {};
     try { return { list: await discordSetup[what](value) }; } catch (e) { console.warn('discord:', e.message); return { error: e.message }; }
+  });
+  ipcMain.handle('flight', async (_e, { what, value }) => {
+    lastTouch = Date.now();
+    if (!Object.hasOwn(flightMap, what)) return {};
+    try { return (await flightMap[what](value)) || {}; } catch (e) { console.warn('flight:', e.message); return { error: e.message }; }
   });
   ipcMain.on('person', (_e, { id, ...how }) => { lastTouch = Date.now(); discord.tune(id, how).catch((e) => fail('discord', e)); });
   ipcMain.handle('face', (_e, who) => face(who || {}));
@@ -593,7 +680,7 @@ function wire() {
     const page = pageId && config.pages.find((p) => p.id === pageId);
     const r = await dialog.showSaveDialog(editor, { defaultPath: `${page ? page.name : 'Side Panel Deck'}.deck.json`, filters: [{ name: 'Deck layout', extensions: ['json'] }] });
     if (r.canceled) return null;
-    const { link: _l, ha: _h, discord: _c, update: _u, display: _d, added: _a, ...rest } = config; // addresses and permissions stay on this PC
+    const rest = Object.fromEntries(Object.entries(config).filter(([k]) => k !== 'added' && !PRIVATE.includes(k))); // addresses and permissions stay on this PC
     fs.writeFileSync(r.filePath, JSON.stringify(page ? { deckPage: page } : { deck: rest }, null, 2));
     return r.filePath;
   });
@@ -637,19 +724,21 @@ app.whenReady().then(() => {
   ha.on('weather', (weather) => push({ weather }));
   ha.on('reading', (readings) => { Object.assign(status.readings, readings); broadcast('status', { readings: status.readings }); });
   ha.setGroups(config.groups);
+  mood.configure(config.mood);
   watchHome();
   ha.configure(config.ha.url, readToken());
 
   startDiscord();
 
-  sim.on('attached', (handle) => { fenix.attach(handle); landings.attach(handle); });
-  landings.on('landing', (landing) => { push({ landing }); deck.webContents.send('landed', landing); });
+  startFlight();
+  sim.on('attached', (handle) => { fenix.attach(handle); landings.attach(handle); flight.attach(handle); });
+  landings.on('landing', (landing) => { push({ landing }); deck.webContents.send('landed', landing); mood.landed().catch(() => {}); });
   fenix.on('ready', onFenix);
   fenix.on('values', (v) => { Object.assign(status.fenix.values, v); broadcast('status', { fenixValues: v }); });
   fenix.on('ready', (ready) => { if (!ready) ecam.watch(false); });
   ecam.on('change', (now) => push({ ecam: now }));
   fenix.on('mcdu', (mcdu) => push({ fenix: { ...status.fenix, mcdu } }));
-  sim.on('connected', (connected) => { if (!connected) { fenix.detach(); landings.detach(); } push({ sim: { connected, values: {} } }); if (connected) deck.webContents.send('power-up'); });
+  sim.on('connected', (connected) => { if (!connected) { fenix.detach(); landings.detach(); flight.detach(); } push({ sim: { connected, values: {} } }); if (connected) deck.webContents.send('power-up'); });
   sim.on('value', (v) => { Object.assign(status.sim.values, v); broadcast('status', { simValues: v }); });
   sim.start();
 
@@ -674,4 +763,12 @@ app.on('second-instance', (_e, _argv, _cwd, other) => {
   showDeck(); openEditor();
 });
 app.on('window-all-closed', () => {});
-app.on('before-quit', () => { quitting = true; releaseAll(); music?.stop(); pc.stop(); discord.stop(); ha.disconnect(); fenix.detach(); ecam.watch(false); sim.stop(); link.stop(); });
+let restored = false;
+app.on('before-quit', (e) => {
+  if (mood.running && !restored) { // the room goes back to how it was first
+    e.preventDefault(); restored = true;
+    Promise.race([mood.stop(), new Promise((r) => setTimeout(r, 3000))]).catch(() => {}).then(() => app.quit());
+    return;
+  }
+  quitting = true; releaseAll(); music?.stop(); pc.stop(); discord.stop(); ha.disconnect(); fenix.detach(); ecam.watch(false); sim.stop(); link.stop();
+});

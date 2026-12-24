@@ -48,6 +48,44 @@ async function openLyrics() {
   };
 }
 
+/* ---- A scene, step by step ---- */
+
+function showScene({ title, steps }) {
+  if (sheet?.kind !== 'scene') { openSheet('scene', title, [h('div', { class: 'steps' })]); wake(); }
+  const mark = { done: 'check', failed: 'x' };
+  sheetEl.querySelector('.steps').replaceChildren(...steps.map((s) => { const i = h('i'); if (mark[s.state]) i.innerHTML = svg(mark[s.state]); return h('div', { class: s.state }, i, h('span', {}, s.name, s.note ? h('small', {}, s.note) : null)); }));
+  clearTimeout(sheet.timer);
+  if (steps.every((s) => ['done', 'failed'].includes(s.state))) sheet.timer = setTimeout(closeSheet, steps.some((s) => s.state === 'failed') ? 12000 : 2500);
+}
+
+/* ---- Messages ---- */
+
+const noteEl = document.querySelector('#note');
+let noteTimer, noteAt = null;
+window.hideNote = () => { clearTimeout(noteTimer); noteEl.hidden = true; noteEl.replaceChildren(); };
+function showNote({ title, body, channel, picture }) {
+  const pic = h('i'); if (picture?.startsWith('data:image/')) pic.style.backgroundImage = `url("${picture}")`; else pic.innerHTML = svg('message-circle');
+  noteEl.replaceChildren(pic, h('span', {}, h('b', {}, title), h('span', {}, body)));
+  noteEl.dataset.channel = channel || ''; noteEl.style.transform = ''; noteEl.hidden = false;
+  if (motion() !== 'off') noteEl.animate([{ transform: 'translateY(-130%)' }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2, 1.2, .4, 1)' });
+  clearTimeout(noteTimer); noteTimer = setTimeout(putAway, 7000);
+}
+function putAway(x = 0) {
+  clearTimeout(noteTimer);
+  if (motion() === 'off') { window.hideNote(); return; }
+  noteEl.animate([{ transform: noteEl.style.transform || 'none', opacity: 1 }, { transform: x ? `translateX(${Math.sign(x) * 110}%)` : 'translateY(-130%)', opacity: 0.6 }], { duration: 220, easing: 'ease-in' }).onfinish = window.hideNote;
+}
+// Swipe it away, or tap it to read the channel in Discord.
+noteEl.addEventListener('pointerdown', (e) => { clearTimeout(noteTimer); noteAt = [e.clientX, e.clientY]; noteEl.setPointerCapture(e.pointerId); });
+noteEl.addEventListener('pointermove', (e) => { if (noteAt) noteEl.style.transform = `translate(${e.clientX - noteAt[0]}px, ${Math.min(0, e.clientY - noteAt[1])}px)`; });
+noteEl.addEventListener('pointercancel', () => { noteAt = null; putAway(); });
+noteEl.addEventListener('pointerup', (e) => {
+  if (!noteAt) return;
+  const dx = e.clientX - noteAt[0], dy = e.clientY - noteAt[1]; noteAt = null;
+  if (Math.hypot(dx, dy) < innerWidth * 0.03 && noteEl.dataset.channel) api.discord('read', noteEl.dataset.channel).then((r) => { if (r?.error) notice(r.error); });
+  putAway(Math.abs(dx) > Math.abs(dy) ? dx : 0);
+});
+
 /* ---- Landing report ---- */
 
 const wind = (l) => { const a = Math.abs(l.head), c = Math.abs(l.cross); return a < 1 && c < 1 ? 'Calm' : [a >= 1 && `${a} kt ${l.head > 0 ? 'headwind' : 'tailwind'}`, c >= 1 && `${c} kt from the ${l.cross > 0 ? 'right' : 'left'}`].filter(Boolean).join(', '); };
@@ -134,6 +172,7 @@ function paintSaver(style = config.saver.style) {
 function previewSaver() { closeSheet(); closeCard(); trying = true; maybeSave(true); }
 // The touch that wakes the deck does nothing else.
 for (const type of ['pointerdown', 'pointermove', 'pointerup', 'click']) addEventListener(type, (e) => {
+  if (noteEl.contains(e.target)) { wokeUp = false; return; } // a message can be read without waking the rest
   if (type === 'pointerdown') wokeUp = wake();
   if (wokeUp) { e.stopPropagation(); e.preventDefault(); if (type === 'click') wokeUp = false; }
 }, true);

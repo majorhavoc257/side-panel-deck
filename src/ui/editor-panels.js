@@ -77,6 +77,8 @@ function actionForm(a, k) {
       btn('Browse', async () => { const f = await api.pickFile(); if (f) { suggest(k, f.path.split(/[\\/]/).pop().replace(/\.\w+$/, ''), 'file', f.icon); change({ target: f.path }); } }))];
     case 'hotkey': return hotkeyForm(a, (keys) => { suggest(k, comboName(keys), 'keyboard'); change({ keys }); });
     case 'media': return [choice(MEDIA, 'key')];
+    case 'music': return [input(a.link, (v) => { a.link = v.trim(); suggest(k, 'Playlist', 'list-music'); }, { placeholder: 'https://open.spotify.com/playlist/…', 'aria-label': 'Playlist link' }),
+      say('In Spotify or Apple Music, open the playlist\'s Share menu, copy its link and paste it here. The deck opens it and presses Play. Leave this empty to start whatever you played last.')];
     case 'mute': return [choice(MUTES, 'target')];
     case 'discord': return [choice(DISCORD, 'act'), ...(a.act === 'join' ? roomForm(a, k) : []), status.discord.status === 'ready' ? null : say('Connect Discord in Settings to use this.')];
     case 'system': return [choice(SYSTEM, 'act'), ['sleep', 'restart', 'shutdown'].includes(a.act) ? say('On the deck you press and hold this one, so a stray tap does nothing.') : null];
@@ -89,7 +91,8 @@ function actionForm(a, k) {
       const rows = Object.entries(status.entities).map(([id, e]) => [id, e.name, id]).sort((x, y) => x[1].localeCompare(y[1])), once = /^(scene|script)\./.test(a.entity);
       return [rows.length ? picker(rows, a.entity, (r) => { suggest(k, r[1], entityIcon(r[0])); change({ entity: r[0] }); }, 'Search lights, scenes and devices')
         : h('div', { class: 'f' }, say('Connect Home Assistant in Settings to pick from your devices.'), input(a.entity, (v) => { a.entity = v; }, { placeholder: 'light.desk', 'aria-label': 'Entity' })),
-      once ? null : select([['toggle', 'Switch on or off'], ['turn_on', 'Turn on'], ['turn_off', 'Turn off']], a.service, (v) => { a.service = v; }, { 'aria-label': 'What to do' })];
+      once ? null : select([['toggle', 'Switch on or off'], ['turn_on', 'Turn on'], ['turn_off', 'Turn off']], a.service, (v) => { a.service = v; if (v !== 'turn_on') delete a.level; }, { 'aria-label': 'What to do' }),
+      a.service === 'turn_on' && a.entity.startsWith('light.') ? field('Brightness', select([['', 'As it was last time'], ...[...new Set([5, 10, 20, 35, 50, 75, 100, ...(a.level ? [a.level] : [])])].sort((x, y) => x - y).map((n) => [n, `${n}%`])], a.level || '', (v) => { if (v) a.level = Number(v); else delete a.level; })) : null];
     }
     case 'sim': return [picker(SIM.EVENTS.map((e) => [e.event, e.label, e.event]), a.event, (r) => {
       const e = SIM.byEvent[r[0]];
@@ -102,7 +105,7 @@ function actionForm(a, k) {
       a.page = v; const p = config.pages.find((x) => x.id === v); if (p) suggest(k, p.name, p.icon); else if (v) suggest(k, 'Back', 'corner-up-left');
     }, { 'aria-label': 'Page' })];
     case 'wait': return [field('Milliseconds', input(a.ms, (v) => { a.ms = Math.max(0, parseInt(v, 10) || 0); }, { type: 'number', min: 0, step: 100 }))];
-    case 'multi': return [...a.steps.map((s, i) => h('div', { class: 'step' },
+    case 'multi': return [check('Show the steps on screen and carry on if one fails', a.scene, (on) => { if (on) a.scene = true; else delete a.scene; }), ...a.steps.map((s, i) => h('div', { class: 'step' },
       h('div', { class: 'join' }, select([['wait', 'Wait'], ...TYPES.filter(([t]) => t !== 'multi')], s.type, (t) => { a.steps[i] = act(t); }, { 'aria-label': `Step ${i + 1}` }),
         i ? iconButton('arrow-up', 'Move step up', () => { a.steps.splice(i - 1, 0, ...a.steps.splice(i, 1)); changed(true); }) : null, iconButton('trash', 'Remove step', () => { a.steps.splice(i, 1); changed(true); })),
       ...actionForm(s, null))), h('div', { class: 'row' }, btn('Add a step', () => { a.steps.push(act('hotkey')); changed(true); }, '', 'plus'))];
@@ -219,7 +222,7 @@ function pagePanel() {
   return [
     h('div', { class: 'who' }, buildFace(p), field('Page name', input(p.name, (v) => { p.name = v; drawPages(); }, { maxLength: 24 }))),
     ready ? say(ready) : null,
-    section('Layout', field('Top of the page', select([['home', 'Big clock and weather'], ['clock', 'Clock'], ['media', 'Now playing'], ['sim', 'Flight data'], ['discord', 'Discord call'], ['mixer', 'Mixer (whole page)'], ['a320', 'Fenix A320 cockpit (whole page)']], p.header, (v) => { p.header = v; })),
+    section('Layout', field('Top of the page', select([['home', 'Big clock and weather'], ['clock', 'Clock'], ['media', 'Now playing'], ['sim', 'Flight data'], ['discord', 'Discord call'], ['mixer', 'Mixer (whole page)'], ['map', 'Flight map (whole page)'], ['a320', 'Fenix A320 cockpit (whole page)']], p.header, (v) => { p.header = v; })),
       ready ? null : h('div', { class: 'two' }, size('Columns', 'columns', 2, 6), size('Rows', 'rows', 2, 9)),
       p.header === 'a320' ? null : field('Slider', select([['volume', 'Volume'], ...lights], p.fader.type === 'light' ? p.fader.entity : 'volume', (v) => { p.fader = v === 'volume' ? { type: 'volume' } : { type: 'light', entity: v }; })),
       check('This is a folder: keep it out of the tabs', p.hidden, (on) => { if (on) p.hidden = true; else delete p.hidden; }, true),
@@ -259,8 +262,8 @@ function groupsPanel() {
     h('div', { class: 'row' }, btn('New group', () => { config.groups.push({ id: `light.~${Date.now().toString(36)}`, name: `Group ${config.groups.length + 1}`, members: [] }); changed(true); }, 'main', 'plus')),
   ];
 }
-function lightList(g, all) {
-  const list = h('div', { class: 'list' }), count = h('span'), tell = () => { count.textContent = g.members.length ? `${g.members.length} light${g.members.length > 1 ? 's' : ''}` : 'Pick at least one light. An empty group is not kept.'; };
+function lightList(g, all, none = 'Pick at least one light. An empty group is not kept.') {
+  const list = h('div', { class: 'list' }), count = h('span'), tell = () => { count.textContent = g.members.length ? `${g.members.length} light${g.members.length > 1 ? 's' : ''}` : none; };
   const fill = (q = '') => {
     const rows = all.filter(([id, name]) => `${name} ${id}`.toLowerCase().includes(q.toLowerCase())).sort((a, b) => g.members.includes(b[0]) - g.members.includes(a[0]));
     list.replaceChildren(...rows.map(([id, name]) => check(name, g.members.includes(id), (on) => { g.members = on ? [...g.members, id] : g.members.filter((m) => m !== id); tell(); })));
@@ -271,7 +274,7 @@ function lightList(g, all) {
 
 /* ---- Settings ---- */
 
-const SETTINGS = { look: ['Look', lookSettings], music: ['Music', musicSettings], idle: ['Idle and sounds', idleSettings], home: ['Home', homeSettings], discord: ['Discord', discordSettings], app: ['App', appSettings] };
+const SETTINGS = { look: ['Look', lookSettings], music: ['Music', musicSettings], idle: ['Idle and sounds', idleSettings], home: ['Home', homeSettings], flight: ['Flight', flightSettings], discord: ['Discord', discordSettings], app: ['App', appSettings] };
 let settingsTab = 'look';
 const settingsPanel = () => [h('div', { class: 'seg', role: 'tablist' }, ...Object.entries(SETTINGS).map(([id, [name]]) => h('button', { type: 'button', role: 'tab', 'aria-selected': id === settingsTab, onclick: () => { settingsTab = id; panel.scrollTop = 0; draw(); } }, name))), ...SETTINGS[settingsTab][1]()];
 
@@ -321,6 +324,20 @@ function homeSettings() {
     section('Weather', sensors?.weathers.length ? field('Comes from', select([['', 'First one found'], ...sensors.weathers.map((w) => [w.id, w.name])], config.ha.weather, (v) => { config.ha.weather = v; })) : say('Weather comes from Home Assistant. Once it is connected, you can choose the source here.')),
   ];
 }
+function flightSettings() {
+  const m = config.mood, all = Object.entries(status.entities).filter(([id]) => id.startsWith('light.')).map(([id, e]) => [id, e.name]).sort((a, b) => a[1].localeCompare(b[1]));
+  const box = { get members() { return m.lights; }, set members(v) { m.lights = v; } };
+  return [
+    section('Map', field('SimBrief name or Pilot ID', input(config.flight.simbrief, (v) => { config.flight.simbrief = v.trim(); }, { placeholder: 'Your SimBrief username', autocomplete: 'off' })),
+      say('When a flight starts, the deck gets your latest plan from SimBrief and draws it on the Map page. It sends only this name. Without SimBrief you can pick a destination on the map.')),
+    section('Room lights', check('Let my lights follow the flight', m.on, (on) => { m.on = on; if (on && !m.lights.length) m.lights = [...new Set(config.pages.map((p) => p.fader).filter((f) => f.type === 'light').map((f) => f.entity))]; }, true),
+      say('They dim at dusk, glow amber in the cruise and go back to how they were when you close the sim. A light you switch or change yourself during a flight is left alone.'),
+      ...(!m.on ? [] : !all.length ? [say('Connect Home Assistant in Settings, under Home, to pick your lights.')] : [
+        slider('Brightest', m, 'level', 10, 100, '%'), check('Pulse the lights when I land', m.flash, (on) => { m.flash = on; }), say('Three slow pulses, about one a second.'),
+        lightList(box, all, 'Pick at least one light.'),
+        h('div', { class: 'row' }, btn('Try it now', async () => { await saveNow(); note('Day, sunset, night, cruise, then a landing. About 20 seconds.', true); const r = await api.flight('demo'); note(r?.error || 'Done. Your lights are back to how they were.', !r?.error); }, 'main', 'play')), h('p', { class: 'msg', id: 'note' })])),
+  ];
+}
 function discordSettings() {
   const d = status.discord, id = h('input', { value: config.discord.id, placeholder: '18 or 19 digits', inputMode: 'numeric' });
   const step = (n, text, button) => h('div', { class: 'todo' }, h('b', {}, String(n)), h('div', {}, text, button || ''));
@@ -331,9 +348,18 @@ function discordSettings() {
       step(3, 'Copy the Client ID from that same page and paste it here.', h('div', { class: 'join' }, id, btn('Use this ID', async () => { await saveNow(); const r = await api.discord('id', id.value); if (r.error) discordNote(r.error, 'bad'); else config.discord.id = id.value.trim(); }))),
       step(4, 'Sign in. Discord asks whether the application may control it. Choose Authorize.', h('div', { class: 'row' }, btn('Sign in', async () => { discordNote('Look at the Discord window to approve it…', ''); const r = await api.discord('login'); if (r.error) discordNote(r.error, 'bad'); }, 'main'), config.discord.id ? btn('Disconnect', () => api.discord('forget')) : null)),
       h('p', { id: 'discord', class: `msg ${d.status === 'ready' ? 'good' : d.status === 'error' ? 'bad' : ''}` }, discordLine())),
-    say('The deck talks to the Discord app on this PC. It can see who is in your voice channel, but it does not ask for your messages. Your sign-in is stored encrypted for your Windows account.'),
+    section('Messages', check('Show Discord notifications on the deck', config.discord.notes, async (on) => {
+      config.discord.notes = false;
+      if (!on) { api.discord('notes', false); return; }
+      await saveNow(); noteNote('Look at the Discord window to approve it…', '');
+      const r = await api.discord('notes', true); config.discord.notes = !r.error; draw(); noteNote(r.error || 'On. The next notification slides in at the top of the deck.', r.error ? 'bad' : 'good');
+    }), config.discord.notes ? check('Show what the message says', config.discord.words, (on) => { config.discord.words = on; }) : null,
+      config.discord.notes && d.status === 'ready' && !d.notes ? say('Discord is connected, but it did not allow notifications for this application.', 'bad') : null,
+      say('It shows what Discord would notify you about, and nothing is saved. Discord asks you once more before it allows this, and it may refuse for applications you made yourself. Everything else keeps working if it does.'), h('p', { class: 'msg', id: 'notes' })),
+    say('The deck talks to the Discord app on this PC. It can see who is in your voice channel. It sees messages only if you turn on notifications here. Your sign-in is stored encrypted for your Windows account.'),
   ];
 }
+function noteNote(text, cls) { const n = $('#notes'); if (n) { n.textContent = text; n.className = `msg ${cls}`; } }
 const discordLine = () => ({ ready: 'Connected.', off: 'Not set up yet.', connecting: 'Connecting…' })[status.discord.status] || status.discord.message;
 function discordNote(text, cls) { const n = $('#discord'); if (n) { n.textContent = text; n.className = `msg ${cls}`; } }
 function appSettings() {

@@ -24,6 +24,7 @@ function buildPage(page) {
   if (page.header === 'a320') { const cockpit = buildCockpit(page, status); cockpit.cockpit.paint(); return cockpit; }
   if (page.header === 'mixer') return buildMixer(page);
   if (page.header === 'discord') return buildDiscord(page);
+  if (page.header === 'map') return buildMap(page);
   const el = document.createElement('section');
   el.className = 'page';
   el.dataset.id = page.id;
@@ -312,6 +313,7 @@ function paint() {
   if (view.cockpit) { view.cockpit.paint(); return; }
   if (view.mixer) view.mixer.paint();
   if (view.discord) view.discord.paint();
+  if (view.map) view.map.paint();
   document.body.classList.toggle('playing', !!status.media?.playing);
   document.body.classList.toggle('tinted', config.look.albumTint);
   const canvas = spectrumCanvas(), live = !!wantsSpectrum();
@@ -357,7 +359,7 @@ function show(id, { tell = true, from = 0 } = {}) {
   const page = pageOf(id);
   if (!page) return;
   if (id === current && view) { if (from) view.animate([{ transform: `translateX(${from}px)` }, { transform: 'none' }], { duration: 220, easing: 'ease-out' }); return; }
-  letGo(); closeCard(); if (sheet?.kind !== 'landing') closeSheet();
+  letGo(); closeCard(); if (!['landing', 'scene'].includes(sheet?.kind)) closeSheet();
   if (page.hidden && !pageOf(current)?.hidden) backTo = current;
   const order = (x) => config.pages.findIndex((p) => p.id === x);
   const dir = order(id) > order(current) ? 1 : -1;
@@ -577,6 +579,8 @@ api.onPage((id) => show(id, { tell: id === '~back' }));
 api.onPeaks((p) => view?.mixer?.meters(p));
 api.onSound(playSound);
 api.onSaver(previewSaver);
+api.onNote(showNote);
+api.onScene(showScene);
 api.onLanded((l) => { if (sheet?.kind !== 'landing') openLandings(l); });
 api.onPowerUp(powerUp);
 api.onConfig((c) => {
