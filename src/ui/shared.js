@@ -61,6 +61,12 @@ function paintKey(el, key, status) {
   el.style.setProperty('--level', s.level);
   el.classList.toggle('lit', s.lit);
   el.classList.toggle('gone', s.gone);
+  // The standard Play button turns into Pause while something plays. A custom icon or label is left alone.
+  if (key.action?.key === 'MediaPlay' && key.icon === 'play' && !key.image && el.dataset.playing !== String(s.lit)) {
+    el.dataset.playing = s.lit;
+    el.querySelector('svg').outerHTML = svg(s.lit ? 'pause' : 'play');
+    if (key.label === 'Play') el.querySelector('.label').textContent = s.lit ? 'Pause' : 'Play';
+  }
   const read = el.querySelector('.read');
   read.hidden = s.read === null;
   if (s.read !== null && read.textContent !== s.read) read.textContent = s.read;
