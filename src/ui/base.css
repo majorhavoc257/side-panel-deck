@@ -26,3 +26,18 @@ button { font: inherit; color: inherit; border: 0; background: none; }
 .key.gone { opacity: .38; }
 .key.empty { background: none; box-shadow: inset 0 0 0 1px #171d24; color: #38424d; }
 .key.empty svg { width: calc(4 * var(--u)); height: calc(4 * var(--u)); }
+
+/* Album glass: frosted keys that fill with color when they are on. */
+@font-face { font-family: Figtree; src: url(fonts/figtree-latin-500-normal.woff2); font-weight: 400; }
+@font-face { font-family: Figtree; src: url(fonts/figtree-latin-700-normal.woff2); font-weight: 700; }
+.glass { --legend: #fff; --dim: #ffffffad; }
+.glass .key { border-radius: calc(var(--round, 3) * 1.5 * var(--u)); background: rgb(255 255 255 / var(--frost, 11%)); box-shadow: inset 0 0 0 calc(.15 * var(--u)) #ffffff24, inset 0 calc(.3 * var(--u)) 0 #ffffff2e; }
+.glass .key .label, .glass .key .read { font-family: Figtree, 'Segoe UI', sans-serif; }
+.glass .key::before { background: var(--c); }
+.glass .key::after { display: none; }
+.glass .key.lit { color: var(--ink, #10181c); box-shadow: 0 0 calc(3 * var(--glow, 1) * var(--u)) color-mix(in srgb, var(--c) 38%, transparent); }
+.glass .key.lit::before { opacity: calc(.68 + .27 * var(--level, 1)); }
+.glass .key.lit svg { filter: none; }
+.glass .key .read { color: inherit; }
+.glass .key.gone { opacity: .5; }
+.glass .key.empty { background: none; box-shadow: inset 0 0 0 calc(.2 * var(--u)) #ffffff17; color: #ffffff40; }

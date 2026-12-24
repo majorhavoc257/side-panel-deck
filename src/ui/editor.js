@@ -91,8 +91,10 @@ function actionForm(a, set, k) {
     case 'app':
       if (!appList) { api.apps().then((l) => { appList = l; draw(); }); out.push(h('p', { class: 'msg' }, 'Reading the Start menu…')); break; }
       out.push(picker(appList.map((x) => [x.id, x.name]), a.id, async (r) => {
+        const own = k?.label && !k.auto && k.label !== a.name; // a label typed by hand stays
         change({ id: r[0], name: r[1] });
         const image = await api.appIcon(r[1]);
+        if (own) { if (image) k.image = image; else delete k.image; } else if (k) k.auto = true;
         suggest(k, r[1], 'app-window', image); save(); draw();
       }, 'Search apps'));
       break;
@@ -228,7 +230,7 @@ function settingsPanel() {
   const token = h('input', { type: 'password', placeholder: info.hasToken ? 'Saved. Paste a new one to replace it' : 'Paste the token here', autocomplete: 'off' });
   const url = h('input', { value: config.ha.url, placeholder: 'http://192.168.0.10:8123' });
   const s = status.ha, count = Object.keys(status.entities).length;
-  const color = (name, k) => h('label', { class: 'f' }, h('span', {}, name), h('input', { type: 'color', value: config.theme[k], oninput: (e) => { config.theme[k] = e.target.value; applyTheme(config.theme); save(); } }));
+  const color = (name, k) => h('label', { class: 'f' }, h('span', {}, name), h('input', { type: 'color', value: themeColor(config, k), oninput: (e) => { config.theme[k] = e.target.value; applyLook(config); save(); } }));
   const look = config.look;
   return [
     h('h2', {}, 'Updates'),
@@ -253,18 +255,23 @@ function settingsPanel() {
     h('h2', {}, 'Music visualizer'),
     ...visualizerForm(),
     h('h2', {}, 'Look'),
+    field('Theme', select([['glass', 'Album glass'], ['midnight', 'Midnight']], look.skin, (v) => { look.skin = v; applyLook(config); })),
+    ...(look.skin === 'glass' ? [
+      h('div', { class: 'two' }, slider('Background blur', look, 'blur', 10, 100), slider('Background darkness', look, 'shade', 0, 90)),
+      slider('Button frost', look, 'frost', 0, 40),
+    ] : []),
     field('Animations', select([['full', 'Full'], ['light', 'Light'], ['off', 'Off']], config.motion, (v) => { config.motion = v; })),
     h('div', { class: 'row', style: 'gap:22px' }, color('Background', 'bg'), color('Active', 'active'), color('Lights', 'light'), color('Flight', 'sim')),
     slider('Rounded corners', look, 'round', 0, 60),
     slider('Button glow', look, 'glow', 0, 150),
     check('Find Apple Music covers online when the app sends a blank one', look.findCovers, (v) => { look.findCovers = v; }),
-    check('Tint the Media page with the album color', look.albumTint, (v) => { look.albumTint = v; }),
+    look.skin === 'glass' ? null : check('Tint the Media page with the album color', look.albumTint, (v) => { look.albumTint = v; }),
     check('24-hour clock', look.clock24, (v) => { look.clock24 = v; }),
   ];
 }
 function slider(name, target, prop, min, max) {
   const out = h('output', {}, String(target[prop]));
-  return h('label', { class: 'f' }, h('span', {}, name, ' ', out), h('input', { type: 'range', min, max, value: target[prop], oninput: (e) => { target[prop] = Number(e.target.value); out.textContent = e.target.value; applyLook(config.look); save(); } }));
+  return h('label', { class: 'f' }, h('span', {}, name, ' ', out), h('input', { type: 'range', min, max, value: target[prop], oninput: (e) => { target[prop] = Number(e.target.value); out.textContent = e.target.value; applyLook(config); save(); } }));
 }
 function visualizerForm() {
   const v = config.visual;
@@ -343,11 +350,11 @@ api.onStatus((patch) => {
   }
 });
 // Claude changed the layout: show it, or this window would save the old one over it.
-api.onChanged((c) => { clearTimeout(timer); config = c; applyTheme(c.theme); applyLook(c.look); draw(); });
+api.onChanged((c) => { clearTimeout(timer); config = c; applyLook(c); draw(); });
 api.onSelect((s) => { if (config.pages.some((p) => p.id === s.page)) pageId = s.page; if (s.slot !== null) { slot = s.slot; tab = 'button'; } else if (status.ha.status === 'off') tab = 'settings'; draw(); });
 api.load().then((s) => {
   info = s; ({ config, status } = s);
-  applyTheme(config.theme); applyLook(config.look);
+  applyLook(config);
   pageId = config.pages.some((p) => p.id === status.page) ? status.page : config.pages[0].id;
   draw();
 });

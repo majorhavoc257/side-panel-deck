@@ -115,6 +115,33 @@ function tint(src) {
   img.src = src;
 }
 
+// Album glass: the cover, blurred, fills the screen behind the buttons and cross-fades between songs.
+let coverSeen;
+function paintCover(src) {
+  if (src === coverSeen) return;
+  coverSeen = src;
+  const box = $('#cover'), old = $('.on', box);
+  if (!src) { old?.classList.remove('on'); return; }
+  const img = new Image();
+  img.onload = () => {
+    if (coverSeen !== src) return;
+    const c = document.createElement('canvas'); c.width = c.height = 64; // it gets blurred, so small is enough
+    const g = c.getContext('2d'); g.drawImage(img, 0, 0, 64, 64);
+    const shot = g.getImageData(0, 0, 64, 64), px = shot.data;
+    // Hold bright areas down, so the white text stays readable on any cover.
+    for (let i = 0; i < px.length; i += 4) {
+      const light = (px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11) / 255;
+      if (light > 0.3) { const k = (0.3 + (light - 0.3) * 0.2) / light; px[i] *= k; px[i + 1] *= k; px[i + 2] *= k; }
+    }
+    g.putImageData(shot, 0, 0);
+    const next = [...box.children].find((x) => !x.classList.contains('on'));
+    next.style.backgroundImage = `url("${c.toDataURL()}")`;
+    next.classList.add('on');
+    old?.classList.remove('on');
+  };
+  img.src = src;
+}
+
 let analyser, bins, frame, levels = new Float32Array(40), peaks = new Float32Array(40), lastDraw = 0;
 // Called once by the app at start-up. Sound is only measured, never stored.
 window.listen = async () => {
@@ -216,7 +243,7 @@ function drawSpectrum(now) {
   const color = v.color === 'custom' ? v.custom : getComputedStyle(document.documentElement).getPropertyValue('--art');
   const root = canvas.id === 'backdrop' ? 0.7 : 1; // calmer behind the buttons
   g.clearRect(0, 0, w, h);
-  g.fillStyle = v.color === 'album' && color.includes('var') ? config.theme.active : color;
+  g.fillStyle = v.color === 'album' && color.includes('var') ? themeColor(config, 'active') : color;
   STYLES[v.style](g, w, h, n, (i, level) => {
     g.globalAlpha = Math.min(1, (0.18 + level * 0.5) * (v.bright / 100) * root);
     if (v.color === 'rainbow') g.fillStyle = `hsl(${(i / n) * 300} 90% 62%)`;
@@ -241,6 +268,8 @@ function paint() {
   paintHeader(view, page);
   for (const el of view.querySelectorAll('.key')) paintKey(el, page.keys[el.dataset.slot], status);
   tint(status.media?.art || null);
+  if (config.look.skin === 'glass') paintCover(status.media?.art || null);
+  document.body.classList.toggle('drift', motion() === 'full' && !calm() && !!status.media?.playing);
   paintFader(page);
   schedule();
 }
@@ -449,7 +478,7 @@ api.onPage((id) => show(id, { tell: false }));
 api.onPowerUp(powerUp);
 api.onConfig((c) => {
   config = c;
-  applyTheme(c.theme); applyLook(c.look);
+  applyLook(c);
   if (JSON.stringify(c.pages) === shownPages && view) { paint(); return; } // only the look changed
   shownPages = JSON.stringify(c.pages);
   letGo();
@@ -461,7 +490,7 @@ api.onConfig((c) => {
 });
 api.load().then((s) => {
   ({ config, status, version } = s);
-  applyTheme(config.theme); applyLook(config.look);
+  applyLook(config);
   current = pageOf(status.page) ? status.page : config.pages[0].id;
   stage.append(view = buildPage(pageOf(current)));
   paintTabs(); paint();

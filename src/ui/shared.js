@@ -8,11 +8,25 @@ function applyStatus(status, patch) {
   if (changed) for (const [id, s] of Object.entries(changed)) { if (s) status.entities[id] = s; else delete status.entities[id]; }
   if (simValues) Object.assign(status.sim.values, simValues);
 }
-function applyTheme(theme) { for (const [k, v] of Object.entries(theme)) document.documentElement.style.setProperty(`--${k}`, v); }
+// Album glass looks best with its own colors, so they stand in for any color still at its default.
+const STOCK = { bg: '#06080b', active: '#38a8ff', sim: '#35e08a', light: '#ffb224' };
+const GLASS = { bg: '#0a1216', active: '#ffffff', sim: '#ffffff', light: '#ffcf7a' };
+const themeColor = (config, k) => (config.look.skin === 'glass' && config.theme[k].toLowerCase() === STOCK[k] ? GLASS[k] : config.theme[k]);
 
-function applyLook(look) {
-  document.documentElement.style.setProperty('--round', look.round / 10);
-  document.documentElement.style.setProperty('--glow', look.glow / 100);
+function applyLook(config) {
+  const root = document.documentElement, { look } = config, set = (k, v) => root.style.setProperty(k, v);
+  root.classList.toggle('glass', look.skin === 'glass');
+  for (const k of Object.keys(STOCK)) set(`--${k}`, themeColor(config, k));
+  set('--round', look.round / 10); set('--glow', look.glow / 100);
+  set('--blur', look.blur / 100); set('--shade', look.shade / 100); set('--frost', `${look.frost}%`);
+}
+
+// Dark or white, whichever reads better on this color.
+function inkOn(color) {
+  const name = /^var\((--\w+)\)$/.exec(color)?.[1];
+  const c = name ? getComputedStyle(document.documentElement).getPropertyValue(name).trim() : color;
+  const [r, g, b] = c[0] === '#' ? [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)) : (c.match(/[\d.]+/g) || [255, 255, 255]).map(Number);
+  return r * 0.3 + g * 0.59 + b * 0.11 > 125 ? '#10181c' : '#fff';
 }
 
 function keyState(key, status) {
@@ -59,6 +73,7 @@ function paintKey(el, key, status) {
   const s = keyState(key, status);
   el.style.setProperty('--c', s.color);
   el.style.setProperty('--level', s.level);
+  if (s.lit) el.style.setProperty('--ink', inkOn(s.color));
   el.classList.toggle('lit', s.lit);
   el.classList.toggle('gone', s.gone);
   // The standard Play button turns into Pause while something plays. A custom icon or label is left alone.

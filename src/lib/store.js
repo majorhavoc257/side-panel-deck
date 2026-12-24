@@ -25,7 +25,10 @@ function clean(c) {
       bars: int(v.bars, 12, 96, VISUAL.bars), boost: int(v.boost, 30, 250, VISUAL.boost),
       bright: int(v.bright, 20, 200, VISUAL.bright), smooth: int(v.smooth, 0, 95, VISUAL.smooth), peaks: v.peaks === true,
     },
-    look: { round: int(k.round, 0, 60, LOOK.round), glow: int(k.glow, 0, 150, LOOK.glow), albumTint: k.albumTint !== false, clock24: k.clock24 === true, findCovers: k.findCovers !== false },
+    look: {
+      skin: pick(k.skin, ['glass', 'midnight'], LOOK.skin), blur: int(k.blur, 10, 100, LOOK.blur), shade: int(k.shade, 0, 90, LOOK.shade), frost: int(k.frost, 0, 40, LOOK.frost),
+      round: int(k.round, 0, 60, LOOK.round), glow: int(k.glow, 0, 150, LOOK.glow), albumTint: k.albumTint !== false, clock24: k.clock24 === true, findCovers: k.findCovers !== false,
+    },
     update: { repo: typeof c.update?.repo === 'string' ? c.update.repo.trim() : UPDATE.repo, auto: c.update?.auto !== false },
     ha: { url: String(c.ha?.url || '') },
     pages: c.pages.map((p, i) => {
