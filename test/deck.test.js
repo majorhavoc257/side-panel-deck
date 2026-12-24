@@ -73,3 +73,27 @@ test('Flight Simulator: values arrive, events map once, quitting disconnects', (
   handle.emit('quit'); handle.emit('close');
   assert.deepStrictEqual(seen, [true, { ap: 1 }, false]);
 });
+
+test('WLED segments follow the main switch, and switch without surprises', async () => {
+  const ha = new HomeAssistant(class {}), sent = [];
+  ha.send = async (id, service) => { sent.push([id, service]); };
+  const light = (state, color = null) => ({ name: '', state, brightness: 255, color });
+  ha.entities = { 'light.tv_main': light('off'), 'light.tv': light('on', [0, 0, 255]), 'light.tv_1': light('on'), 'light.strip': light('on') };
+  ha.linkSegments([['light.tv_main', 'main', 'd1'], ['light.tv', 'segment', 'd1'], ['light.tv_1', 'segment', 'd1'], ['light.strip', 'segment', 'd2']].map(([ei, tk, di]) => ({ ei, tk, di, pl: 'wled' })));
+  assert.deepStrictEqual(['light.tv_main', 'light.tv', 'light.tv_1', 'light.strip'].map((i) => ha.view(i).state), ['off', 'off', 'off', 'on']);
+
+  await ha.call('light.tv_1', 'toggle'); // all dark: only this half comes on
+  assert.deepStrictEqual(sent.splice(0), [[['light.tv'], 'turn_off'], ['light.tv_1', 'turn_on'], ['light.tv_main', 'turn_on']]);
+  await ha.call('light.tv_main', 'toggle'); // all dark: everything comes on
+  assert.deepStrictEqual(sent.splice(0), [[['light.tv', 'light.tv_1'], 'turn_on'], ['light.tv_main', 'turn_on']]);
+
+  const seen = []; ha.on('entities', (e) => seen.push(e));
+  ha.receive({ type: 'event', event: { data: { entity_id: 'light.tv_main', new_state: { entity_id: 'light.tv_main', state: 'on', attributes: { brightness: 200 } } } } });
+  assert.deepStrictEqual(Object.values(seen[0]).map((e) => e.state), ['on', 'on', 'on']);
+  assert.deepStrictEqual(ha.view('light.tv_main').color, [0, 0, 255]);
+  await ha.call('light.tv', 'toggle'); // lit: only this half goes off
+  await ha.call('light.tv_main', 'toggle'); // partly lit still counts as on
+  assert.deepStrictEqual(sent.splice(0), [['light.tv', 'turn_off'], ['light.tv_main', 'turn_off']]);
+  ha.entities['light.tv'].state = 'off'; ha.entities['light.tv_1'].state = 'off';
+  assert.strictEqual(ha.view('light.tv_main').state, 'off');
+});

@@ -9,6 +9,8 @@ class HomeAssistant extends EventEmitter {
     super();
     this.WebSocket = WebSocketImpl;
     this.entities = {};
+    this.mainOf = {}; // WLED segment -> its device's main light
+    this.partsOf = {}; // WLED main light -> its segments
     this.status = 'off';
     this.pending = new Map();
     this.nextId = 1;
@@ -84,8 +86,34 @@ class HomeAssistant extends EventEmitter {
       const next = state ? slim(state) : null;
       if (JSON.stringify(next) === JSON.stringify(this.entities[id] ?? null)) return;
       if (next) this.entities[id] = next; else delete this.entities[id];
-      this.emit('entities', { [id]: next });
+      const touched = [id, this.mainOf[id], ...(this.partsOf[id] || [])].filter(Boolean);
+      this.emit('entities', Object.fromEntries(touched.map((e) => [e, this.view(e)])));
     }
+  }
+
+  // A WLED light with several segments has a main switch over all of them. Home Assistant reports a
+  // segment as on even while the main switch is off, so what is really lit has to be worked out here.
+  linkSegments(list) {
+    this.mainOf = {}; this.partsOf = {};
+    const wled = (list || []).filter((e) => e.pl === 'wled' && e.ei.startsWith('light.') && this.entities[e.ei]);
+    for (const main of wled.filter((e) => e.tk === 'main')) {
+      const parts = wled.filter((e) => e.di === main.di && e.tk === 'segment' && this.entities[e.ei].state !== 'unavailable').map((e) => e.ei);
+      if (parts.length < 2 || this.entities[main.ei].state === 'unavailable') continue;
+      this.partsOf[main.ei] = parts;
+      for (const p of parts) this.mainOf[p] = main.ei;
+    }
+  }
+
+  view(id) {
+    const e = this.entities[id];
+    if (!e) return null;
+    const off = { ...e, state: 'off', brightness: null };
+    if (this.mainOf[id]) return this.entities[this.mainOf[id]]?.state === 'off' ? off : e;
+    if (this.partsOf[id] && e.state === 'on') {
+      const lit = this.partsOf[id].find((p) => this.entities[p]?.state === 'on');
+      return lit ? { ...e, color: this.entities[lit].color } : off;
+    }
+    return e;
   }
 
   async start() {
@@ -94,14 +122,33 @@ class HomeAssistant extends EventEmitter {
     const states = await this.request({ type: 'get_states' });
     this.entities = {};
     for (const s of states) if (DOMAINS.includes(s.entity_id.split('.')[0])) this.entities[s.entity_id] = slim(s);
+    try { this.linkSegments((await this.request({ type: 'config/entity_registry/list_for_display' }))?.entities); } catch (e) { console.warn('WLED segments:', e.message); }
     this.delay = 3000;
     this.setStatus('connected');
-    this.emit('entities', this.entities);
+    this.emit('entities', Object.fromEntries(Object.keys(this.entities).map((id) => [id, this.view(id)])));
     this.beat = setInterval(() => this.request({ type: 'ping' }).catch(() => this.lost()), 30000);
   }
 
-  call(entity, service, data = {}) {
-    const [domain] = entity.split('.');
+  async call(entity, service, data = {}) {
+    const main = this.mainOf[entity], parts = this.partsOf[entity];
+    if (main || parts) {
+      const lit = this.view(entity).state === 'on';
+      if (service === 'toggle') service = lit ? 'turn_off' : 'turn_on';
+      if (service === 'turn_on' && !lit) {
+        // The whole light: every segment comes on. One segment: only that one, whatever was on before.
+        if (parts) await this.send(parts, 'turn_on');
+        else if (this.entities[main].state === 'off') {
+          await this.send(this.partsOf[main].filter((p) => p !== entity), 'turn_off');
+          await this.send(entity, 'turn_on', data);
+          return this.send(main, 'turn_on');
+        }
+      }
+    }
+    return this.send(entity, service, data);
+  }
+
+  send(entity, service, data = {}) {
+    const [domain] = [entity].flat()[0].split('.');
     let target = domain;
     if (domain === 'scene' || domain === 'script') service = 'turn_on';
     else if (['toggle', 'turn_on', 'turn_off'].includes(service) && !Object.keys(data).length) target = 'homeassistant';
