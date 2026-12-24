@@ -3,7 +3,8 @@
 // Everything is drawn on a 720×1920 board. `glow` runs from 0 (daylight) to 1 (night, panel lights at full).
 (function (root) {
   const DEG = Math.PI / 180;
-  const SUBS = [['ap', 'AUTO|PILOT'], ['o1', 'OVHD 1|SYSTEMS'], ['o2', 'OVHD 2|LIGHTS'], ['rad', 'RADIO'], ['ped', 'PEDESTAL'], ['mcdu', 'MCDU']];
+  const Ecam = typeof module !== 'undefined' && module.exports ? require('./ecam') : root.Ecam;
+  const SUBS = [['ap', 'AUTO|PILOT'], ['o1', 'OVHD 1|SYSTEMS'], ['o2', 'OVHD 2|LIGHTS'], ['rad', 'RADIO'], ['ecam', 'ECAM'], ['ped', 'PEDESTAL'], ['mcdu', 'MCDU']];
 
   function mix(a, b, t) {
     const h = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)), A = h(a), B = h(b);
@@ -158,6 +159,15 @@
     const power = (S) => S.test || S('B_FCU_POWER') > 0;
     const dashed = (S, v, name, dashes, show) => (S.test ? dashes.replace(/-/g, '8') : !power(S) ? '' : S(name) > 0 ? dashes : show(S(v)));
     const dot = (x, y, lamp) => dyn((S) => (S.lamp(lamp) ? glow(C.lit, `<circle cx="${x}" cy="${y}" r="7.5" fill="${C.lit}"/>`) : ''));
+
+    // The ECAM control panel, on its own page under the screens and on the pedestal.
+    const ecamPanel = (y0) => {
+      panel(6, y0 + 6, 708, 520); head(y0 + 32, 'ECAM'); btn(112, y0 + 62, 170, 82, 'T.O CONFIG', push('S_ECAM_TO', { momentary: true }), { z: 20 });
+      add(`<rect x="522" y="${y0 + 58}" width="172" height="90" rx="4" fill="${mix('#8e1712', '#2a0504', n)}"/>`); btn(608, y0 + 68, 152, 70, 'EMER CANC', push('S_ECAM_EMER_CANCEL', { cover: true }), { z: 20 });
+      [['UPPER', 290, 'U'], ['LOWER', 430, 'L']].forEach(([t, x, k]) => { dial(x, y0 + 98, 30, `A_DISPLAY_BRIGHTNESS_ECAM_${k}`, { bar: true }); T(x, y0 + 158, `${t} DISPLAY`, 14); });
+      [['ENG', 'ENGINE'], ['BLEED'], ['PRESS', 'CAB_PRESS'], ['ELEC'], ['HYD'], ['FUEL'], ['APU'], ['COND'], ['DOOR'], ['WHEEL'], ['F/CTL', 'FCTL'], ['ALL']].forEach(([t, k = t], i) => btn(68 + (i % 6) * 116.8, y0 + 178 + Math.floor(i / 6) * 104, 104, 92, t, push(`S_ECAM_${k}`), { lamp: `I_ECAM_${k}`, z: 20 }));
+      [['CLR', 112, 'CLR_LEFT'], ['STS', 278, 'STATUS'], ['RCL', 444, 'RCL'], ['CLR', 610, 'CLR_RIGHT']].forEach(([t, x, k]) => btn(x, y0 + 398, 152, 100, t, push(`S_ECAM_${k}`), { lamp: `I_ECAM_${k}`, z: 22 }));
+    };
 
     const PAGES = {
       ap() {
@@ -324,12 +334,18 @@
         T(464, 1376, 'XPDR', 18); rotary(464, 1452, 38, 'S_XPDR_OPERATION', [['STBY', -52, 0], ['AUTO', 0, 1], ['ON', 52, 2]], 62, 17); T(622, 1376, 'TCAS MODE', 18); rotary(622, 1452, 38, 'S_XPDR_MODE', [['STBY', -52, 0], ['TA', 0, 1], ['TA/RA', 56, 2]], 68, 15);
         T(464, 1562, 'TRAFFIC', 18); rotary(464, 1638, 38, 'S_TCAS_RANGE', [['THRT', -90, 0], ['ALL', -30, 1], ['ABV', 30, 2], ['BLW', 90, 3]], 62, 15); T(630, 1562, 'ALT RPTG', 18); T(630, 1588, 'ON', 16); toggle(630, 1636, 'S_XPDR_ALTREPORTING', [1, 0], { flat: true, wide: 90 }); T(630, 1698, 'OFF', 16);
       },
+      ecam() {
+        for (const [which, y, k] of [['upper', 6, 'U'], ['lower', 602, 'L']]) {
+          panel(6, y, 708, 590, [25, -40]); add(`<rect x="16" y="${y + 6}" width="688" height="578" rx="10" fill="#020303" stroke="${C.shade}" stroke-width="7"/>`);
+          dyn((S) => {
+            const level = S(`A_DISPLAY_BRIGHTNESS_ECAM_${k}`), iae = S('N_CONFIG_ENGINETYPE') === 1, live = S.ecam?.state === 'live';
+            return `<g class="mono" transform="translate(22 ${y + 8})" opacity="${live ? (0.12 + 0.88 * Math.min(1, Math.max(0, level))).toFixed(2) : 1}">${Ecam.screen(which, S.ecam, { ready: S.ready, type: S('N_CONFIG_AIRCRAFT_TYPE'), iae })}</g>`;
+          });
+        }
+        ecamPanel(1196);
+      },
       ped() {
-        panel(6, 6, 708, 520); head(32, 'ECAM'); btn(112, 62, 170, 82, 'T.O CONFIG', push('S_ECAM_TO', { momentary: true }), { z: 20 });
-        add(`<rect x="522" y="58" width="172" height="90" rx="4" fill="${mix('#8e1712', '#2a0504', n)}"/>`); btn(608, 68, 152, 70, 'EMER CANC', push('S_ECAM_EMER_CANCEL', { cover: true }), { z: 20 });
-        [['UPPER', 290, 'U'], ['LOWER', 430, 'L']].forEach(([t, x, k]) => { dial(x, 98, 30, `A_DISPLAY_BRIGHTNESS_ECAM_${k}`, { bar: true }); T(x, 158, `${t} DISPLAY`, 14); });
-        [['ENG', 'ENGINE'], ['BLEED'], ['PRESS', 'CAB_PRESS'], ['ELEC'], ['HYD'], ['FUEL'], ['APU'], ['COND'], ['DOOR'], ['WHEEL'], ['F/CTL', 'FCTL'], ['ALL']].forEach(([t, k = t], i) => btn(68 + (i % 6) * 116.8, 178 + Math.floor(i / 6) * 104, 104, 92, t, push(`S_ECAM_${k}`), { lamp: `I_ECAM_${k}`, z: 20 }));
-        [['CLR', 112, 'CLR_LEFT'], ['STS', 278, 'STATUS'], ['RCL', 444, 'RCL'], ['CLR', 610, 'CLR_RIGHT']].forEach(([t, x, k]) => btn(x, 398, 152, 100, t, push(`S_ECAM_${k}`), { lamp: `I_ECAM_${k}`, z: 22 }));
+        ecamPanel(0);
         panel(6, 534, 708, 372); head(560, 'ENG');
         [['1', 122], ['2', 598]].forEach(([k, x]) => {
           T(x, 602, `MASTER ${k}`, 20); add(`<rect x="${x - 42}" y="620" width="84" height="216" rx="8" fill="#050505" stroke="${C.shade}" stroke-width="6"/>`); T(x + 66, 664, 'ON', 18); T(x + 68, 812, 'OFF', 18); T(x, 874, 'HOLD TO SWITCH', 14);
@@ -373,10 +389,10 @@
     add(`<rect y="1726" width="720" height="194" fill="${mix('#20282e', '#030406', n)}"/>`);
     const bright = [];
     SUBS.forEach(([id, t], i) => {
-      const x = 60 + i * 120, on = id === sub, c = on ? C.leg : C.dim;
-      const s = `<rect x="${x - 55}" y="1734" width="110" height="82" rx="4" fill="${on ? mix('#5b7280', '#1a120b', n) : mix('#2c363d', '#07080b', n)}" stroke="${on ? C.leg : mix('#46535c', '#20170f', n)}" stroke-width="${on ? 2.4 : 1.4}"/>${t.split('|').map((v, j, r) => `<text x="${x}" y="${1782 + (j - (r.length - 1) / 2) * 23}" font-size="18" fill="${c}">${v}</text>`).join('')}`;
+      const step = 720 / SUBS.length, x = step * (i + 0.5), on = id === sub, c = on ? C.leg : C.dim;
+      const s = `<rect x="${x - step / 2 + 4}" y="1734" width="${step - 8}" height="82" rx="4" fill="${on ? mix('#5b7280', '#1a120b', n) : mix('#2c363d', '#07080b', n)}" stroke="${on ? C.leg : mix('#46535c', '#20170f', n)}" stroke-width="${on ? 2.4 : 1.4}"/>${t.split('|').map((v, j, r) => `<text x="${x}" y="${1782 + (j - (r.length - 1) / 2) * 22}" font-size="16" fill="${c}">${v}</text>`).join('')}`;
       if (on) bright.push(s); else add(s);
-      hit(x - 60, 1726, 120, 95, { do: 'sub', sub: id });
+      hit(x - step / 2, 1726, step, 95, { do: 'sub', sub: id });
     });
     const tabs = extra.tabs || [], w = 632 / Math.max(1, tabs.length);
     tabs.forEach(({ id, name, icon, on }, i) => {
@@ -407,10 +423,10 @@
   function nearest(values, v) { let best = 0; values.forEach((x, i) => { if (Math.abs(x - v) < Math.abs(values[best] - v)) best = i; }); return best; }
 
   // What the drawing code reads: S(name) is a number, S.lamp(name) says whether a light is lit.
-  function reader(fenix, test = false) {
+  function reader(fenix, test = false, ecam = null) {
     const S = (name) => { const v = fenix.values[name]; return Number.isFinite(v) && Math.abs(v) > 1e-9 ? v : 0; };
     S.lamp = (name) => test || S(name) > 0;
-    S.test = test; S.ready = fenix.ready; S.mcdu = fenix.mcdu;
+    S.test = test; S.ready = fenix.ready; S.mcdu = fenix.mcdu; S.ecam = ecam;
     return S;
   }
 

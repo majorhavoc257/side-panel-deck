@@ -11,7 +11,7 @@ function buildCockpit(page, status) {
   let board, shown = '', parts = [], last = [], test = false, dragged = null;
 
   const S = () => {
-    const read = A320.reader(status.fenix, test);
+    const read = A320.reader(status.fenix, test, status.ecam);
     if (!dragged) return read;
     return Object.assign((name) => (name === dragged.name ? dragged.value : read(name)), read); // a control being dragged follows the finger
   };
@@ -127,9 +127,15 @@ function buildCockpit(page, status) {
 
   function go(sub) {
     if (sub === cockpitSub) return;
-    cockpitSub = sub; paint();
+    cockpitSub = sub; paint(); watch();
     if (motion() !== 'off') live.animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: 160 });
   }
+  // The ECAM feed is only read while its page is on screen, so keep saying that it is.
+  function watch() { api.ecam(cockpitSub === 'ecam' && (el.isConnected || !beat) && !document.hidden); }
+  let beat = null;
+  watch();
+  beat = setInterval(() => { if (!el.isConnected) return clearInterval(beat); if (cockpitSub === 'ecam') watch(); }, 2500);
+
   // Let go of anything still held when the page leaves the screen.
   function release() {
     for (const t of fingers.values()) { clearTimeout(t.timer); if (t.down) send(t.h.do === 'spring' ? { do: 'set', name: t.h.name, value: t.h.rest } : { do: 'up', name: t.h.name }); }

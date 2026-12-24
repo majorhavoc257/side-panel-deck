@@ -161,6 +161,49 @@ test('Fenix: the MCDU screen arrives and keys are pressed and released', async (
   await assert.rejects(f.act({ do: 'mcdu', name: 'S_OTHER' }), /Unknown/);
   f.detach();
 });
+const { Ecam, decode } = require('../src/lib/ecam');
+const EcamScreen = require('../src/ui/ecam');
+const feed = require('./helpers/ecam-feed');
+const until = async (f) => { for (let i = 0; i < 200 && !f(); i++) await new Promise((r) => setTimeout(r, 10)); assert.ok(f(), 'did not happen in time'); };
+
+test('ECAM: every page is read and drawn, and missing values never turn into numbers', () => {
+  const shown = (s) => s.replace(/<\/text>/g, ' ').replace(/<[^>]*>/g, '');
+  for (const page of EcamScreen.PAGES) for (const fields of [feed.flight(page), { 10: page, 12: { 1: [true, true], 2: [4, 5] } }]) {
+    const data = decode(feed.encode({ 1: fields }));
+    for (const which of ['upper', 'lower']) for (const type of [3, 4]) for (const iae of [false, true]) {
+      const s = EcamScreen.screen(which, { state: 'live', data }, { type, iae });
+      assert.ok(s.length > 200 && !/NaN|undefined|null|NOT DRAWN/.test(s), `page ${page} ${which}`);
+    }
+  }
+  const data = decode(feed.encode({ 1: feed.flight(11) })), up = shown(EcamScreen.screen('upper', { state: 'live', data }));
+  assert.match(up, /XX/); assert.match(up, /21\.5/); assert.strictEqual(data.sd.green.psi, 3000); assert.strictEqual(data.sd.ptu, 1);
+  assert.strictEqual(decode(feed.encode({ 1: { 132: -1, 10: 11, 12: { 1: [true], 2: [5] } } })).sd.ptu, -1);
+  assert.strictEqual(EcamScreen.screen('upper', { state: 'live', data: decode(feed.encode({ 1: { 10: 1 } })) }), ''); // no power, dark
+  assert.throws(() => decode(Buffer.from([0x0a, 0x7f, 1])), /cut-off/);
+  assert.strictEqual(decode(feed.encode({ 2: 1 })), null);
+  assert.match(EcamScreen.screen('upper', { state: 'waiting', reason: '<b>' }), /&lt;B&gt;/);
+});
+test('ECAM: the feed is read only while wanted, with one call, and a refusal is final', async () => {
+  const calls = [], states = [];
+  const server = await feed.serve(0, (stream, h) => { calls.push(h[':path']); stream.respond({ ':status': 200, 'content-type': 'application/grpc' }); const p = feed.push(feed.flight(8)); stream.write(p.subarray(0, 700)); setTimeout(() => stream.destroyed || stream.write(p.subarray(700)), 20); });
+  const e = new Ecam({ url: `http://127.0.0.1:${server.port}`, gap: 5, fetchImpl: async () => ({ json: async () => ({ data: { settings: { softwareVersion: '9.9' } } }) }) });
+  e.on('change', (s) => states.push(s.state));
+  assert.strictEqual(calls.length, 0);
+  e.watch(true); e.watch(true);
+  await until(() => e.state === 'live');
+  assert.strictEqual(e.data.page, 8); assert.strictEqual(e.data.unchecked, '9.9');
+  e.watch(false);
+  assert.strictEqual(e.state, 'off'); assert.strictEqual(e.data, null);
+  await until(() => server.sessions.size === 0);
+  assert.deepStrictEqual(calls, ['/ProsimRemoting.GrpcAircraftDataSource/Subscribe']);
+  server.close();
+  let asked = 0;
+  const strict = await feed.serve(0, (stream) => { asked++; stream.respond({ ':status': 200, 'grpc-status': '7' }, { endStream: true }); });
+  const no = new Ecam({ url: `http://127.0.0.1:${strict.port}`, fetchImpl: async () => { throw new Error('off'); } });
+  no.watch(true); await until(() => no.state === 'refused'); no.watch(false); no.watch(true);
+  assert.strictEqual(no.state, 'refused'); assert.strictEqual(asked, 1);
+  no.watch(false); strict.close();
+});
 test('A320 pages: draw at any value, and every touch area is on the board and big enough', () => {
   for (const [sub] of A320.SUBS) {
     for (const glow of [0, 0.5, 1]) {

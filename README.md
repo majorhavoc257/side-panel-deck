@@ -23,9 +23,11 @@ cockpit logic and may ignore some of the standard controls.
 
 FENIX A320
 When the Fenix A318, A319, A320 or A321 is loaded in Flight Simulator, the deck opens its A320 page: autopilot,
-two overhead pages, radio, pedestal and MCDU. Tap the upper or lower half of a switch, or the left or right side of
+two overhead pages, radio, ECAM, pedestal and MCDU. Tap the upper or lower half of a switch, or the left or right side of
 a knob, to move it one step. Drag a knob to turn it. Gear, engine masters and guarded switches need a press and hold.
-The panel lighting follows the OVHD INTEG LT knob in the aircraft. This is not made or supported by Fenix.
+The ECAM page shows both ECAM screens, redrawn from the Fenix's own display feed on this PC. The feed is only read, and
+only while that page is open. A Fenix update can change it; the page says so when it meets a version nobody has checked.
+Thanks to the MSFS Blind Assist project for publishing how the feed is laid out. The panel lighting follows the OVHD INTEG LT knob in the aircraft. This is not made or supported by Fenix.
 
 UPDATES
 The deck checks its GitHub releases every half hour. A new version is downloaded,

@@ -9,6 +9,7 @@ const { APP_PICKS } = require('./lib/defaults');
 const { HomeAssistant } = require('./lib/homeassistant');
 const { Sim } = require('./lib/sim');
 const { Fenix } = require('./lib/fenix');
+const { Ecam } = require('./lib/ecam');
 const { watchNowPlaying } = require('./lib/now-playing');
 const covers = require('./lib/covers');
 const apps = require('./lib/apps');
@@ -43,10 +44,11 @@ const tokenFile = path.join(app.getPath('userData'), 'ha-token.bin');
 const ha = new HomeAssistant();
 const sim = new Sim();
 const fenix = new Fenix();
+const ecam = new Ecam();
 let config, deck, editor, tray, stopMusic, quitting = false;
 const updater = new Updater({ dir: app.getPath('userData'), version, electron: process.versions.electron });
 let lastTouch = Date.now();
-const status = { update: updater.state, audio: null, mic: null, media: null, ha: { status: 'off', message: '' }, entities: {}, sim: { connected: false, values: {} }, fenix: { ready: false, values: {}, mcdu: null }, page: null };
+const status = { update: updater.state, audio: null, mic: null, media: null, ha: { status: 'off', message: '' }, entities: {}, sim: { connected: false, values: {} }, fenix: { ready: false, values: {}, mcdu: null }, ecam: null, page: null };
 
 /* ---- Windows ---- */
 
@@ -285,7 +287,7 @@ const linkMethods = {
     displays: screen.getAllDisplays().map((d) => ({ id: d.id, label: d.label, bounds: d.bounds, scale: d.scaleFactor, touch: d.touchSupport, chosen: d.id === deckDisplay()?.id })),
     sound: status.audio, microphone: status.mic, playing: status.media && { ...status.media, art: !!status.media.art },
     homeAssistant: { ...status.ha, entities: Object.keys(status.entities).length, tokenSaved: fs.existsSync(tokenFile) },
-    update: status.update, sim: status.sim, fenix: fenix.report(), startsWithWindows: app.getLoginItemSettings().openAtLogin,
+    update: status.update, sim: status.sim, fenix: fenix.report(), ecam: ecam.report(), startsWithWindows: app.getLoginItemSettings().openAtLogin,
     settings: { motion: config.motion, theme: config.theme, visual: config.visual, look: config.look, onTop: config.onTop, display: config.display },
   }),
   logs: ({ count = 100 }) => log.lines.slice(-Math.min(400, count)),
@@ -399,6 +401,7 @@ function wire() {
   ipcMain.handle('startup', (_e, on) => app.setLoginItemSettings({ openAtLogin: !!on }));
   ipcMain.on('key', (_e, k) => onKey(k));
   ipcMain.on('fenix', (_e, a) => onFenixTouch(a));
+  ipcMain.on('ecam', (_e, on) => ecam.watch(on === true && fenix.ready));
   ipcMain.on('fader', (_e, f) => onFader(f));
   ipcMain.on('page', (_e, id) => { releaseAll(); status.page = id; });
   ipcMain.handle('update', (_e, what) => (what === 'install' ? applyUpdate() : updater.check(config.update.repo)));
@@ -431,6 +434,8 @@ app.whenReady().then(() => {
   sim.on('attached', (handle) => fenix.attach(handle));
   fenix.on('ready', onFenix);
   fenix.on('values', (v) => { Object.assign(status.fenix.values, v); broadcast('status', { fenixValues: v }); });
+  fenix.on('ready', (ready) => { if (!ready) ecam.watch(false); });
+  ecam.on('change', (now) => push({ ecam: now }));
   fenix.on('mcdu', (mcdu) => push({ fenix: { ...status.fenix, mcdu } }));
   sim.on('connected', (connected) => { if (!connected) fenix.detach(); push({ sim: { connected, values: {} } }); if (connected) deck.webContents.send('power-up'); });
   sim.on('value', (v) => { Object.assign(status.sim.values, v); broadcast('status', { simValues: v }); });
@@ -453,4 +458,4 @@ app.on('second-instance', (_e, _argv, _cwd, other) => {
   showDeck(); openEditor();
 });
 app.on('window-all-closed', () => {});
-app.on('before-quit', () => { quitting = true; releaseAll(); stopMusic?.(); ha.disconnect(); fenix.detach(); sim.stop(); link.stop(); });
+app.on('before-quit', () => { quitting = true; releaseAll(); stopMusic?.(); ha.disconnect(); fenix.detach(); ecam.watch(false); sim.stop(); link.stop(); });
