@@ -41,7 +41,8 @@ function buildMixer(page) {
       clearTimeout(s.wait); const go = () => { s.sent = Date.now(); api.mixer({ id: s.app.id, level: Math.round(s.value) }); }, left = 90 - (Date.now() - (s.sent || 0));
       if (left > 0) s.wait = setTimeout(go, left); else go();
     });
-    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) row.addEventListener(t, () => { if (s.drag?.on) s.hold = Date.now() + 1200; s.drag = null; });
+    // A finger starts out captured by whatever it landed on. Handing it to the row makes that part report a lost capture, which is not the end of the drag.
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) row.addEventListener(t, (e) => { if (t === 'lostpointercapture' && e.target !== row) return; if (s.drag?.on) s.hold = Date.now() + 1200; s.drag = null; });
     row.querySelector('.quiet').onclick = () => { const a = { ...s.app, muted: !s.app.muted }; s.show(a); api.mixer({ id: a.id, mute: a.muted }); };
     return s;
   }
