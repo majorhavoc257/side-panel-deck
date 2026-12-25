@@ -6,7 +6,7 @@ const START = {
 const TYPES = [['app', 'Open an app'], ['open', 'Open a file or website'], ['page', 'Go to a page'], ['media', 'Control music'], ['music', 'Start a playlist'], ['mute', 'Mute sound or mic'], ['output', 'Switch sound device'], ['sound', 'Play a sound'],
   ['discord', 'Control Discord'], ['ha', 'Control a light or device'], ['sim', 'Control Flight Simulator'], ['hotkey', 'Press a key combination'], ['text', 'Type text'], ['system', 'Control this PC'], ['multi', 'Do several things']];
 const SHOW_TYPES = [['clock', 'Clock', 'clock'], ['weather', 'Weather', 'cloud-sun'], ['song', 'Now playing', 'eighth-notes'], ['cpu', 'CPU', 'cpu'], ['gpu', 'GPU', 'gpu'], ['ram', 'Memory', 'memory-stick'], ['net', 'Network', 'activity'],
-  ['sensor', 'Sensor', 'thermometer'], ['timer', 'Timer', 'hourglass'], ['stopwatch', 'Stopwatch', 'timer'], ['landing', 'Last landing', 'plane-landing'], ['voice', 'Discord call', 'headphones'], ['pet', 'Deck pet', 'bird']];
+  ['sensor', 'Sensor', 'thermometer'], ['timer', 'Timer', 'hourglass'], ['stopwatch', 'Stopwatch', 'timer'], ['landing', 'Last landing', 'plane-landing'], ['voice', 'Discord call', 'headphones'], ['pet', 'Deck pet', 'bird'], ['today', 'The day ahead', 'calendar'], ['packages', 'Packages', 'package'], ['camera', 'Camera', 'video']];
 const MEDIA = [['MediaPlay', 'Play', 'play'], ['MediaPrev', 'Previous', 'skip-back'], ['MediaNext', 'Next', 'skip-forward'], ['MediaStop', 'Stop', 'square'], ['Shuffle', 'Shuffle', 'shuffle'], ['Repeat', 'Repeat', 'repeat'],
   ['Back10', 'Back 10 s', 'rewind'], ['Forward10', 'Forward 10 s', 'fast-forward'], ['VolumeDown', 'Volume down', 'volume-1'], ['VolumeUp', 'Volume up', 'volume-2']];
 const SYSTEM = [['lock', 'Lock PC', 'lock'], ['screens', 'Screens off', 'monitor-off'], ['tasks', 'Task Manager', 'activity'], ['sleep', 'Sleep', 'moon'], ['restart', 'Restart', 'refresh-cw'], ['shutdown', 'Shut down', 'power']];
@@ -29,7 +29,7 @@ const entityIcon = (id) => ({ light: 'lightbulb', scene: 'palette', script: 'ter
 const act = (type, more) => ({ type, ...structuredClone(START[type]), ...more });
 // A button as it starts out. `auto` means its name and icon may still change with what it does.
 const plainKey = (label, icon, action, more = {}) => ({ label, icon, auto: true, action, ...more });
-const liveKey = ([type, name, icon]) => ({ label: ['weather', 'song', 'landing', 'sensor', 'voice', 'pet'].includes(type) ? '' : name, icon, action: null, show: { type, ...(type === 'timer' ? { minutes: 5 } : {}) }, ...(['song', 'net', 'pet'].includes(type) ? { w: 2 } : {}) });
+const liveKey = ([type, name, icon]) => ({ label: ['weather', 'song', 'landing', 'sensor', 'voice', 'pet', 'today', 'packages', 'camera'].includes(type) ? '' : name, icon, action: null, show: { type, ...(type === 'timer' ? { minutes: 5 } : {}) }, ...(['song', 'net', 'pet'].includes(type) ? { w: 2 } : {}) });
 const simKey = (e) => plainKey(e.label, e.icon, { type: 'sim', event: e.event }, e.repeat ? { press: 'repeat' } : {});
 
 // The shelf: [section, open at first, items]. An item is { name, note, icon, make }.

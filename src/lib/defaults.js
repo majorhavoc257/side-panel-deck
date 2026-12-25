@@ -21,6 +21,10 @@ const MOOD = { on: false, lights: [], level: 80, flash: true };
 const SOUNDS = { taps: false, volume: 40 };
 // The soundboard. dir is a folder with the person's own clips; discord lets a call hear them, which needs a virtual cable.
 const BOARD = { dir: '', starters: true, discord: true, level: 70, call: 70 };
+// Pop up a camera when the doorbell rings. ring and person are Home Assistant entities.
+const DOOR = { on: false, camera: '', ring: '', person: '', sound: true };
+// The morning screen. todo is a list in Home Assistant, skip holds calendars that stay out of it.
+const TODAY = { on: true, todo: '', skip: [] };
 const UPDATE = { repo: require('../../package.json').updateFrom || '', auto: true };
 
 // First of these found in the Start menu fill the bottom of the Media page.
@@ -87,4 +91,4 @@ const PC_PAGE = { id: 'pc', name: 'PC', icon: 'monitor', header: 'clock', hidden
   system('Restart', 'refresh-cw', 'restart'), system('Shut down', 'power', 'shutdown'), key('Back', 'corner-up-left', { type: 'page', page: '~back' }),
 ]) };
 
-module.exports = { A320_PAGE, HOME_PAGE, MIXER_PAGE, MAP_PAGE, DISCORD_PAGE, BOARD_PAGE, PC_PAGE, defaults, MOOD, BOARD, THEME, VISUAL, LOOK, SAVER, SOUNDS, UPDATE, APP_PICKS };
+module.exports = { A320_PAGE, HOME_PAGE, MIXER_PAGE, MAP_PAGE, DISCORD_PAGE, BOARD_PAGE, PC_PAGE, defaults, MOOD, BOARD, DOOR, TODAY, THEME, VISUAL, LOOK, SAVER, SOUNDS, UPDATE, APP_PICKS };

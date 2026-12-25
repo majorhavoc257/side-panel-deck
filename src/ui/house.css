@@ -1,0 +1,26 @@
+/* The front door, the day ahead and packages */
+#sheet.camera { inset: auto 3vw 3vw; max-height: calc(100% - 6vw); }
+.film { position: relative; flex: none; aspect-ratio: 16 / 9; border-radius: 4vw; overflow: hidden; background: #0008; display: grid; place-items: center; transition: aspect-ratio .25s; }
+.film.tall { aspect-ratio: 3 / 4; }
+.film canvas, .film video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; } .film [hidden] { display: none; }
+.film .wait { position: relative; padding: 0 6vw; text-align: center; color: var(--dim); }
+#sheet.camera .scroll { flex: 0 1 auto; max-height: 40vw; }
+.picks { display: grid; grid-template-columns: 1fr 1fr; gap: 2vw; }
+.picks .chip { min-height: 12vw; padding: 1vw 3vw; border-radius: 3vw; background: #ffffff17; font-size: 3.6vw; line-height: 1.15; } .picks .chip.on { background: #fff; color: #10181c; font-weight: 700; }
+
+.today, .list { display: grid; gap: 7vw; align-content: start; } .list { gap: 2vw; }
+.today h2 { font-size: 4vw; font-weight: 700; color: var(--dim); margin: 0 0 1.4vw; }
+.today .sun { display: flex; align-items: center; gap: 3vw; text-align: left; width: 100%; } .today .sun svg { width: 16vw; height: 16vw; } .today .sun b { font-size: 16vw; line-height: 1; } .today .sun span { font-size: 4.6vw; line-height: 1.25; }
+#sheet .row { display: flex; align-items: center; gap: 3vw; width: 100%; min-height: 13vw; padding: 1.6vw 0; text-align: left; font-size: 5vw; line-height: 1.2; }
+#sheet .row + .row { border-top: 1px solid #ffffff1c; }
+#sheet .row span { flex: 1; min-width: 0; overflow-wrap: anywhere; } #sheet .row small, .today .sun small { display: block; margin-top: .6vw; font-size: 3.7vw; color: var(--dim); }
+#sheet .row.on span { color: var(--active); } #sheet .row > i svg, #sheet .open > i svg { width: 7vw; height: 7vw; display: block; }
+#sheet .open { padding: 0; flex: 1; min-width: 0; display: flex; align-items: center; gap: 3vw; text-align: left; font-size: inherit; line-height: inherit; }
+#sheet .todo > i, #sheet .tick { flex: none; width: 9vw; height: 9vw; border-radius: 50%; border: .6vw solid #ffffff66; display: grid; place-items: center; color: transparent; } #sheet .tick { width: 12vw; height: 12vw; }
+#sheet .todo > i svg, #sheet .tick svg { width: 5vw; height: 5vw; } #sheet .todo.gone { opacity: .45; } #sheet .todo.gone > i, #sheet .tick:active { background: var(--active); border-color: transparent; color: #fff; }
+
+.w-today b, .w-packages b { font-size: calc(3.4 * var(--u)); line-height: 1.15; max-width: 100%; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.key.w-camera { padding: 0; justify-content: center; }
+.w-camera canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; opacity: 0; transition: opacity .4s; }
+.w-camera.seen canvas { opacity: 1; } .w-camera.seen .sky { display: none; }
+.w-camera.seen .label { position: absolute; left: 0; right: 0; bottom: 0; max-width: none; padding: calc(3 * var(--u)) calc(1.6 * var(--u)) calc(1.4 * var(--u)); color: #fff; text-align: center; background: linear-gradient(#0000, #000b); border-radius: inherit; }

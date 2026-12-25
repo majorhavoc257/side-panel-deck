@@ -137,6 +137,13 @@ function showForm(k) {
       if (!sensors.sensors.length) return [say('Connect Home Assistant in Settings to pick a sensor.')];
       return [picker(sensors.sensors.map((x) => [x.id, x.name, `${x.state} ${x.unit}`.trim()]).sort((x, y) => x[1].localeCompare(y[1])), s.entity, (r) => { s.entity = r[0]; changed(true); }, 'Search sensors')];
     }
+    case 'camera': {
+      if (!home) { readHome(); return [say('Reading your cameras…')]; }
+      if (!home.cameras.length) return [say('Connect Home Assistant in Settings to pick a camera.')];
+      return [picker([['', 'The one at my front door'], ...home.cameras.map((c) => [c.id, c.name])], s.entity || '', (r) => { if (r[0]) s.entity = r[0]; else delete s.entity; changed(true); }, 'Search cameras'), say('The picture refreshes every few seconds. Tap it on the deck to watch live.')];
+    }
+    case 'today': return [say('Shows your next event. Tap it for the whole day: weather, calendar, to-dos and packages. Set it up in Settings, under Today.')];
+    case 'packages': return [say('Tap it for the full list. Add packages in Settings, under Today.')];
     case 'weather': return [say('Tap it on the deck for the full forecast. Choose where the weather comes from in Settings, under Home.')];
     case 'song': return [say('Shows the cover and title. Tap it to play or pause.')];
     case 'voice': return [say('Shows your Discord call and who is talking. Tap it to open the Discord page.')];
@@ -274,7 +281,7 @@ function lightList(g, all, none = 'Pick at least one light. An empty group is no
 
 /* ---- Settings ---- */
 
-const SETTINGS = { look: ['Look', lookSettings], music: ['Music', musicSettings], idle: ['Idle and sounds', idleSettings], board: ['Soundboard', boardSettings], home: ['Home', homeSettings], flight: ['Flight', flightSettings], discord: ['Discord', discordSettings], app: ['App', appSettings] };
+const SETTINGS = { look: ['Look', lookSettings], music: ['Music', musicSettings], idle: ['Idle and sounds', idleSettings], board: ['Soundboard', boardSettings], home: ['Home', homeSettings], today: ['Today', todaySettings], flight: ['Flight', flightSettings], discord: ['Discord', discordSettings], app: ['App', appSettings] };
 let settingsTab = 'look';
 const settingsPanel = () => [h('div', { class: 'seg', role: 'tablist' }, ...Object.entries(SETTINGS).map(([id, [name]]) => h('button', { type: 'button', role: 'tab', 'aria-selected': id === settingsTab, onclick: () => { settingsTab = id; panel.scrollTop = 0; draw(); } }, name))), ...SETTINGS[settingsTab][1]()];
 
@@ -337,6 +344,34 @@ function homeSettings() {
       h('div', { class: 'row' }, btn('Connect', async () => { await saveNow(); const err = await api.setToken(url.value, token.value); config.ha.url = url.value.trim(); if (token.value) info.hasToken = !err; token.value = ''; if (err) haNote(err, 'bad'); }, 'main')),
       h('p', { id: 'ha', class: 'msg' })),
     section('Weather', sensors?.weathers.length ? field('Comes from', select([['', 'First one found'], ...sensors.weathers.map((w) => [w.id, w.name])], config.ha.weather, (v) => { config.ha.weather = v; })) : say('Weather comes from Home Assistant. Once it is connected, you can choose the source here.')),
+  ];
+}
+// Cameras, doorbells, calendars and lists in Home Assistant, read when first needed.
+let home = null, homeAsked = false;
+function readHome() { if (homeAsked) return; homeAsked = true; api.house('sources').then((r) => { homeAsked = false; home = r?.cameras ? r : { cameras: [], bells: [], people: [], calendars: [], todos: [] }; draw(); }); }
+function todaySettings() {
+  if (!home) { readHome(); return [say('Reading Home Assistant…')]; }
+  const { door, today } = config, linked = status.ha.status === 'connected', of = (list, none) => [['', none], ...list.map((e) => [e.id, e.name])];
+  const row = (p) => {
+    const redraw = () => { changed(); }, number = input(p.number, (v) => { p.number = v; }, { placeholder: 'Tracking number', 'aria-label': 'Tracking number', autocomplete: 'off' });
+    return h('div', { class: 'parcel' }, input(p.name, (v) => { p.name = v; }, { placeholder: 'What is it?', 'aria-label': 'Name' }), number, input(p.due, (v) => { p.due = v; redraw(); }, { type: 'date', 'aria-label': 'Expected on' }),
+      btn('Remove', () => { config.packages = config.packages.filter((x) => x !== p); changed(true); }, 'warn', 'trash'));
+  };
+  return [
+    section('Packages', ...config.packages.map(row), h('div', { class: 'row' }, btn('Add a package', () => { config.packages.push({ id: Date.now().toString(36), name: '', number: '', due: '' }); changed(true); }, 'main', 'plus')),
+      say('Type in the date you expect it, because the deck does not check delivery progress itself. Tapping a package on the deck opens its tracking page. If Home Assistant tracks packages for you, with 17TRACK or Mail and Packages, its counts show up too.')),
+    section('Morning screen', check('Show my day when I first sit down in the morning', today.on, (v) => { today.on = v; }), say('It opens once a day between 4 AM and 3 PM, after the PC has been left alone for two hours. It stays away while Flight Simulator is open.'),
+      ...(!linked ? [say('Connect Home Assistant under Home to add your calendar and to-dos.')] : [
+        home.todos.length ? field('To-do list', select(of(home.todos, 'None'), today.todo, (v) => { today.todo = v; })) : say('Home Assistant has no to-do lists yet.'),
+        ...(home.calendars.length ? [h('p', {}, 'Calendars'), ...home.calendars.map((c) => check(c.name, !today.skip.includes(c.id), (on) => { today.skip = on ? today.skip.filter((x) => x !== c.id) : [...today.skip, c.id]; }))] : [say('Home Assistant has no calendars yet.')]),
+        say('To add yours, open Settings, then Devices & services in Home Assistant, and add Google Calendar, or Remote Calendar with an iCal link.')]),
+      h('div', { class: 'row' }, btn('Show it on the deck', async () => { await saveNow(); api.house('morning'); }, '', 'sunrise'))),
+    section('Front door', ...(!linked || !home.cameras.length ? [say('Connect Home Assistant under Home. Its cameras show up here.')] : [
+      check('Show the camera when someone rings', door.on, (v) => { door.on = v; }, true),
+      field('Camera', select(of(home.cameras, 'None'), door.camera, (v) => { door.camera = v; })),
+      ...(!door.on ? [] : [field('Doorbell', select(of(home.bells, 'None'), door.ring, (v) => { door.ring = v; })), field('Also when this sees someone', select(of(home.people, 'Off'), door.person, (v) => { door.person = v; })), check('Ring on the deck too', door.sound, (v) => { door.sound = v; })]),
+      h('div', { class: 'row' }, btn('Try it on the deck', async () => { await saveNow(); const r = await api.house('ring'); note(r?.error || 'It is on the deck now.', !r?.error); }, 'main', 'play')), h('p', { class: 'msg', id: 'note' }),
+      say('Video is smooth when Home Assistant can stream the camera. Otherwise you see about two pictures a second.')])),
   ];
 }
 function flightSettings() {

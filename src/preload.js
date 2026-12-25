@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('api', {
   discord: (what, value) => ipcRenderer.invoke('discord', { what, value }),
   board: (what, value) => ipcRenderer.invoke('board', { what, value }),
   flight: (what, value) => ipcRenderer.invoke('flight', { what, value }),
+  house: (what, value) => ipcRenderer.invoke('house', { what, value }),
   person: (change) => ipcRenderer.send('person', change),
   face: (person) => ipcRenderer.invoke('face', person),
   previewSaver: () => ipcRenderer.send('preview-saver'),
@@ -40,5 +41,5 @@ contextBridge.exposeInMainWorld('api', {
   updatePage: () => ipcRenderer.invoke('update-page'),
   showDeck: () => ipcRenderer.send('show-deck'),
   onConfig: on('config'), onChanged: on('changed'), onStatus: on('status'), onPage: on('page'), onLight: on('light'), onSelect: on('select'), onNotice: on('notice'), onPowerUp: on('power-up'),
-  onPeaks: on('peaks'), onSound: on('sound'), onLanded: on('landed'), onSaver: on('saver'), onNote: on('note'), onScene: on('scene'),
+  onPeaks: on('peaks'), onSound: on('sound'), onLanded: on('landed'), onSaver: on('saver'), onNote: on('note'), onScene: on('scene'), onStream: on('stream'), onDoor: on('door'), onMorning: on('morning'),
 });

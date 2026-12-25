@@ -275,7 +275,7 @@ api.onStatus((patch) => {
   applyStatus(status, patch); post('onStatus', patch);
   if (patch.update && view === 'settings') $('#update')?.replaceChildren(...updateRow(patch.update));
   if (patch.discord && patch.discord.status !== was) { servers = null; if (view === 'settings' && settingsTab === 'discord') draw(); }
-  if (patch.ha) { haState(); if (patch.ha.status === 'connected') { readSensors(); drawShelf(); } }
+  if (patch.ha) { home = null; haState(); if (patch.ha.status === 'connected') { readSensors(); drawShelf(); } }
   if (patch.media !== undefined) $('#wash').style.backgroundImage = status.media?.art ? `url("${status.media.art}")` : '';
 });
 // Claude or the deck changed the layout: show it, or this window would save the old one over it.

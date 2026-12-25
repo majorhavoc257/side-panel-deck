@@ -447,6 +447,9 @@ function pressed(t, key) { // what a tap does
   if (type === 'song') api.act({ type: 'media', key: 'MediaPlay' });
   if (type === 'landing') openLandings();
   if (type === 'pet') petTap();
+  if (type === 'today') openDay();
+  if (type === 'packages') openPackages();
+  if (type === 'camera') openCamera(key.show.entity);
   if (type === 'weather') openForecast();
   if (type === 'voice') { const p = config.pages.find((x) => x.header === 'discord'); if (p) show(p.id); else notice('Add a Discord page in the editor first.'); }
 }
@@ -583,6 +586,8 @@ api.onPeaks((p) => view?.mixer?.meters(p));
 api.onSound(playSound);
 api.onSaver(previewSaver);
 api.onNote(showNote);
+api.onDoor(onDoor);
+api.onMorning(() => { if (sheet && sheet.kind !== 'day') return; wake(); closeCard(); openDay(true); });
 api.onScene(showScene);
 api.onLanded((l) => { if (sheet?.kind !== 'landing') openLandings(l); });
 api.onPowerUp(powerUp);

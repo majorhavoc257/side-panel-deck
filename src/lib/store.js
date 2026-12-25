@@ -1,12 +1,13 @@
 const fs = require('fs');
 const path = require('path');
-const { defaults, THEME, VISUAL, LOOK, SAVER, SOUNDS, UPDATE, MOOD, BOARD, A320_PAGE, HOME_PAGE, MIXER_PAGE, MAP_PAGE, DISCORD_PAGE, BOARD_PAGE, PC_PAGE } = require('./defaults');
+const { defaults, THEME, VISUAL, LOOK, SAVER, SOUNDS, UPDATE, MOOD, BOARD, DOOR, TODAY, A320_PAGE, HOME_PAGE, MIXER_PAGE, MAP_PAGE, DISCORD_PAGE, BOARD_PAGE, PC_PAGE } = require('./defaults');
+const { cleanPackages, isCamera } = require('./house');
 
 const HEADERS = ['home', 'media', 'clock', 'sim', 'a320', 'mixer', 'discord', 'map', 'board'];
 // Settings that belong to this PC or this person. They stay out of layout files, and neither those nor Claude can change them.
-const PRIVATE = ['link', 'ha', 'discord', 'update', 'flight', 'mood', 'board', 'keepMouseOut', 'display'];
+const PRIVATE = ['link', 'ha', 'discord', 'update', 'flight', 'mood', 'board', 'door', 'today', 'packages', 'keepMouseOut', 'display'];
 const SKINS = ['glass', 'midnight', 'neon', 'imperial', 'airbus'];
-const SHOWS = ['clock', 'weather', 'cpu', 'gpu', 'ram', 'net', 'sensor', 'timer', 'stopwatch', 'song', 'landing', 'voice', 'pet'];
+const SHOWS = ['clock', 'weather', 'cpu', 'gpu', 'ram', 'net', 'sensor', 'timer', 'stopwatch', 'song', 'landing', 'voice', 'pet', 'today', 'packages', 'camera'];
 const isAction = (a) => !!a && typeof a === 'object' && typeof a.type === 'string';
 
 function cleanKey(k) {
@@ -30,6 +31,7 @@ function clean(c) {
   const hex = (v, d) => (/^#[0-9a-f]{6}$/i.test(v) ? v : d);
   const pick = (v, list, d) => (list.includes(v) ? v : d);
   const v = { ...VISUAL, ...c.visual }, k = { ...LOOK, ...c.look }, saver = { ...SAVER, ...c.saver }, sounds = { ...SOUNDS, ...c.sounds }, board = { ...BOARD, ...c.board };
+  const door = { ...DOOR, ...c.door }, today = { ...TODAY, ...c.today }, entity = (v, kinds) => (typeof v === 'string' && new RegExp(`^(${kinds})\\.\\w+$`).test(v) ? v : '');
   const seen = new Set();
   // Light groups. Their ids look like light.~x, which Home Assistant itself can never use.
   const groups = (Array.isArray(c.groups) ? c.groups : []).filter((g) => /^light\.~\w+$/.test(g?.id) && Array.isArray(g.members))
@@ -64,6 +66,9 @@ function clean(c) {
     discord: { id: /^\d{15,22}$/.test(c.discord?.id) ? c.discord.id : '', notes: c.discord?.notes === true, words: c.discord?.words !== false },
     flight: { simbrief: typeof c.flight?.simbrief === 'string' && /^[\w.@ -]{1,60}$/.test(c.flight.simbrief.trim()) ? c.flight.simbrief.trim() : '' },
     mood: { on: c.mood?.on === true, lights: [...new Set((Array.isArray(c.mood?.lights) ? c.mood.lights : []).filter((l) => /^light\.~?\w+$/.test(l) && !lost(l)))], level: int(c.mood?.level, 10, 100, MOOD.level), flash: c.mood?.flash !== false },
+    door: { on: door.on === true, camera: isCamera(door.camera) ? door.camera : '', ring: entity(door.ring, 'event|binary_sensor'), person: entity(door.person, 'binary_sensor'), sound: door.sound !== false },
+    today: { on: today.on !== false, todo: entity(today.todo, 'todo'), skip: (Array.isArray(today.skip) ? today.skip : []).filter((x) => entity(x, 'calendar')) },
+    packages: cleanPackages(c.packages),
     groups,
     pages: c.pages.map((p, i) => {
       let id = String(p.id || `page${i}`);
@@ -118,6 +123,28 @@ function addPet(c) {
   home.rows++;
   home.keys[(home.rows - 1) * home.columns] = pet(home.columns);
 }
+// A row on Home for the day ahead and packages. The place beside them is kept for the front door, once one is found.
+function addToday(c) {
+  if (c.added.includes('today')) return;
+  c.added.push('today');
+  const home = c.pages.find((p) => p.header === 'home');
+  if (!home || home.rows >= 8 || c.pages.some((p) => Object.values(p.keys).some((k) => ['today', 'packages'].includes(k.show?.type)))) return;
+  const first = home.rows++ * home.columns;
+  home.keys[first] = { label: '', icon: 'calendar', action: null, show: { type: 'today' } };
+  home.keys[first + 1] = { label: '', icon: 'package', action: null, show: { type: 'packages' } };
+}
+// The doorbell that Home Assistant turned out to have. Done once, so a person's own choice stays.
+function withDoor(c, found) {
+  const next = structuredClone(c);
+  next.added.push('door');
+  if (next.door.camera || next.door.ring) return next;
+  next.door = { ...next.door, ...found, on: true };
+  for (const p of next.pages) {
+    const at = Number(Object.keys(p.keys).find((s) => p.keys[s].show?.type === 'packages')) + 1;
+    if (at && at % p.columns && !p.keys[at]) { p.keys[at] = { label: 'Front door', icon: 'video', action: null, show: { type: 'camera' } }; break; }
+  }
+  return next;
+}
 // Pages that came with a later release.
 function addNewPages(c) {
   const before = c.added.length;
@@ -129,6 +156,7 @@ function addNewPages(c) {
   join(c, BOARD_PAGE, c.pages.length);
   addFly(c);
   addPet(c);
+  addToday(c);
   return c.added.length === before ? c : clean(c);
 }
 
@@ -178,4 +206,4 @@ class Store {
     return clean(JSON.parse(fs.readFileSync(path.join(this.backups, name), 'utf8')));
   }
 }
-module.exports = { Store, clean, withDiscord, addFly, addPet, PRIVATE };
+module.exports = { Store, clean, withDiscord, withDoor, addFly, addPet, addToday, PRIVATE };

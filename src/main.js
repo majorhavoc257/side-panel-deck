@@ -1,12 +1,14 @@
 const log = require('./lib/log');
-const { app, BrowserWindow, Tray, Menu, ipcMain, screen, dialog, safeStorage, nativeImage, session, desktopCapturer } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, screen, dialog, safeStorage, nativeImage, session, desktopCapturer, powerMonitor } = require('electron');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('./lib/win32');
-const { Store, clean, withDiscord, PRIVATE } = require('./lib/store');
+const { Store, clean, withDiscord, withDoor, PRIVATE } = require('./lib/store');
 const { APP_PICKS } = require('./lib/defaults');
 const { clips, clip } = require('./lib/board');
+const { isCamera, carrier } = require('./lib/house');
+const { House } = require('./lib/house-link');
 const { HomeAssistant } = require('./lib/homeassistant');
 const { Sim } = require('./lib/sim');
 const { Fenix } = require('./lib/fenix');
@@ -61,11 +63,12 @@ const pc = new Pc();
 const landings = new Landings(app.getPath('userData'));
 const flight = new Flight();
 const mood = new Mood(ha);
+const house = new House(ha, app.getPath('userData'));
 let config, deck, editor, tray, music, quitting = false;
 const updater = new Updater({ dir: app.getPath('userData'), version, electron: process.versions.electron });
 let lastTouch = Date.now();
 const status = { update: updater.state, audio: null, mic: null, media: null, ha: { status: 'off', message: '' }, entities: {}, sim: { connected: false, values: {} }, fenix: { ready: false, values: {}, mcdu: null }, ecam: null, page: null,
-  pc: { apps: [], outputs: [], stats: null, gpu: null, front: null }, discord: discord.state, rooms: [], weather: null, readings: {}, landing: landings.list.at(-1) || null, flight: flight.state, route: null };
+  pc: { apps: [], outputs: [], stats: null, gpu: null, front: null }, discord: discord.state, rooms: [], weather: null, readings: {}, landing: landings.list.at(-1) || null, flight: flight.state, route: null, day: house.day };
 
 /* ---- Windows ---- */
 
@@ -225,6 +228,37 @@ function watchHome() {
   for (const id of Object.keys(status.readings)) if (!sensors.includes(id)) delete status.readings[id];
   ha.watch({ sensors, weather: config.ha.weather });
 }
+
+/* ---- The front door, the day ahead and packages ---- */
+
+function startHouse() {
+  house.on('day', (day) => push({ day }));
+  house.on('door', (news) => { showDeck(); deck.webContents.send('door', news); });
+  house.on('found', (door) => { if (config.added.includes('door')) return; saveConfig(withDoor(config, door)); editor?.webContents.send('changed', config); });
+  house.on('stream', (news) => deck.webContents.send('stream', news));
+  house.configure(config.door, config.today);
+  setInterval(() => { if (config.today.on && !status.sim.connected && house.morning(powerMonitor.getSystemIdleTime())) deck.webContents.send('morning'); }, 10000);
+}
+// What the deck and the editor may ask for.
+const atHome = {
+  sources: () => house.sources(),
+  snap: async (id) => ({ data: await ha.snapshot(isCamera(id) ? id : '') }),
+  stream: (id) => house.streaming(id),
+  offer: (o) => house.offer(o),
+  candidate: (c) => house.candidate(c),
+  hang: (id) => house.hang(id),
+  refresh: () => { house.refresh(); },
+  done: (uid) => { lastTouch = Date.now(); return house.done(uid); },
+  got: (id) => { lastTouch = Date.now(); saveConfig({ ...config, packages: config.packages.filter((p) => p.id !== id) }); editor?.webContents.send('changed', config); },
+  track: (id) => {
+    lastTouch = Date.now();
+    const p = config.packages.find((x) => x.id === id), { url } = carrier(p?.number);
+    if (!url) throw new Error('This package has no tracking number.');
+    return apps.open(url).then(() => ({}));
+  },
+  ring: () => { if (!config.door.camera) throw new Error('Pick a camera first.'); showDeck(); deck.webContents.send('door', { camera: config.door.camera, why: 'test' }); },
+  morning: () => { showDeck(); deck.webContents.send('morning'); },
+};
 
 /* ---- What buttons do ---- */
 
@@ -478,6 +512,7 @@ function saveConfig(next) {
   link.set(config.link);
   ha.setGroups(config.groups);
   mood.configure(config.mood);
+  house.configure(config.door, config.today);
   watchHome(); watchPc();
   placeDeck();
   broadcast('config', config);
@@ -672,6 +707,10 @@ function wire() {
     if (!Object.hasOwn(flightMap, what)) return {};
     try { return (await flightMap[what](value)) || {}; } catch (e) { console.warn('flight:', e.message); return { error: e.message }; }
   });
+  ipcMain.handle('house', async (_e, { what, value }) => {
+    if (!Object.hasOwn(atHome, what)) return {};
+    try { return (await atHome[what](value)) || {}; } catch (e) { if (what !== 'snap') console.warn('home:', e.message); return { error: e.message }; }
+  });
   ipcMain.on('person', (_e, { id, ...how }) => { lastTouch = Date.now(); discord.tune(id, how).catch((e) => fail('discord', e)); });
   ipcMain.handle('face', (_e, who) => face(who || {}));
   ipcMain.on('preview-saver', () => { showDeck(); deck.webContents.send('saver'); });
@@ -736,6 +775,7 @@ app.whenReady().then(() => {
   ha.on('reading', (readings) => { Object.assign(status.readings, readings); broadcast('status', { readings: status.readings }); });
   ha.setGroups(config.groups);
   mood.configure(config.mood);
+  startHouse();
   watchHome();
   ha.configure(config.ha.url, readToken());
 
@@ -781,5 +821,5 @@ app.on('before-quit', (e) => {
     Promise.race([mood.stop(), new Promise((r) => setTimeout(r, 3000))]).catch(() => {}).then(() => app.quit());
     return;
   }
-  quitting = true; releaseAll(); music?.stop(); pc.stop(); discord.stop(); ha.disconnect(); fenix.detach(); ecam.watch(false); sim.stop(); link.stop();
+  quitting = true; house.stop(); releaseAll(); music?.stop(); pc.stop(); discord.stop(); ha.disconnect(); fenix.detach(); ecam.watch(false); sim.stop(); link.stop();
 });

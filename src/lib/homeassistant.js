@@ -2,7 +2,7 @@ const { EventEmitter } = require('events');
 
 const DOMAINS = ['light', 'switch', 'scene', 'script', 'fan', 'input_boolean', 'media_player', 'cover', 'automation'];
 const slim = (s) => ({ name: s.attributes?.friendly_name || s.entity_id, state: s.state, brightness: s.attributes?.brightness ?? null, color: s.attributes?.rgb_color ?? null });
-const EXTRAS = /^(sensor|binary_sensor|weather|climate|person|counter|input_number|number|sun)\./; // things a button can show but not switch
+const EXTRAS = /^(sensor|binary_sensor|weather|climate|person|counter|input_number|number|sun|event|calendar|camera|todo)\./; // things a button can show but not switch
 const COLOR_MODES = ['hs', 'xy', 'rgb', 'rgbw', 'rgbww'];
 const SLOT = 15 * 60000, SLOTS = 48; // sensor history: a value per quarter hour, for 12 hours
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.round(Number(v) || 0)));
@@ -21,6 +21,7 @@ class HomeAssistant extends EventEmitter {
     this.extras = {}; // full state of sensors and weather
     this.wanted = { sensors: [], weather: '' }; // what the deck shows of them
     this.feeds = new Map(); // subscription id -> what to do with its events
+    this.forecasts = new Set(); // the feeds that belong to the weather
     this.status = 'off';
     this.pending = new Map();
     this.nextId = 1;
@@ -45,7 +46,7 @@ class HomeAssistant extends EventEmitter {
     const ws = this.ws; this.ws = null;
     if (ws) ws.close();
     for (const { reject } of this.pending.values()) reject(new Error('Home Assistant is not connected'));
-    this.pending.clear(); this.feeds.clear(); this.followed = '';
+    this.pending.clear(); this.feeds.clear(); this.forecasts.clear(); this.followed = '';
   }
 
   connect() {
@@ -93,9 +94,9 @@ class HomeAssistant extends EventEmitter {
       if (p) msg.success === false ? p.reject(new Error(msg.error?.message || 'Home Assistant refused')) : p.resolve(msg.result);
     } else if (msg.type === 'event' && this.feeds.has(msg.id)) this.feeds.get(msg.id)(msg.event);
     else if (msg.type === 'event') {
-      const { entity_id: id, new_state: state } = msg.event.data;
+      const { entity_id: id, new_state: state, old_state: old } = msg.event.data;
       if (/^(light|number|select)\./.test(id)) { if (state) this.raw[id] = state; else delete this.raw[id]; this.emit('light', id); }
-      if (EXTRAS.test(id)) { if (state) this.extras[id] = state; else delete this.extras[id]; this.extraChanged(id); }
+      if (EXTRAS.test(id)) { if (state) this.extras[id] = state; else delete this.extras[id]; this.extraChanged(id); this.emit('extra', id, state, old); }
       if (!DOMAINS.includes(id.split('.')[0])) return;
       const next = state ? slim(state) : null;
       if (JSON.stringify(next) === JSON.stringify(this.entities[id] ?? null)) return;
@@ -175,7 +176,7 @@ class HomeAssistant extends EventEmitter {
 
   // Everything a sensor button could show, for the editor.
   sensors() {
-    return Object.values(this.extras).filter((s) => !/^(weather|sun)\./.test(s.entity_id))
+    return Object.values(this.extras).filter((s) => !/^(weather|sun|event|calendar|camera|todo)\./.test(s.entity_id))
       .map((s) => ({ id: s.entity_id, name: s.attributes?.friendly_name || s.entity_id, state: s.state, unit: s.attributes?.unit_of_measurement || '' }));
   }
   weathers() { return Object.values(this.extras).filter((s) => s.entity_id.startsWith('weather.')).map((s) => ({ id: s.entity_id, name: s.attributes?.friendly_name || s.entity_id })); }
@@ -188,15 +189,45 @@ class HomeAssistant extends EventEmitter {
     const id = this.extras[weather] ? weather : Object.keys(this.extras).filter((e) => e.startsWith('weather.')).sort()[0] || '';
     if (this.followed === id) return;
     this.followed = id; this.forecast = {};
-    for (const sub of this.feeds.keys()) this.request({ type: 'unsubscribe_events', subscription: sub }).catch(() => {});
-    this.feeds.clear();
+    for (const sub of this.forecasts) this.unfollow(sub);
+    this.forecasts.clear();
     this.emit('weather', this.weather());
     if (!id) return;
     for (const kind of ['daily', 'hourly']) { // a provider without one of them refuses it, which is fine
       let sub;
-      this.request({ type: 'weather/subscribe_forecast', entity_id: id, forecast_type: kind }, (n) => { sub = n; this.feeds.set(n, (e) => { this.forecast[kind] = (e.forecast || []).slice(0, 12); this.emit('weather', this.weather()); }); })
-        .catch(() => this.feeds.delete(sub));
+      this.request({ type: 'weather/subscribe_forecast', entity_id: id, forecast_type: kind }, (n) => { sub = n; this.forecasts.add(n); this.feeds.set(n, (e) => { this.forecast[kind] = (e.forecast || []).slice(0, 12); this.emit('weather', this.weather()); }); })
+        .catch(() => { this.feeds.delete(sub); this.forecasts.delete(sub); });
     }
+  }
+  // Asks for something that keeps sending news. Gives back its number, for unfollow().
+  async follow(msg, hear) {
+    let sub;
+    try { await this.request(msg, (n) => { sub = n; this.feeds.set(n, hear); }); return sub; } catch (e) { this.feeds.delete(sub); throw e; }
+  }
+  unfollow(sub) {
+    if (this.feeds.delete(sub)) this.request({ type: 'unsubscribe_events', subscription: sub }).catch(() => {});
+  }
+
+  /* ---- Cameras, calendars and lists ---- */
+
+  // Entities of the given kinds, by name.
+  list(...kinds) {
+    return Object.values(this.extras).filter((s) => kinds.includes(s.entity_id.split('.')[0]))
+      .map((s) => ({ id: s.entity_id, name: s.attributes?.friendly_name || s.entity_id, state: s.state, kind: s.attributes?.device_class || '', gone: s.state === 'unavailable' })).sort((a, b) => a.name.localeCompare(b.name));
+  }
+  // One picture. The token goes only to the address the person entered.
+  async snapshot(camera) {
+    if (this.status !== 'connected') throw new Error('Home Assistant is not connected');
+    if (!this.extras[camera]) throw new Error('That camera is gone from Home Assistant');
+    const r = await fetch(new URL(`/api/camera_proxy/${camera}`, this.url), { headers: { authorization: `Bearer ${this.token}` }, redirect: 'error', signal: AbortSignal.timeout(10000) });
+    if (!r.ok) throw new Error('This camera is not sending pictures right now');
+    const data = Buffer.from(await r.arrayBuffer());
+    if (!data.length || data.length > 20e6) throw new Error('This camera is not sending pictures right now');
+    return data;
+  }
+  async events(calendar, from, to) {
+    const r = await this.request({ type: 'call_service', domain: 'calendar', service: 'get_events', service_data: { start_date_time: from.toISOString(), end_date_time: to.toISOString() }, target: { entity_id: calendar }, return_response: true });
+    return r?.response || {};
   }
   extraChanged(id) {
     if (id === this.followed) this.emit('weather', this.weather());

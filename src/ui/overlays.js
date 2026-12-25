@@ -3,7 +3,7 @@
 /* ---- A sheet over the page ---- */
 
 const sheetEl = document.querySelector('#sheet');
-let sheet = null; // { kind, tick, timer }
+let sheet = null; // { kind, tick, timer, end }
 function openSheet(kind, title, body, { tick, closeAfter } = {}) {
   closeSheet();
   sheet = { kind, tick };
@@ -15,7 +15,7 @@ function openSheet(kind, title, body, { tick, closeAfter } = {}) {
   if (motion() !== 'off') sheetEl.animate([{ opacity: 0, transform: 'translateY(6vw)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2, 1, .3, 1)' });
   if (closeAfter) sheet.timer = setTimeout(closeSheet, closeAfter);
 }
-function closeSheet() { if (!sheet) return; clearTimeout(sheet.timer); sheet = null; sheetEl.hidden = true; sheetEl.replaceChildren(); }
+function closeSheet() { if (!sheet) return; clearTimeout(sheet.timer); const { end } = sheet; sheet = null; end?.(); sheetEl.hidden = true; sheetEl.replaceChildren(); }
 sheetEl.addEventListener('pointerdown', () => { if (sheet) clearTimeout(sheet.timer); }); // someone is reading it
 
 /* ---- Lyrics ---- */

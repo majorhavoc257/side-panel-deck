@@ -53,6 +53,15 @@ THE DECK PET
 It lives on Home. It dances to your music, flies when you do, naps after five quiet minutes, and likes to be tapped. Type a
 label on its tile to give it a name. You can move it, or delete it, like any other tile.
 
+THE FRONT DOOR, YOUR DAY AND PACKAGES
+All three live on Home and are set up under Settings > Today.
+Front door: when someone rings, the camera pops up on the deck and the deck rings. If Home Assistant has one doorbell with a
+camera, it is chosen for you. Video is smooth when Home Assistant can stream the camera, otherwise you get still pictures. For a
+UniFi camera, turn on RTSPS for it in UniFi Protect.
+Your day: the first time you sit down in the morning, the deck shows the weather, your calendar, your to-do list and packages.
+Calendars and lists come from Home Assistant. Tap a to-do to tick it off there.
+Packages: type in a name, a tracking number and the day you expect it. Tap one on the deck to open its tracking page.
+
 CONNECT THE LIGHTS
 In Home Assistant open your profile, then Security, and create a long-lived access
 token. Paste it into Settings in the deck editor and click Connect. It is stored
