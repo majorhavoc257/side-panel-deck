@@ -80,3 +80,4 @@ input[type=color] { padding: 3px; height: 38px; width: 56px; cursor: pointer; } 
 @media (max-width: 1300px) { body { grid-template-columns: 150px 220px minmax(260px, 1fr) minmax(380px, 440px); } .items { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 .todo { display: grid; grid-template-columns: 26px 1fr; gap: 10px; line-height: 1.45; } .todo > b { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: var(--field); } .todo > div { display: grid; gap: 8px; }
+.seg[role=tablist] { flex-wrap: wrap; } .seg[role=tablist] button { flex: 1 0 auto; }

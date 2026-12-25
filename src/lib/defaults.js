@@ -19,6 +19,8 @@ const SAVER = { after: 15, style: 'cover' };
 // The room follows the flight. Off until someone picks their lights.
 const MOOD = { on: false, lights: [], level: 80, flash: true };
 const SOUNDS = { taps: false, volume: 40 };
+// The soundboard. dir is a folder with the person's own clips; discord lets a call hear them, which needs a virtual cable.
+const BOARD = { dir: '', starters: true, discord: true, level: 70, call: 70 };
 const UPDATE = { repo: require('../../package.json').updateFrom || '', auto: true };
 
 // First of these found in the Start menu fill the bottom of the Media page.
@@ -36,6 +38,7 @@ function defaults() {
     look: { ...LOOK },
     saver: { ...SAVER },
     sounds: { ...SOUNDS },
+    board: { ...BOARD },
     update: { ...UPDATE },
     ha: { url: '' },
     groups: [],
@@ -72,6 +75,8 @@ const HOME_PAGE = { id: 'home', name: 'Home', icon: 'house', header: 'home', col
 ]) };
 const MIXER_PAGE = { id: 'mixer', name: 'Mixer', icon: 'sliders-vertical', header: 'mixer', columns: 3, rows: 6, fader: { type: 'volume' }, keys: {} };
 const MAP_PAGE = { id: 'map', name: 'Map', icon: 'map', header: 'map', columns: 3, rows: 6, fader: { type: 'volume' }, keys: {} };
+// Opened from the Discord and Mixer pages, so it takes no tab.
+const BOARD_PAGE = { id: 'board', name: 'Sounds', icon: 'megaphone', header: 'board', hidden: true, columns: 3, rows: 6, fader: { type: 'volume' }, keys: {} };
 // Joins the deck once Discord is connected.
 const DISCORD_PAGE = { id: 'discord', name: 'Discord', icon: 'headset', header: 'discord', columns: 3, rows: 6, fader: { type: 'volume' }, keys: {} };
 const PC_PAGE = { id: 'pc', name: 'PC', icon: 'monitor', header: 'clock', hidden: true, columns: 3, rows: 5, fader: { type: 'volume' }, keys: lay([
@@ -82,4 +87,4 @@ const PC_PAGE = { id: 'pc', name: 'PC', icon: 'monitor', header: 'clock', hidden
   system('Restart', 'refresh-cw', 'restart'), system('Shut down', 'power', 'shutdown'), key('Back', 'corner-up-left', { type: 'page', page: '~back' }),
 ]) };
 
-module.exports = { A320_PAGE, HOME_PAGE, MIXER_PAGE, MAP_PAGE, DISCORD_PAGE, PC_PAGE, defaults, MOOD, THEME, VISUAL, LOOK, SAVER, SOUNDS, UPDATE, APP_PICKS };
+module.exports = { A320_PAGE, HOME_PAGE, MIXER_PAGE, MAP_PAGE, DISCORD_PAGE, BOARD_PAGE, PC_PAGE, defaults, MOOD, BOARD, THEME, VISUAL, LOOK, SAVER, SOUNDS, UPDATE, APP_PICKS };

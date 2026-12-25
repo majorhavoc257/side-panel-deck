@@ -43,6 +43,16 @@ only change what you hear. The deck talks to the Discord app on this PC, and get
 To see Discord's notifications slide in on the deck, tick "Show Discord notifications on the deck" in the same place. Discord asks
 you once more for permission. You can hide the text and show only who wrote. Messages are shown and then forgotten.
 
+THE SOUNDBOARD
+Open it with "Sounds" on the Discord page or "Soundboard" on the Mixer page. Tap a pad to play it, tap again to stop. Put your
+own clips in a folder and pick it under Settings > Soundboard. To let a Discord call hear them, install the free VB-CABLE from
+vb-audio.com. While a sound plays, the deck points Discord at that cable, sends your voice and the sound through it, and then
+gives Discord your microphone back. The sounds that come with the deck were made for it by scripts/make-sounds.py.
+
+THE DECK PET
+It lives on Home. It dances to your music, flies when you do, naps after five quiet minutes, and likes to be tapped. Type a
+label on its tile to give it a name. You can move it, or delete it, like any other tile.
+
 CONNECT THE LIGHTS
 In Home Assistant open your profile, then Security, and create a long-lived access
 token. Paste it into Settings in the deck editor and click Connect. It is stored

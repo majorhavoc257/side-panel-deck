@@ -41,10 +41,10 @@ function buildMixer(page) {
   const el = document.createElement('section');
   el.className = 'page mixer-page'; el.dataset.id = page.id;
   const outs = h('div', { class: 'outs' }), rows = h('div', { class: 'rows' }), empty = h('p', { class: 'none' }, 'Programs show up here once they play sound.');
-  const list = scroller(rows, empty);
-  el.append(h('div', { class: 'mixhead' }, h('span', {}, 'Play sound on')), outs, list);
+  const list = scroller(rows, empty), board = h('button', { class: 'chip', onclick: openBoard }, 'Soundboard');
+  el.append(h('div', { class: 'mixhead' }, h('span', {}, 'Play sound on'), board), outs, list);
   el.insertAdjacentHTML('beforeend', editButton());
-  for (const t of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) for (const box of [outs, list]) box.addEventListener(t, (e) => e.stopPropagation()); // the page swipe belongs to the rest
+  for (const t of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) for (const box of [outs, list, board]) box.addEventListener(t, (e) => e.stopPropagation()); // the page swipe belongs to the rest
   const strips = new Map();
 
   function strip(app) {

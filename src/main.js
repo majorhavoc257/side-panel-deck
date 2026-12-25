@@ -6,6 +6,7 @@ const fs = require('fs');
 const os = require('./lib/win32');
 const { Store, clean, withDiscord, PRIVATE } = require('./lib/store');
 const { APP_PICKS } = require('./lib/defaults');
+const { clips, clip } = require('./lib/board');
 const { HomeAssistant } = require('./lib/homeassistant');
 const { Sim } = require('./lib/sim');
 const { Fenix } = require('./lib/fenix');
@@ -461,6 +462,7 @@ const discordSetup = {
     config.discord.notes = on === true; saveConfig(config);
   },
   read: (channel) => discord.read(channel),
+  lend: (seconds) => discord.lend(Math.min(90, Number(seconds) || 0)),
   forget: () => { discord.forget(); discord.configure(config.discord.id); },
   servers: () => discord.servers(),
   rooms: (server) => discord.rooms(server),
@@ -655,6 +657,15 @@ function wire() {
   ipcMain.handle('discord', async (_e, { what, value }) => {
     if (!Object.hasOwn(discordSetup, what)) return {};
     try { return { list: await discordSetup[what](value) }; } catch (e) { console.warn('discord:', e.message); return { error: e.message }; }
+  });
+  ipcMain.handle('board', async (_e, { what, value }) => {
+    try {
+      if (what === 'list') return { clips: clips(config.board) };
+      if (what === 'clip') { lastTouch = Date.now(); return { data: clip(config.board, String(value)) }; }
+      if (what === 'cable') { apps.open('https://vb-audio.com/Cable/'); return {}; }
+      if (what === 'folder') { const r = await dialog.showOpenDialog(editor, { properties: ['openDirectory'] }); return r.canceled ? {} : { dir: r.filePaths[0], count: clips({ dir: r.filePaths[0] }).length }; }
+      return {};
+    } catch (e) { console.warn('soundboard:', e.message); return { error: e.message }; }
   });
   ipcMain.handle('flight', async (_e, { what, value }) => {
     lastTouch = Date.now();

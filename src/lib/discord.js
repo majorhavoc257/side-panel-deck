@@ -39,7 +39,7 @@ class Discord extends EventEmitter {
   }
   stop() { this.stopped = true; clearTimeout(this.again); this.drop(new Error('Discord was disconnected')); }
   drop(error) {
-    const socket = this.socket; this.socket = null; this.seat = null;
+    const socket = this.socket; this.socket = null; this.seat = null; this.lent = null; clearTimeout(this.lentTimer);
     for (const { fail } of this.waiting.values()) fail(error);
     this.waiting.clear();
     socket?.destroy();
@@ -226,6 +226,33 @@ class Discord extends EventEmitter {
         await this.ask('SELECT_VOICE_CHANNEL', { channel_id: channel, force: true }, { wait: 20000 }); return;
       default: throw new Error('Discord cannot do that');
     }
+  }
+  // Lets a call hear the soundboard: Discord listens to the virtual cable for a while instead of the microphone, and the
+  // deck plays both into it. Returns the microphone to mix in, which is empty when Discord was on the cable already.
+  // 0 seconds gives the microphone back. So does the timer, and Discord itself when the deck goes away.
+  lend(seconds) { return (this.lending = (this.lending || Promise.resolve()).catch(() => {}).then(() => this.lendNow(seconds))); }
+  async lendNow(seconds) {
+    clearTimeout(this.lentTimer);
+    if (!(seconds > 0)) {
+      const back = this.lent?.back; this.lent = null;
+      if (back && this.socket) await this.ask('SET_VOICE_SETTINGS', back);
+      return null;
+    }
+    this.need();
+    if (!this.lent) {
+      const s = await this.ask('GET_VOICE_SETTINGS'), all = s.input?.available_devices || [], cable = all.find((d) => /cable output/i.test(d.name)), now = s.input?.device_id;
+      if (!cable) throw new Error('Discord does not see the virtual cable yet. Restart Discord and try again.');
+      if (cable.id === now) this.lent = { mic: '' };
+      else {
+        // Noise suppression would take most clips for noise.
+        const clean = { echo_cancellation: false, noise_suppression: false, automatic_gain_control: false };
+        const back = { input: { device_id: now }, ...Object.fromEntries(Object.keys(clean).filter((k) => typeof s[k] === 'boolean').map((k) => [k, s[k]])) };
+        await this.ask('SET_VOICE_SETTINGS', { input: { device_id: cable.id }, ...clean });
+        this.lent = { mic: now === 'default' ? 'default' : all.find((d) => d.id === now)?.name || 'default', back };
+      }
+    }
+    this.lentTimer = setTimeout(() => this.lend(0).catch((e) => console.warn('discord microphone:', e.message)), seconds * 1000);
+    return { mic: this.lent.mic };
   }
   // Shows a text channel in the Discord window.
   async read(channel) { this.need(); if (isId(channel)) await this.ask('SELECT_TEXT_CHANNEL', { channel_id: channel }); }

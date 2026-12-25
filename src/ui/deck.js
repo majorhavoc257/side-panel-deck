@@ -25,6 +25,7 @@ function buildPage(page) {
   if (page.header === 'mixer') return buildMixer(page);
   if (page.header === 'discord') return buildDiscord(page);
   if (page.header === 'map') return buildMap(page);
+  if (page.header === 'board') return buildBoard(page);
   const el = document.createElement('section');
   el.className = 'page';
   el.dataset.id = page.id;
@@ -313,6 +314,7 @@ function paint() {
   if (view.cockpit) { view.cockpit.paint(); return; }
   if (view.mixer) view.mixer.paint();
   if (view.discord) view.discord.paint();
+  if (view.board) view.board.paint();
   if (view.map) view.map.paint();
   document.body.classList.toggle('playing', !!status.media?.playing);
   document.body.classList.toggle('tinted', config.look.albumTint);
@@ -444,6 +446,7 @@ function pressed(t, key) { // what a tap does
   if (key.action) { api.key(t.page, t.slot, 'tap'); return; }
   if (type === 'song') api.act({ type: 'media', key: 'MediaPlay' });
   if (type === 'landing') openLandings();
+  if (type === 'pet') petTap();
   if (type === 'weather') openForecast();
   if (type === 'voice') { const p = config.pages.find((x) => x.header === 'discord'); if (p) show(p.id); else notice('Add a Discord page in the editor first.'); }
 }

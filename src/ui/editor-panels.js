@@ -274,7 +274,7 @@ function lightList(g, all, none = 'Pick at least one light. An empty group is no
 
 /* ---- Settings ---- */
 
-const SETTINGS = { look: ['Look', lookSettings], music: ['Music', musicSettings], idle: ['Idle and sounds', idleSettings], home: ['Home', homeSettings], flight: ['Flight', flightSettings], discord: ['Discord', discordSettings], app: ['App', appSettings] };
+const SETTINGS = { look: ['Look', lookSettings], music: ['Music', musicSettings], idle: ['Idle and sounds', idleSettings], board: ['Soundboard', boardSettings], home: ['Home', homeSettings], flight: ['Flight', flightSettings], discord: ['Discord', discordSettings], app: ['App', appSettings] };
 let settingsTab = 'look';
 const settingsPanel = () => [h('div', { class: 'seg', role: 'tablist' }, ...Object.entries(SETTINGS).map(([id, [name]]) => h('button', { type: 'button', role: 'tab', 'aria-selected': id === settingsTab, onclick: () => { settingsTab = id; panel.scrollTop = 0; draw(); } }, name))), ...SETTINGS[settingsTab][1]()];
 
@@ -311,6 +311,21 @@ function idleSettings() {
       field('Style', select([['cover', 'Album cover and clock'], ['clock', 'Clock'], ['visualizer', 'Clock and visualizer']], config.saver.style, (v) => { config.saver.style = v; })), say('Touch the screen to wake it. It stays off while Flight Simulator is open.'),
       h('div', { class: 'row' }, btn('Preview on the deck', async () => { await saveNow(); api.previewSaver(); }, '', 'eye'))),
     section('Tap sounds', check('Click when a button is touched', config.sounds.taps, (v) => { config.sounds.taps = v; }), slider('Loudness', config.sounds, 'volume', 0, 100, '%')),
+  ];
+}
+function boardSettings() {
+  const b = config.board, cable = h('p', { class: 'msg' }, 'Looking for the virtual cable…');
+  const step = (n, text, button) => h('div', { class: 'todo' }, h('b', {}, String(n)), h('div', {}, text, button || ''));
+  navigator.mediaDevices.enumerateDevices().then((all) => { const found = all.some((d) => d.kind === 'audiooutput' && /cable input/i.test(d.label)); cable.textContent = found ? 'The virtual cable is installed. Join a call and tap a sound.' : 'No virtual cable found on this PC yet.'; cable.className = `msg ${found ? 'good' : ''}`; }).catch(() => {});
+  return [
+    section('Your sounds', say('Open the soundboard from the Discord or Mixer page. Put your clips in one folder and pick it here. Each one gets a pad named after its file. MP3, WAV, OGG, M4A, FLAC, AAC, OPUS and WEBM work.'),
+      h('div', { class: 'join' }, h('input', { readOnly: true, value: b.dir, placeholder: 'No folder yet', 'aria-label': 'Folder with sounds' }), btn('Pick a folder', async () => { const r = await api.board('folder'); if (r?.dir) { b.dir = r.dir; changed(true); await saveNow(); note(r.count ? `Found ${r.count} ${r.count === 1 ? 'sound' : 'sounds'}.` : 'There are no sounds in that folder yet.', r.count > 0); } })),
+      check('Show the sounds that came with the deck', b.starters, (on) => { b.starters = on; }), slider('Loudness on this PC', b, 'level', 0, 100, '%'), h('p', { class: 'msg', id: 'note' })),
+    section('In a Discord call', check('Let the call hear my sounds', b.discord, (on) => { b.discord = on; }, true), ...(!b.discord ? [] : [
+      say('Discord only listens to microphones, so this needs a free virtual cable from VB-Audio. While a sound plays, the deck switches Discord to the cable, sends your voice and the sound through it, and then switches your microphone back.'),
+      step(1, 'Download VB-CABLE, run its setup as administrator and restart the PC.', h('div', { class: 'row' }, btn('Open the page', () => api.board('cable'), '', 'globe'))),
+      step(2, 'Windows may switch your speakers or microphone to the cable afterwards. If so, set them back in Windows Settings, under Sound.'),
+      step(3, 'Connect Discord under the Discord tab here, if you have not yet.'), cable, slider('Loudness in the call', b, 'call', 0, 100, '%')])),
   ];
 }
 function homeSettings() {

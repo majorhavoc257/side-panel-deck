@@ -74,6 +74,7 @@ header.media:has(.prog) { flex-wrap: wrap; } .media .prog { width: 100%; padding
 /* More than four tabs */
 #tabs[hidden] { display: none; }
 #tabs.many { height: 14vw; } #tabs.many button { flex-direction: column; gap: 1vw; font-size: 2.8vw; } #tabs.many svg { width: 6vw; }
+#tabs:has(button:nth-child(8)) button { font-size: 2.6vw !important; }
 #tabs span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 @media (max-aspect-ratio: 45/100) { #tabs.many { height: 16.5vw; } #tabs.many button { font-size: 3.1vw; } }
 
@@ -174,3 +175,21 @@ header.media:has(.prog) { flex-wrap: wrap; } .media .prog { width: 100%; padding
 /* A message that slides in */
 #note { position: fixed; z-index: 9; left: 3vw; right: 3vw; top: 3vw; padding: 3.4vw; display: grid; grid-template-columns: 14vw minmax(0, 1fr); gap: 3.4vw; align-items: center; text-align: left; border-radius: 5vw; background: color-mix(in srgb, var(--bg) 82%, #7f93ff); box-shadow: 0 0 0 .2vw #ffffff2e, 0 3vw 10vw #000b; touch-action: none; }
 #note[hidden] { display: none; } #note i { width: 14vw; height: 14vw; border-radius: 50%; display: grid; place-items: center; background: #5865f2 center/cover; color: #fff; } #note i svg { width: 7vw; } #note b { display: block; font-size: 4.2vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #note span span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; margin-top: .8vw; font-size: 4vw; line-height: 1.35; color: #ffffffd0; }
+
+/* Soundboard */
+.mixhead { justify-content: space-between; padding-right: 14vw; } .mixhead .chip { padding: 1.8vw 3.6vw; border-radius: 9vw; background: #ffffff1f; color: var(--legend, #fff); font-size: 3.5vw; }
+.boardhead { flex: none; display: flex; align-items: center; } .boardhead .callhead { flex: 1; min-width: 0; } .boardhead .back { margin: 0; } .boardhead .back[hidden] { display: none; }
+.pads { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2vw; }
+.pad { position: relative; overflow: hidden; height: 29vw; padding: 3vw; display: grid; align-items: end; text-align: left; font-size: 4vw; font-weight: 700; line-height: 1.15; border-radius: calc(var(--round, 1.8) * 1.1vw); background: color-mix(in srgb, var(--pad) 26%, #11161c); box-shadow: inset 0 1.2vw 0 var(--pad); transition: transform .1s; }
+.glass .pad { background: color-mix(in srgb, var(--pad) 24%, rgb(255 255 255 / var(--frost, 11%))); } .pad:active { transform: scale(.95); }
+.pad span { position: relative; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; } .pad u { position: absolute; inset: 0; background: var(--pad); opacity: 0; transform-origin: left; transform: scaleX(0); } .pad.on u { opacity: .55; }
+.boardfoot { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 2vw; } .boardfoot .go:disabled { opacity: .4; }
+
+/* The deck pet */
+.key.w-pet { padding: 0 0 calc(1.6 * var(--u)); gap: 0; justify-content: flex-end; }
+.key.w-pet .pet { width: 100%; height: auto; flex: 1; min-height: 0; overflow: visible; filter: none; stroke: none; fill: none; }
+.pet .shade { fill: #0005; } .pet .skin { fill: #35b6d6; } .pet .tail, .pet .wing { fill: #1f8fb4; } .pet .belly { fill: #e9f7f2; } .pet .scarf { fill: #ff6a4d; } .pet .scarf.end { fill: #e24e33; } .pet .beak { fill: #ffb42e; }
+.pet .legs path { stroke: #ffb42e; stroke-width: 3; stroke-linecap: round; } .pet.up .legs { display: none; }
+.pet .strap { stroke: #5a3a28; stroke-width: 5; } .pet .glass { fill: #f7fbff; stroke: #c98b4a; stroke-width: 3; } .pet .eye { fill: #14242c; } .pet .shine { fill: #fff; } .pet .lids { stroke: #14242c; stroke-width: 2.4; stroke-linecap: round; display: none; }
+.pet.shut .look { display: none; } .pet.shut .lids { display: block; } .pet .cans { display: none; } .pet.music .cans { display: block; } .pet .cans path { stroke: #2b2f45; stroke-width: 4; } .pet .cans rect { fill: #ff4f8b; }
+.pet .heart { fill: #ff6f91; } .pet .z { fill: #cfe6ff; font-weight: 700; } .pet .note { fill: #ffe08a; } .pet .bits text { text-anchor: middle; }

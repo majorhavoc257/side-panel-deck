@@ -1,12 +1,12 @@
 const fs = require('fs');
 const path = require('path');
-const { defaults, THEME, VISUAL, LOOK, SAVER, SOUNDS, UPDATE, MOOD, A320_PAGE, HOME_PAGE, MIXER_PAGE, MAP_PAGE, DISCORD_PAGE, PC_PAGE } = require('./defaults');
+const { defaults, THEME, VISUAL, LOOK, SAVER, SOUNDS, UPDATE, MOOD, BOARD, A320_PAGE, HOME_PAGE, MIXER_PAGE, MAP_PAGE, DISCORD_PAGE, BOARD_PAGE, PC_PAGE } = require('./defaults');
 
-const HEADERS = ['home', 'media', 'clock', 'sim', 'a320', 'mixer', 'discord', 'map'];
+const HEADERS = ['home', 'media', 'clock', 'sim', 'a320', 'mixer', 'discord', 'map', 'board'];
 // Settings that belong to this PC or this person. They stay out of layout files, and neither those nor Claude can change them.
-const PRIVATE = ['link', 'ha', 'discord', 'update', 'flight', 'mood', 'keepMouseOut', 'display'];
+const PRIVATE = ['link', 'ha', 'discord', 'update', 'flight', 'mood', 'board', 'keepMouseOut', 'display'];
 const SKINS = ['glass', 'midnight', 'neon', 'imperial', 'airbus'];
-const SHOWS = ['clock', 'weather', 'cpu', 'gpu', 'ram', 'net', 'sensor', 'timer', 'stopwatch', 'song', 'landing', 'voice'];
+const SHOWS = ['clock', 'weather', 'cpu', 'gpu', 'ram', 'net', 'sensor', 'timer', 'stopwatch', 'song', 'landing', 'voice', 'pet'];
 const isAction = (a) => !!a && typeof a === 'object' && typeof a.type === 'string';
 
 function cleanKey(k) {
@@ -29,7 +29,7 @@ function clean(c) {
   const int = (v, lo, hi, d) => (Number.isInteger(v) ? Math.min(hi, Math.max(lo, v)) : d);
   const hex = (v, d) => (/^#[0-9a-f]{6}$/i.test(v) ? v : d);
   const pick = (v, list, d) => (list.includes(v) ? v : d);
-  const v = { ...VISUAL, ...c.visual }, k = { ...LOOK, ...c.look }, saver = { ...SAVER, ...c.saver }, sounds = { ...SOUNDS, ...c.sounds };
+  const v = { ...VISUAL, ...c.visual }, k = { ...LOOK, ...c.look }, saver = { ...SAVER, ...c.saver }, sounds = { ...SOUNDS, ...c.sounds }, board = { ...BOARD, ...c.board };
   const seen = new Set();
   // Light groups. Their ids look like light.~x, which Home Assistant itself can never use.
   const groups = (Array.isArray(c.groups) ? c.groups : []).filter((g) => /^light\.~\w+$/.test(g?.id) && Array.isArray(g.members))
@@ -58,6 +58,7 @@ function clean(c) {
     },
     saver: { after: int(saver.after, 0, 240, SAVER.after), style: pick(saver.style, ['cover', 'clock', 'visualizer'], SAVER.style) },
     sounds: { taps: sounds.taps === true, volume: int(sounds.volume, 0, 100, SOUNDS.volume) },
+    board: { dir: typeof board.dir === 'string' ? board.dir : '', starters: board.starters !== false, discord: board.discord !== false, level: int(board.level, 0, 100, BOARD.level), call: int(board.call, 0, 100, BOARD.call) },
     update: { repo: typeof c.update?.repo === 'string' ? c.update.repo.trim() : UPDATE.repo, auto: c.update?.auto !== false },
     ha: { url: String(c.ha?.url || ''), weather: /^weather\.\w+$/.test(c.ha?.weather) ? c.ha.weather : '' },
     discord: { id: /^\d{15,22}$/.test(c.discord?.id) ? c.discord.id : '', notes: c.discord?.notes === true, words: c.discord?.words !== false },
@@ -104,6 +105,19 @@ function addFly(c) {
   home.rows++;
   home.keys[(home.rows - 1) * home.columns] = { label: 'Fly', icon: 'plane-takeoff', w: home.columns, action: { type: 'multi', scene: true, steps } };
 }
+// The deck pet moves in on Home: next to a Fly button that has the row to itself, or in a row of its own.
+function addPet(c) {
+  if (c.added.includes('pet')) return;
+  c.added.push('pet');
+  const home = c.pages.find((p) => p.header === 'home');
+  if (!home || c.pages.some((p) => Object.values(p.keys).some((k) => k.show?.type === 'pet'))) return;
+  const pet = (w) => ({ label: '', icon: 'bird', action: null, show: { type: 'pet' }, ...(w > 1 ? { w } : {}) });
+  const fly = Object.entries(home.keys).find(([slot, k]) => k.label === 'Fly' && k.action?.scene && k.w === home.columns && slot % home.columns === 0 && !k.h);
+  if (fly && home.columns > 2) { delete fly[1].w; home.keys[Number(fly[0]) + 1] = pet(home.columns - 1); return; }
+  if (home.rows >= 7) return;
+  home.rows++;
+  home.keys[(home.rows - 1) * home.columns] = pet(home.columns);
+}
 // Pages that came with a later release.
 function addNewPages(c) {
   const before = c.added.length;
@@ -112,7 +126,9 @@ function addNewPages(c) {
   join(c, MIXER_PAGE, after(c, 'media'));
   join(c, HOME_PAGE, 0);
   join(c, PC_PAGE, c.pages.length);
+  join(c, BOARD_PAGE, c.pages.length);
   addFly(c);
+  addPet(c);
   return c.added.length === before ? c : clean(c);
 }
 
@@ -162,4 +178,4 @@ class Store {
     return clean(JSON.parse(fs.readFileSync(path.join(this.backups, name), 'utf8')));
   }
 }
-module.exports = { Store, clean, withDiscord, addFly, PRIVATE };
+module.exports = { Store, clean, withDiscord, addFly, addPet, PRIVATE };

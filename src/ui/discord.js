@@ -10,7 +10,8 @@ function buildDiscord(page) {
   const big = (name, icon, what) => { const b = h('button', { class: `do ${what}`, onclick: act(what) }); b.innerHTML = svg(icon); b.append(h('span', {}, name)); return b; };
   const mute = big('Mute', 'mic', 'mute'), deaf = big('Deafen', 'headphones', 'deafen'), leave = big('Leave', 'log-out', 'leave');
   const servers = h('button', { class: 'do servers', onclick: () => { browsing = !browsing; server = null; load(); paint(); } }); servers.innerHTML = svg('layout-grid'); servers.append(h('span', {}, 'Servers'));
-  const doing = h('div', { class: 'doing' }, mute, deaf, leave, servers), rows = h('div', { class: 'rows' }), list_ = scroller(rows);
+  const sounds = h('button', { class: 'do', onclick: openBoard }); sounds.innerHTML = svg('megaphone'); sounds.append(h('span', {}, 'Sounds'));
+  const doing = h('div', { class: 'doing' }, mute, deaf, leave, servers, sounds), rows = h('div', { class: 'rows' }), list_ = scroller(rows);
   el.append(h('div', { class: 'callhead' }, title, note), doing, list_);
   el.insertAdjacentHTML('beforeend', editButton());
   for (const t of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) for (const box of [doing, list_]) box.addEventListener(t, (e) => e.stopPropagation());

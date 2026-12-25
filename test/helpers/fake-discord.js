@@ -6,7 +6,7 @@ const voice = (id, name, more = {}) => ({ user: { id, username: name, avatar: nu
 class FakeDiscord {
   constructor(pipe) {
     this.pipe = pipe; this.asked = []; this.good = 'access-1'; this.sockets = new Set();
-    this.settings = { mute: false, deaf: false };
+    this.settings = { mute: false, deaf: false, noise_suppression: true, echo_cancellation: true, automatic_gain_control: true, input: { device_id: 'mic-1', volume: 100, available_devices: [{ id: 'default', name: 'Default' }, { id: 'mic-1', name: 'Microphone (Desk Mic)' }, { id: 'cable-1', name: 'CABLE Output (VB-Audio Virtual Cable)' }] } };
     this.call = { id: '300000000000000001', guild_id: '300000000000000009', name: 'Flight deck', type: 2, voice_states: [voice('100000000000000001', 'Pilot'), voice('100000000000000002', 'Copilot', { volume: 80 }), voice('100000000000000003', 'Tower')] };
     this.guilds = [{ id: '300000000000000009', name: 'Hangar', icon_url: null }];
     this.rooms = [{ ...this.call, position: 2 }, { id: '300000000000000002', name: 'general', type: 0 }, { id: '300000000000000003', guild_id: '300000000000000009', name: 'Lounge', type: 2, position: 1, voice_states: [] }];
@@ -27,7 +27,7 @@ class FakeDiscord {
           else if (m.cmd === 'AUTHENTICATE') { if (m.args.access_token !== this.good) no(4009, 'Invalid token'); else { signedIn = true; say({ user: { id: '100000000000000001' } }); } }
           else if (!signedIn) no(4006, 'Not authenticated');
           else if (m.cmd === 'GET_VOICE_SETTINGS') say(this.settings);
-          else if (m.cmd === 'SET_VOICE_SETTINGS') { Object.assign(this.settings, m.args); say(this.settings); this.tell('VOICE_SETTINGS_UPDATE', this.settings); }
+          else if (m.cmd === 'SET_VOICE_SETTINGS') { Object.assign(this.settings, m.args, m.args.input ? { input: { ...this.settings.input, ...m.args.input } } : {}); say(this.settings); this.tell('VOICE_SETTINGS_UPDATE', this.settings); }
           else if (m.cmd === 'GET_SELECTED_VOICE_CHANNEL') say(this.call);
           else if (m.cmd === 'SELECT_VOICE_CHANNEL') { this.call = this.rooms.find((r) => r.id === m.args.channel_id) || null; say(this.call); this.tell('VOICE_CHANNEL_SELECT', { channel_id: m.args.channel_id }); }
           else if (m.cmd === 'GET_GUILDS') say({ guilds: this.guilds });

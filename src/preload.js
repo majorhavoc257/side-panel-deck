@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('api', {
   mixer: (change) => ipcRenderer.send('mixer', change),
   programIcon: (id) => ipcRenderer.invoke('program-icon', id),
   discord: (what, value) => ipcRenderer.invoke('discord', { what, value }),
+  board: (what, value) => ipcRenderer.invoke('board', { what, value }),
   flight: (what, value) => ipcRenderer.invoke('flight', { what, value }),
   person: (change) => ipcRenderer.send('person', change),
   face: (person) => ipcRenderer.invoke('face', person),
