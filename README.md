@@ -28,6 +28,10 @@ Spotify or Apple Music (Share, then Copy link). If a step fails, the deck shows 
 KEEP THE MOUSE OFF THE DECK
 In the deck editor open Settings, then App, and tick "Keep the mouse off the deck screen". Touch still works.
 
+TWO FINGERS
+On a page with buttons, put two fingers down and slide up or down for volume, swipe left or right to change the song, or hold
+still to mute and unmute. Turn it off under Settings > Idle and sounds. Three fingers are left to Windows.
+
 THE EDITOR
 Drag things from the list on the left onto the deck in the middle. Drag a button to move it, hold Ctrl to copy
 it, and pull its corner to make it bigger. Right-click for more. Undo is Ctrl+Z.
@@ -59,6 +63,8 @@ All three live on Home and are set up under Settings > Today.
 Front door: when someone rings, the camera pops up on the deck and the deck rings. If Home Assistant has one doorbell with a
 camera, it is chosen for you. Video is smooth when Home Assistant can stream the camera, otherwise you get still pictures. For a
 UniFi camera, turn on RTSPS for it in UniFi Protect.
+Camera wall: hold the camera tile on Home, or tap All cameras while watching one. Tap a camera to watch it, and Turn sideways to
+make it bigger.
 Your day: the first time you sit down in the morning, the deck shows the weather, your calendar, your to-do list and packages.
 Calendars and lists come from Home Assistant. Tap a to-do to tick it off there.
 Packages: type in a name, a tracking number and the day you expect it. Tap one on the deck to open its tracking page.

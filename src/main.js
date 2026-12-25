@@ -380,9 +380,10 @@ function onFader({ page, value }) {
   if (fader?.type === 'light') {
     mood.touched(fader.entity);
     (v ? ha.call(fader.entity, 'turn_on', { brightness_pct: v }) : ha.call(fader.entity, 'turn_off')).catch((e) => notice(e.message));
-  } else {
-    try { os.setLevel(os.OUTPUT, v); if (v && status.audio?.muted) os.setMute(os.OUTPUT, false); pollAudio(); } catch (e) { notice(e.message); }
-  }
+  } else setVolume(v);
+}
+function setVolume(v) {
+  try { os.setLevel(os.OUTPUT, v); if (v && status.audio?.muted) os.setMute(os.OUTPUT, false); pollAudio(); } catch (e) { notice(e.message); }
 }
 
 /* ---- Light card and groups ---- */
@@ -681,6 +682,7 @@ function wire() {
   ipcMain.on('fenix', (_e, a) => onFenixTouch(a));
   ipcMain.on('ecam', (_e, on) => ecam.watch(on === true && fenix.ready));
   ipcMain.on('fader', (_e, f) => onFader(f));
+  ipcMain.on('volume', (_e, v) => { lastTouch = Date.now(); if (Number.isFinite(v)) setVolume(Math.round(Math.min(100, Math.max(0, v)))); });
   ipcMain.handle('light', (_e, id) => { openLight = id || null; return id ? ha.card(id) : null; });
   ipcMain.on('adjust', (_e, { id, change: c }) => { lastTouch = Date.now(); mood.touched(id); if (c && typeof c === 'object') ha.adjust(id, c).catch((e) => fail('light', e)); });
   ipcMain.handle('group', (_e, g) => saveGroup(g));

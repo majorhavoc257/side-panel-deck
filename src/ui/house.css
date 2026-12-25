@@ -24,3 +24,18 @@
 .w-camera canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; opacity: 0; transition: opacity .4s; }
 .w-camera.seen canvas { opacity: 1; } .w-camera.seen .sky { display: none; }
 .w-camera.seen .label { position: absolute; left: 0; right: 0; bottom: 0; max-width: none; padding: calc(3 * var(--u)) calc(1.6 * var(--u)) calc(1.4 * var(--u)); color: #fff; text-align: center; background: linear-gradient(#0000, #000b); border-radius: inherit; }
+
+.film.side { aspect-ratio: 9 / 15.2; container-type: size; }
+.film.side canvas, .film.side video { inset: auto; left: 50%; top: 50%; width: 100cqh; height: 100cqw; transform: translate(-50%, -50%) rotate(90deg); }
+.chip.with { display: flex; align-items: center; justify-content: center; gap: 2vw; } .chip.with svg { width: 5.4vw; height: 5.4vw; flex: none; }
+.wall { display: grid; gap: 2.4vw; } .wall.two { grid-template-columns: 1fr 1fr; }
+.cam { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: calc(var(--round, 1.8) * 1.4vw); background: #0006; display: grid; place-items: center; color: var(--dim); }
+.wall.two .cam { aspect-ratio: 4 / 3; }
+.cam canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .3s; } .cam.seen canvas { opacity: 1; } .cam.seen i { display: none; } .cam i svg { width: 10vw; }
+.cam span { position: absolute; left: 0; right: 0; bottom: 0; padding: 6vw 3vw 2vw; text-align: left; font-size: 3.8vw; font-weight: 700; color: #fff; background: linear-gradient(#0000, #000b); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cam:active { transform: scale(.98); }
+
+/* What a two-finger gesture is doing */
+#hud { position: fixed; left: 50%; top: 40%; z-index: 8; width: 62vw; transform: translate(-50%, -50%); padding: 6vw; border-radius: 7vw; display: grid; justify-items: center; gap: 4vw; background: #0b1115e8; color: #fff; pointer-events: none; opacity: 0; transition: opacity .18s; }
+#hud.on { opacity: 1; } #hud svg { width: 20vw; height: 20vw; } #hud b { font-size: 7vw; line-height: 1.1; text-align: center; }
+#hud u { width: 100%; height: 2.4vw; border-radius: 2vw; background: #ffffff2e; overflow: hidden; } #hud u::after { content: ''; display: block; height: 100%; background: #fff; transform-origin: left; transform: scaleX(var(--v, 0)); } #hud u[hidden] { display: none; }

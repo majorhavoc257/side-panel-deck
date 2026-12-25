@@ -45,6 +45,7 @@ function buildPage(page) {
   if (page.header === 'discord') return buildDiscord(page);
   if (page.header === 'map') return buildMap(page);
   if (page.header === 'board') return buildBoard(page);
+  if (page.header === 'cameras') return buildWall(page);
   const el = document.createElement('section');
   el.className = 'page';
   el.dataset.id = page.id;
@@ -334,6 +335,7 @@ function paint() {
   if (view.mixer) view.mixer.paint();
   if (view.discord) view.discord.paint();
   if (view.board) view.board.paint();
+  if (view.wall) view.wall.paint();
   if (view.map) view.map.paint();
   document.body.classList.toggle('playing', !!status.media?.playing);
   document.body.classList.toggle('tinted', config.look.albumTint);
@@ -505,7 +507,7 @@ stage.addEventListener('pointerdown', (e) => {
   tick();
   shockwave(e.clientX, e.clientY, getComputedStyle(el).getPropertyValue('--c'));
   if (t.mode === 'hold') { api.key(t.page, t.slot, 'down'); t.sent = true; }
-  const second = key.hold ? () => api.key(t.page, t.slot, 'second') : key.show?.type === 'timer' || key.show?.type === 'stopwatch' ? () => { TIMERS.delete(`${t.page}/${t.slot}`); paint(); } : null;
+  const second = key.hold ? () => api.key(t.page, t.slot, 'second') : key.show?.type === 'timer' || key.show?.type === 'stopwatch' ? () => { TIMERS.delete(`${t.page}/${t.slot}`); paint(); } : key.show?.type === 'camera' ? openWall : null;
   if (t.mode === 'guard' || (guarded(key.hold) && t.mode === 'tap')) {
     const r = el.getBoundingClientRect(), wait = t.mode === 'guard' ? 100 : 450;
     t.wait = setTimeout(() => {

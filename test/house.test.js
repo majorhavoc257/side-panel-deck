@@ -3,6 +3,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { EventEmitter } = require('events');
 const { findDoor, atDoor, readEvents, readTodos, Morning, carrier } = require('../src/lib/house');
 const { House } = require('../src/lib/house-link');
 const { HomeAssistant } = require('../src/lib/homeassistant');
@@ -93,4 +94,12 @@ test('the flight pages share one tab, once, and only when there are several', ()
   groupFlight(c); assert.deepStrictEqual(clean(c).pages.map((p) => p.group), [undefined, 'Flight', undefined, 'Flight']);
   delete c.pages[1].group; groupFlight(c); assert.strictEqual(c.pages[1].group, undefined);
   const one = clean({ pages: [page('m', 'media'), page('f', 'sim', { group: '  ' })] }); groupFlight(one); assert.strictEqual(one.pages[1].group, undefined);
+});
+
+test('cameras with one name are told apart, and hidden ones stay valid ids', () => {
+  const ha = Object.assign(new EventEmitter(), { list: (...k) => (k[0] === 'camera' ? [{ id: 'camera.a', name: 'Yard High resolution channel' }, { id: 'camera.b', name: 'Yard High resolution channel' }] : []) });
+  const house = new House(ha, os.tmpdir()); house.stop();
+  assert.deepStrictEqual(house.sources().cameras.map((c) => c.name), ['Yard', 'Yard 2']);
+  const c = clean({ ...defaults(), cameras: { skip: ['camera.a', 'x', 5] }, gestures: false });
+  assert.deepStrictEqual(c.cameras, { skip: ['camera.a'] }); assert.strictEqual(c.gestures, false); assert.strictEqual(clean(defaults()).gestures, true); assert.ok(PRIVATE.includes('cameras'));
 });

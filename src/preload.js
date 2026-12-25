@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('api', {
   save: (config) => ipcRenderer.invoke('save', config),
   key: (page, slot, phase) => ipcRenderer.send('key', { page, slot, phase }),
   fader: (page, value) => ipcRenderer.send('fader', { page, value }),
+  volume: (level) => ipcRenderer.send('volume', level),
   ecam: (on) => ipcRenderer.send('ecam', on),
   fenix: (action) => ipcRenderer.send('fenix', action),
   mixer: (change) => ipcRenderer.send('mixer', change),

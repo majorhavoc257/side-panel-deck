@@ -77,7 +77,8 @@ class House extends EventEmitter {
   }
 
   sources() {
-    const named = (list) => list.map((e) => ({ ...e, name: plainName(e.name) || e.name })), sensors = this.ha.list('binary_sensor');
+    const seen = {}, count = (n) => { seen[n] = (seen[n] || 0) + 1; return seen[n] > 1 ? `${n} ${seen[n]}` : n; }; // two cameras can carry one name
+    const named = (list) => list.map((e) => ({ ...e, name: count(plainName(e.name) || e.name) })), sensors = this.ha.list('binary_sensor');
     return {
       cameras: named(this.ha.list('camera')), calendars: this.ha.list('calendar'), todos: this.ha.list('todo'),
       bells: [...this.ha.list('event').filter((e) => e.kind === 'doorbell' || /_(doorbell|ring)$/.test(e.id)), ...sensors.filter((e) => /doorbell|_ring(ing)?$/.test(e.id) && !/person|motion|package|vehicle|animal/.test(e.id))],

@@ -257,9 +257,9 @@ test('An existing deck gets each new page once', () => {
   const old = require('../src/lib/defaults').defaults();
   fs.writeFileSync(store.file, JSON.stringify(old));
   const c = store.load();
-  assert.deepStrictEqual(c.pages.map((p) => p.id), ['home', 'media', 'mixer', 'lights', 'flight', 'map', 'a320', 'pc', 'board']);
+  assert.deepStrictEqual(c.pages.map((p) => p.id), ['home', 'media', 'mixer', 'lights', 'flight', 'map', 'a320', 'pc', 'board', 'cameras']);
   assert.strictEqual(Object.keys(c.pages[4].keys).length, Object.keys(old.pages[2].keys).length);
   assert.deepStrictEqual(store.list().map((b) => b.why), ['before-update']);
   c.pages = c.pages.filter((p) => !['a320', 'home'].includes(p.id)); store.save(c);
-  assert.deepStrictEqual(store.load().pages.map((p) => p.id), ['media', 'mixer', 'lights', 'flight', 'map', 'pc', 'board']);
+  assert.deepStrictEqual(store.load().pages.map((p) => p.id), ['media', 'mixer', 'lights', 'flight', 'map', 'pc', 'board', 'cameras']);
 });

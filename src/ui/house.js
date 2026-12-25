@@ -62,12 +62,59 @@ function watchCamera(box, entity, { every = 0, video = true } = {}) {
   return () => { over = true; clearTimeout(timer); peer?.close(); if (id !== null) { Live.peers.delete(id); api.house('hang', id); } };
 }
 
-let doorTold = 0;
+/* The camera wall: every camera, a new picture every couple of seconds. */
+function openWall() { closeSheet(); const p = config.pages.find((x) => x.header === 'cameras'); if (p) show(p.id); else notice('Add a Camera wall page in the editor first.'); }
+function buildWall(page) {
+  const el = document.createElement('section'); el.className = 'page mixer-page wall-page'; el.dataset.id = page.id;
+  const grid = h('div', { class: 'wall' }), note = h('small'), list = scroller(grid), back = h('button', { class: 'back', 'aria-label': 'Back' }); back.innerHTML = svg('chevron-left'); back.hidden = !page.hidden;
+  el.append(h('div', { class: 'boardhead' }, back, h('div', { class: 'callhead' }, h('b', {}, page.name), note)), list);
+  el.insertAdjacentHTML('beforeend', editButton());
+  for (const t of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) list.addEventListener(t, (e) => e.stopPropagation());
+  let cameras = null, asked = 0, shown = '', running = false;
+  const idle = () => saving() || !!sheet;
+  // One camera after another, so a house full of them does not swamp Home Assistant.
+  async function round(tiles) {
+    for (const tile of tiles) {
+      while (el.isConnected && idle()) await new Promise((r) => setTimeout(r, 500));
+      if (!el.isConnected || !tile.isConnected) return;
+      const r = await api.house('snap', tile.dataset.id).catch(() => null);
+      let ok = false;
+      if (r?.data) try { const im = await createImageBitmap(new Blob([r.data]), { resizeWidth: 720, resizeQuality: 'medium' }), c = tile.querySelector('canvas'); c.width = im.width; c.height = im.height; c.getContext('2d').drawImage(im, 0, 0); im.close(); ok = true; } catch { /* not a picture */ }
+      tile.classList.toggle('seen', ok || (tile.classList.contains('seen') && (tile.missed = (tile.missed || 0) + 1) < 4)); if (ok) tile.missed = 0;
+    }
+  }
+  async function run() {
+    if (running) return; running = true;
+    while (el.isConnected || !shown) {
+      const tiles = [...grid.children], began = performance.now(); if (!tiles.length) break;
+      await Promise.all([round(tiles.filter((_, i) => i % 2 === 0)), round(tiles.filter((_, i) => i % 2))]);
+      await new Promise((r) => setTimeout(r, Math.max(300, (calm() ? 10000 : 2000) - (performance.now() - began))));
+    }
+    running = false;
+  }
+  function paint() {
+    if (window.PREVIEW) { put(note, 'Your cameras show up here on the deck'); return; }
+    if (status.ha.status !== 'connected') { put(note, 'Waiting for Home Assistant'); return; }
+    if (Date.now() - asked > 60000) { asked = Date.now(); api.house('sources').then((r) => { cameras = r?.cameras || []; paint(); }, () => {}); }
+    if (!cameras) return;
+    const all = cameras.filter((c) => !c.gone && !config.cameras.skip.includes(c.id));
+    put(note, all.length ? `${all.length} camera${all.length > 1 ? 's' : ''}` : 'No cameras to show');
+    const key = JSON.stringify(all.map((c) => [c.id, c.name]));
+    if (key === shown) return; shown = key;
+    grid.classList.toggle('two', all.length > 4);
+    grid.replaceChildren(...all.map((c) => { const b = h('button', { class: 'cam', 'data-id': c.id, onclick: () => openCamera(c.id) }, h('canvas'), h('i'), h('span', {}, c.name)); b.querySelector('i').innerHTML = svg('video'); return b; }));
+    run();
+  }
+  el.wall = { paint };
+  return el;
+}
+
+let doorTold = 0, sideways = false; // sideways: the picture is turned to use the whole height
 async function openCamera(entity, { title = '', why = '' } = {}) {
   const r = await api.house('sources'), all = (r?.cameras || []).filter((c) => !c.gone);
   let now = entity || config.door.camera || all[0]?.id;
   if (!now) return notice(status.ha.status === 'connected' ? 'Home Assistant has no cameras.' : 'Connect Home Assistant in Settings to see your cameras.');
-  const box = h('div', { class: 'film' }), picks = h('div', { class: 'picks' }); let stop = null;
+  const box = h('div', { class: `film${sideways ? ' side' : ''}` }), picks = h('div', { class: 'picks' }); let stop = null;
   const look = (id) => {
     stop?.(); now = id; stop = watchCamera(box, id);
     if (!title) put(sheetEl.querySelector('.top b'), all.find((c) => c.id === id)?.name || 'Camera');
@@ -76,7 +123,9 @@ async function openCamera(entity, { title = '', why = '' } = {}) {
   // The chosen one and its neighbours come first, so the package camera sits next to the doorbell.
   const root = (now.match(/^camera\.[a-z0-9]+/) || [''])[0], list = [...all].sort((a, b) => (b.id === now) - (a.id === now) || b.id.startsWith(root) - a.id.startsWith(root) || a.name.localeCompare(b.name));
   picks.append(...list.map((c) => h('button', { class: 'chip', 'data-id': c.id, onclick: () => { title = ''; look(c.id); } }, c.name)));
-  openSheet('camera', title || 'Camera', [box, scroller(picks)], { closeAfter: why ? 60000 : 0 });
+  const wide = (name, text, run) => { const b = h('button', { class: 'chip with', onclick: run }); b.innerHTML = svg(name); b.append(h('span', {}, text)); return b; };
+  const more = h('div', { class: 'picks' }, wide('rotate-cw-square', 'Turn sideways', () => { sideways = !sideways; box.classList.toggle('side', sideways); }), wide('cctv', 'All cameras', () => { closeSheet(); openWall(); }));
+  openSheet('camera', title || 'Camera', [box, more, scroller(picks)], { closeAfter: why ? 60000 : 0 });
   sheet.end = () => stop?.();
   look(now);
 }

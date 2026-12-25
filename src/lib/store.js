@@ -1,11 +1,11 @@
 const fs = require('fs');
 const path = require('path');
-const { defaults, THEME, VISUAL, LOOK, SAVER, SOUNDS, UPDATE, MOOD, BOARD, DOOR, TODAY, A320_PAGE, HOME_PAGE, MIXER_PAGE, MAP_PAGE, DISCORD_PAGE, BOARD_PAGE, PC_PAGE } = require('./defaults');
+const { defaults, THEME, VISUAL, LOOK, SAVER, SOUNDS, UPDATE, MOOD, BOARD, DOOR, TODAY, A320_PAGE, HOME_PAGE, MIXER_PAGE, MAP_PAGE, DISCORD_PAGE, BOARD_PAGE, CAMERAS_PAGE, PC_PAGE } = require('./defaults');
 const { cleanPackages, isCamera } = require('./house');
 
-const HEADERS = ['home', 'media', 'clock', 'sim', 'a320', 'mixer', 'discord', 'map', 'board'];
+const HEADERS = ['home', 'media', 'clock', 'sim', 'a320', 'mixer', 'discord', 'map', 'board', 'cameras'];
 // Settings that belong to this PC or this person. They stay out of layout files, and neither those nor Claude can change them.
-const PRIVATE = ['link', 'ha', 'discord', 'update', 'flight', 'mood', 'board', 'door', 'today', 'packages', 'keepMouseOut', 'display'];
+const PRIVATE = ['link', 'ha', 'discord', 'update', 'flight', 'mood', 'board', 'door', 'today', 'packages', 'cameras', 'keepMouseOut', 'display'];
 const SKINS = ['glass', 'midnight', 'neon', 'imperial', 'airbus'];
 const SHOWS = ['clock', 'weather', 'cpu', 'gpu', 'ram', 'net', 'sensor', 'timer', 'stopwatch', 'song', 'landing', 'voice', 'pet', 'today', 'packages', 'camera'];
 const isAction = (a) => !!a && typeof a === 'object' && typeof a.type === 'string';
@@ -43,6 +43,7 @@ function clean(c) {
     display: c.display ?? null,
     onTop: c.onTop !== false,
     keepMouseOut: c.keepMouseOut === true,
+    gestures: c.gestures !== false,
     link: c.link === true, // whether Claude may connect
     motion: ['full', 'light', 'off'].includes(c.motion) ? c.motion : 'full',
     theme: Object.fromEntries(Object.entries(THEME).map(([k, d]) => [k, hex(c.theme?.[k], d)])),
@@ -69,6 +70,7 @@ function clean(c) {
     door: { on: door.on === true, camera: isCamera(door.camera) ? door.camera : '', ring: entity(door.ring, 'event|binary_sensor'), person: entity(door.person, 'binary_sensor'), sound: door.sound !== false },
     today: { on: today.on !== false, todo: entity(today.todo, 'todo'), skip: (Array.isArray(today.skip) ? today.skip : []).filter((x) => entity(x, 'calendar')) },
     packages: cleanPackages(c.packages),
+    cameras: { skip: (Array.isArray(c.cameras?.skip) ? c.cameras.skip : []).filter(isCamera) }, // the ones that stay off the camera wall
     groups,
     pages: c.pages.map((p, i) => {
       let id = String(p.id || `page${i}`);
@@ -161,6 +163,7 @@ function addNewPages(c) {
   join(c, HOME_PAGE, 0);
   join(c, PC_PAGE, c.pages.length);
   join(c, BOARD_PAGE, c.pages.length);
+  join(c, CAMERAS_PAGE, c.pages.length);
   addFly(c);
   addPet(c);
   addToday(c);

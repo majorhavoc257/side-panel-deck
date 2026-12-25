@@ -140,7 +140,7 @@ function showForm(k) {
     case 'camera': {
       if (!home) { readHome(); return [say('Reading your cameras…')]; }
       if (!home.cameras.length) return [say('Connect Home Assistant in Settings to pick a camera.')];
-      return [picker([['', 'The one at my front door'], ...home.cameras.map((c) => [c.id, c.name])], s.entity || '', (r) => { if (r[0]) s.entity = r[0]; else delete s.entity; changed(true); }, 'Search cameras'), say('The picture refreshes every few seconds. Tap it on the deck to watch live.')];
+      return [picker([['', 'The one at my front door'], ...home.cameras.map((c) => [c.id, c.name])], s.entity || '', (r) => { if (r[0]) s.entity = r[0]; else delete s.entity; changed(true); }, 'Search cameras'), say('The picture refreshes every few seconds. Tap it on the deck to watch live, or hold it for all your cameras.')];
     }
     case 'today': return [say('Shows your next event. Tap it for the whole day: weather, calendar, to-dos and packages. Set it up in Settings, under Today.')];
     case 'packages': return [say('Tap it for the full list. Add packages in Settings, under Today.')];
@@ -229,7 +229,7 @@ function pagePanel() {
   return [
     h('div', { class: 'who' }, buildFace(p), field('Page name', input(p.name, (v) => { p.name = v; drawPages(); }, { maxLength: 24 }))),
     ready ? say(ready) : null,
-    section('Layout', field('Top of the page', select([['home', 'Big clock and weather'], ['clock', 'Clock'], ['media', 'Now playing'], ['sim', 'Flight data'], ['discord', 'Discord call'], ['mixer', 'Mixer (whole page)'], ['map', 'Flight map (whole page)'], ['a320', 'Fenix A320 cockpit (whole page)']], p.header, (v) => { p.header = v; })),
+    section('Layout', field('Top of the page', select([['home', 'Big clock and weather'], ['clock', 'Clock'], ['media', 'Now playing'], ['sim', 'Flight data'], ['discord', 'Discord call'], ['mixer', 'Mixer (whole page)'], ['map', 'Flight map (whole page)'], ['cameras', 'Camera wall (whole page)'], ['a320', 'Fenix A320 cockpit (whole page)']], p.header, (v) => { p.header = v; })),
       ready ? null : h('div', { class: 'two' }, size('Columns', 'columns', 2, 6), size('Rows', 'rows', 2, 9)),
       p.header === 'a320' ? null : field('Slider', select([['volume', 'Volume'], ...lights], p.fader.type === 'light' ? p.fader.entity : 'volume', (v) => { p.fader = v === 'volume' ? { type: 'volume' } : { type: 'light', entity: v }; })),
       check('This is a folder: keep it out of the tabs', p.hidden, (on) => { if (on) p.hidden = true; else delete p.hidden; }, true),
@@ -320,6 +320,7 @@ function idleSettings() {
     section('Screensaver', field('Start after', select([[0, 'Never'], [2, '2 minutes'], [5, '5 minutes'], [10, '10 minutes'], [15, '15 minutes'], [30, '30 minutes'], [60, '1 hour'], ...([0, 2, 5, 10, 15, 30, 60].includes(config.saver.after) ? [] : [[config.saver.after, `${config.saver.after} minutes`]])], config.saver.after, (v) => { config.saver.after = Number(v); })),
       field('Style', select([['cover', 'Album cover and clock'], ['clock', 'Clock'], ['visualizer', 'Clock and visualizer']], config.saver.style, (v) => { config.saver.style = v; })), say('Touch the screen to wake it. It stays off while Flight Simulator is open.'),
       h('div', { class: 'row' }, btn('Preview on the deck', async () => { await saveNow(); api.previewSaver(); }, '', 'eye'))),
+    section('Gestures', check('Use two-finger gestures', config.gestures, (v) => { config.gestures = v; }), say('With two fingers on a button page: slide up or down for volume, swipe left or right to change the song, and hold still to mute or unmute.')),
     section('Tap sounds', check('Click when a button is touched', config.sounds.taps, (v) => { config.sounds.taps = v; }), slider('Loudness', config.sounds, 'volume', 0, 100, '%')),
   ];
 }
@@ -375,6 +376,8 @@ function todaySettings() {
       ...(!door.on ? [] : [field('Doorbell', select(of(home.bells, 'None'), door.ring, (v) => { door.ring = v; })), field('Also when this sees someone', select(of(home.people, 'Off'), door.person, (v) => { door.person = v; })), check('Ring on the deck too', door.sound, (v) => { door.sound = v; })]),
       h('div', { class: 'row' }, btn('Try it on the deck', async () => { await saveNow(); const r = await api.house('ring'); note(r?.error || 'It is on the deck now.', !r?.error); }, 'main', 'play')), h('p', { class: 'msg', id: 'note' }),
       say('Video is smooth when Home Assistant can stream the camera. Otherwise you see about two pictures a second.')])),
+    linked && home.cameras.length ? section('Camera wall', say('Hold the camera tile on Home, or tap All cameras while watching one.'),
+      ...home.cameras.map((c) => check(c.name, !config.cameras.skip.includes(c.id), (on) => { config.cameras.skip = on ? config.cameras.skip.filter((x) => x !== c.id) : [...config.cameras.skip, c.id]; }))) : null,
   ];
 }
 function flightSettings() {
