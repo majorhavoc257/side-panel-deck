@@ -15,7 +15,7 @@ THE PAGES
 - Home: clock, weather, what is playing, PC load, a timer and shortcuts. Tap the weather for the forecast.
 - Media: tap the cover for lyrics, drag the line under the song to move through it.
 - Mixer: a mixing desk with a fader, level meter and mute for each app, and a knob for the whole PC. Tap "Playing on" to pick the
-  device that plays the sound.
+  device that plays the sound. The desk matches your theme; pick another under Settings > Theme > Mixer desk.
 - PC: a folder of shortcuts, opened from Home. Sleep, restart and shut down need a press and hold.
 - Flight, Map and A320 share one Flight tab. Tap it and the bottom row shows those pages, with Back to leave. Any pages can share
   a tab: give them the same name under Page > Share one tab with other pages.

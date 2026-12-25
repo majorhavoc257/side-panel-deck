@@ -7,6 +7,7 @@ const HEADERS = ['home', 'media', 'clock', 'sim', 'a320', 'mixer', 'discord', 'm
 // Settings that belong to this PC or this person. They stay out of layout files, and neither those nor Claude can change them.
 const PRIVATE = ['link', 'ha', 'discord', 'update', 'flight', 'mood', 'board', 'door', 'today', 'packages', 'cameras', 'keepMouseOut', 'display'];
 const SKINS = ['glass', 'midnight', 'neon', 'imperial', 'airbus'];
+const DESKS = ['auto', 'metal', ...SKINS];
 const SHOWS = ['clock', 'weather', 'cpu', 'gpu', 'ram', 'net', 'sensor', 'timer', 'stopwatch', 'song', 'landing', 'voice', 'pet', 'today', 'packages', 'camera'];
 const isAction = (a) => !!a && typeof a === 'object' && typeof a.type === 'string';
 
@@ -56,7 +57,7 @@ function clean(c) {
       bright: int(v.bright, 20, 200, VISUAL.bright), smooth: int(v.smooth, 0, 95, VISUAL.smooth), peaks: v.peaks === true, sim: v.sim !== false,
     },
     look: {
-      skin: pick(k.skin, SKINS, LOOK.skin), blur: int(k.blur, 10, 100, LOOK.blur), shade: int(k.shade, 0, 90, LOOK.shade), frost: int(k.frost, 0, 40, LOOK.frost),
+      skin: pick(k.skin, SKINS, LOOK.skin), desk: pick(k.desk, DESKS, LOOK.desk), blur: int(k.blur, 10, 100, LOOK.blur), shade: int(k.shade, 0, 90, LOOK.shade), frost: int(k.frost, 0, 40, LOOK.frost),
       round: int(k.round, 0, 60, LOOK.round), glow: int(k.glow, 0, 150, LOOK.glow), albumTint: k.albumTint !== false, clock24: k.clock24 === true, findCovers: k.findCovers !== false, lyrics: k.lyrics !== false,
     },
     saver: { after: int(saver.after, 0, 240, SAVER.after), style: pick(saver.style, ['cover', 'clock', 'visualizer'], SAVER.style) },

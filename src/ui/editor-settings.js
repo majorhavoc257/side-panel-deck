@@ -64,6 +64,7 @@ function lookSettings() {
     look.skin === 'glass' ? section('Glass', h('div', { class: 'two' }, slider('Background blur', look, 'blur', 10, 100), slider('Background darkness', look, 'shade', 0, 90)), slider('Button frost', look, 'frost', 0, 40, '%')) : null,
     section('Details', h('div', { class: 'two' }, slider('Rounded corners', look, 'round', 0, 60), slider('Button glow', look, 'glow', 0, 150)),
       field('Animations', select([['full', 'Full'], ['light', 'Light'], ['off', 'Off']], config.motion, (v) => { config.motion = v; })),
+      field('Mixer desk', select(Object.entries(DESKS), look.desk, (v) => { look.desk = v; })),
       look.skin === 'glass' ? null : check('Tint the Media page with the album color', look.albumTint, (v) => { look.albumTint = v; }), check('24-hour clock', look.clock24, (v) => { look.clock24 = v; })),
   ];
 }

@@ -13,7 +13,7 @@ const lay = (list) => Object.fromEntries(list.map((k, i) => [i, k]).filter(([, k
 const THEME = { bg: '#06080b', active: '#38a8ff', sim: '#35e08a', light: '#ffb224' };
 // Music visualizer and general look.
 const VISUAL = { style: 'bars', place: 'panel', color: 'album', custom: '#ff4fa3', bars: 40, boost: 100, bright: 100, smooth: 60, peaks: false, sim: true };
-const LOOK = { skin: 'glass', blur: 60, shade: 45, frost: 11, round: 18, glow: 100, albumTint: true, clock24: false, findCovers: true, lyrics: true };
+const LOOK = { skin: 'glass', desk: 'auto', blur: 60, shade: 45, frost: 11, round: 18, glow: 100, albumTint: true, clock24: false, findCovers: true, lyrics: true };
 // What the deck shows when nobody has touched it for a while. after: minutes, 0 is never.
 const SAVER = { after: 15, style: 'cover' };
 // The room follows the flight. Off until someone picks their lights.

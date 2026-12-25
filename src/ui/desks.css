@@ -1,0 +1,68 @@
+/* The mixing desk in the other looks. desk.css holds the layout and the dark metal desk they start from.
+   Each one brings its own colours, so any desk works with any theme. */
+
+/* Frosted glass: the album cover shines through */
+[data-desk=glass] .desk-page {
+  --text: Figtree, sans-serif; --num: Figtree, sans-serif; --d-ink: #fff; --low: #fff; --mid: #ffcf7a; --high: #ff6a5e; font-variant-numeric: tabular-nums;
+  .desk { background: linear-gradient(180deg, #ffffff2b, #ffffff14 30%, #ffffff12); box-shadow: inset 0 0 0 1px #ffffff2e, inset 0 .4vw 0 #ffffff3d; }
+  .desk .cap-text, .hush { font-size: 3.2vw; letter-spacing: 0; text-transform: none; } .desk .cap-text { color: #ffffffc4; } .channel .who .cap-text { font-size: 3vw; color: #fff; }
+  .who .face { filter: none; background-color: #ffffff2e; } .split i { background: #ffffffb0; } .split i:nth-child(4n + 3) { background: #ffffff70; }
+  .track { width: 2.6vw; margin-left: -1.3vw; border-radius: 1.3vw; background: #0000003d; box-shadow: none; } .track .fill { background: #ffffff8c; } .tick span { font-size: 2.4vw; color: #ffffffa0; } .tick { background: #ffffff66; }
+  .led { background: #00000038; } .cap { border-radius: 3vw; background: #fff; box-shadow: 0 1.2vw 3vw #0005; } .cap::before { left: 4vw; right: 4vw; background: #10181c66; box-shadow: none; }
+  .hush, .pads button, .banks button { border-radius: 3vw; background: #ffffff26; box-shadow: inset 0 0 0 1px #ffffff24; color: #fff; } .desk .pads button { color: #fff; }
+  .channel.muted .hush, &.silent .pads .all, .desk .banks .on { color: #10181c; background: #fff; box-shadow: none; }
+  .knob path { stroke: #00000038; stroke-width: 4; } .knob .arc-on { stroke: #fff; } .grip { background: #ffffff30; box-shadow: 0 1.6vw 4vw #0003, inset 0 0 0 1px #ffffff47; } .lid { background: linear-gradient(160deg, #ffffff66, #ffffff26); box-shadow: inset 0 1px 0 #ffffff80; }
+}
+
+/* Midnight: near black, with one blue light */
+[data-desk=midnight] .desk-page {
+  --text: B612, sans-serif; --num: B612, sans-serif; --d-ink: #dfe6ec; --low: #38a8ff; --mid: #ffb224; --high: #ff4b3e;
+  .desk { border-radius: 3vw; background: #0b0f14; box-shadow: inset 0 1px 0 #232c36, inset 0 0 0 1px #171d24; }
+  .desk .cap-text, .hush { font-size: 2.7vw; letter-spacing: 0; text-transform: none; } .desk .cap-text { color: #8a96a3; } .channel .who .cap-text { color: #dfe6ec; } .desk-top b { font-size: 4.3vw; } .channel > b { font-size: 4.4vw; } .side .big { font-size: 8vw; }
+  .who .face { background-color: #1a222b; } .split i, .split i:nth-child(4n + 1) { background: #38a8ff; } .split i:nth-child(4n + 2) { background: #2478b8; } .split i:nth-child(4n + 3) { background: #175380; }
+  .track { background: #04060a; } .track .fill { background: linear-gradient(0deg, #38a8ff30, #38a8ff); box-shadow: 0 0 2vw #38a8ff70; } .led { background: #16202b; }
+  .cap { border-radius: 1vw; background: linear-gradient(180deg, #2c3743, #1a222b); box-shadow: 0 1.4vw 2.4vw #000b, inset 0 1px 0 #46586b; } .cap::before { background: #38a8ff; box-shadow: 0 0 1.4vw #38a8ff; } .cap .ring { border-radius: 1.8vw; box-shadow: 0 0 0 1px #38a8ff, 0 0 4vw #38a8ff70; }
+  .hush, .pads button, .banks button { background: #11161c; box-shadow: inset 0 1px 0 #232c36, inset 0 -2px 0 #0a0d11; } .desk .banks .on { color: #04121e; background: #38a8ff; }
+  .knob .arc-on { stroke: #38a8ff; filter: drop-shadow(0 0 3px #38a8ff90); } .pointer { background: #38a8ff; box-shadow: 0 0 1.6vw #38a8ff; } .grip { background: #161d25; } .lid { background: radial-gradient(circle at 40% 28%, #2a3541, #151b22 65%); }
+}
+
+/* Neon sunset: glowing outlines over the grid */
+[data-desk=neon] .desk-page {
+  --text: Oxanium, sans-serif; --num: Oxanium, sans-serif; --d-ink: #fff; --low: #2ff3e0; --mid: #ffd84a; --high: #ff2d6f; font-variant-numeric: tabular-nums;
+  .desk { border-radius: 2vw; background: linear-gradient(#140833f2, #1d0a42e6 65%, #3a0f58d9); box-shadow: inset 0 0 0 .4vw #5b3bc4, 0 0 6vw #5b3bc480; }
+  .desk .cap-text { font-size: 2.9vw; letter-spacing: .06em; color: #b9a6f0; } .channel .who .cap-text { letter-spacing: 0; color: #e4d9ff; } .hush { font-size: 3vw; }
+  .who .face { filter: none; background-color: #35207a; } .split i:nth-child(n) { background: #ff3fb4; box-shadow: 0 0 1.6vw #ff3fb4a0; } .split i:nth-child(even) { background: #2ff3e0; box-shadow: 0 0 1.6vw #2ff3e0a0; }
+  .channel::before { background: #5b3bc470 !important; } .track { background: #0a0320; box-shadow: 0 0 0 1px #5b3bc4; } .track .fill { background: linear-gradient(0deg, #5b3bc4, #ff3fb4); box-shadow: 0 0 2.4vw #ff3fb4a0; } .tick { background: #9d8bd8; } .tick span { color: #b9a6f0; } .led { background: #35207a80; }
+  .cap { border-radius: 1vw; background: #1b0a40; box-shadow: inset 0 0 0 .45vw #ff3fb4, 0 0 3vw #ff3fb4a0; } .cap::before { background: #fff; box-shadow: 0 0 1.4vw #ff3fb4; } .cap .ring { border-radius: 1.8vw; box-shadow: 0 0 5vw 1vw #ff3fb4; }
+  .hush, .pads button, .banks button { border-radius: 1vw; background: #140833; box-shadow: inset 0 0 0 .35vw #5b3bc4; } .channel.muted .hush, &.silent .pads .all, .desk .banks .on { color: #fff; background: #ff2d6f3d; box-shadow: inset 0 0 0 .4vw #ff2d6f, 0 0 3vw #ff2d6f80; } .desk .banks .on { background: #2ff3e02e; box-shadow: inset 0 0 0 .4vw #2ff3e0; }
+  .channel > b, .side .big { text-shadow: 0 0 3vw #ff3fb4; } .master { border-top-color: #5b3bc4; } .line { border-top-color: #5b3bc470; }
+  .knob path { stroke: #35207a; stroke-width: 3; } .knob .arc-on { stroke: #ff3fb4; filter: drop-shadow(0 0 4px #ff3fb4); } .pointer { background: #2ff3e0; box-shadow: 0 0 2vw #2ff3e0; }
+  .grip { background: #140833; box-shadow: inset 0 0 0 .45vw #2ff3e0, 0 0 4vw #2ff3e060; } .lid { background: linear-gradient(#ffd84a, #ff3fb4 80%); opacity: .92; } .pointer { background: #0d0524; box-shadow: none; }
+}
+
+/* Imperial console: square dark blocks that light up solid */
+[data-desk=imperial] .desk-page {
+  --text: 'Saira Condensed', sans-serif; --num: 'Saira Condensed', sans-serif; --d-ink: #e9eef0; --low: #e9eef0; --mid: #ffb224; --high: #ff2a1f; font-variant-numeric: tabular-nums;
+  .desk { border-radius: 0; background: #1f2122; box-shadow: inset .7vw .7vw 0 #323536, inset -.7vw -.7vw 0 #111212; }
+  .desk .cap-text, .hush { font-size: 3.7vw; letter-spacing: .02em; } .desk .cap-text { color: #989d9f; } .channel .who .cap-text { font-size: 3.5vw; letter-spacing: 0; color: #d3d7d8; } .desk-top b { font-size: 6vw; } .channel > b { font-size: 6.4vw; } .side .big { font-size: 12vw; color: #ff4034; } .line b { font-size: 4.2vw; } .tick span { font-size: 2.9vw; } .detent { font-size: 3.2vw; } .line { padding: 1vw 0; }
+  .who .face, .split, .split i { border-radius: 0; } .split { height: 2vw; } .split i:nth-child(4n + 1) { background: #ff2a1f; } .split i:nth-child(4n + 3) { background: #6b6f71; }
+  .track { width: 2.4vw; margin-left: -1.2vw; border-radius: 0; background: #0c0d0d; } .track .fill { background: #ff2a1f; } .led { width: 2.4vw; right: .6vw; background: #101111; }
+  .cap { border-radius: 0; background: #4a4e50; box-shadow: inset .5vw .5vw 0 #75797b, inset -.5vw -.5vw 0 #2b2d2f, 0 1vw 1.6vw #0009; } .cap::before { height: .9vw; top: calc(50% - .45vw); border-radius: 0; background: #ff2a1f; box-shadow: none; } .cap .ring { inset: 0; border-radius: 0; box-shadow: inset 0 0 0 .5vw #e9eef0; }
+  .hush, .pads button, .banks button { border-radius: 0; background: #2b2d2f; box-shadow: inset .5vw .5vw 0 #3a3d3f, inset -.5vw -.5vw 0 #1f2122; } .channel.muted .hush, &.silent .pads .all { color: #111; background: #ff2a1f; box-shadow: none; } .desk .banks .on { color: #111; background: #e9eef0; box-shadow: none; } &.silent .desk .pads .all { color: #111; }
+  .master { border-top: .7vw solid #111212; } .knob path { stroke: #0c0d0d; stroke-width: 7; stroke-linecap: butt; } .knob .arc-on { stroke: #ff2a1f; } .grip { background: repeating-conic-gradient(#4a4e50 0deg 9deg, #242627 9deg 18deg); } .lid { background: #2b2d2f; box-shadow: inset 0 .5vw 0 #3f4345; } .pointer { width: 1.4vw; left: calc(50% - .7vw); border-radius: 0; box-shadow: none; }
+}
+
+/* Airbus cockpit: blue-grey panel, engraved white scales, black windows and push buttons with a light bar */
+[data-desk=airbus] .desk-page {
+  --text: Engraved, B612, sans-serif; --num: 'B612 Mono', monospace; --d-ink: #f4f7f5; --low: #7dff9a; --mid: #ffb224; --high: #ff4b3e;
+  .desk { border-radius: 1.4vw; background: linear-gradient(180deg, #6c8794, #5f7986 40%, #566e7a); box-shadow: inset 0 0 0 .5vw #7e97a3, 0 0 0 .5vw #2c3a42; }
+  .desk .cap-text, .hush { font-family: var(--text); font-size: 3.3vw; letter-spacing: .04em; } .desk .cap-text { color: #f4f7f5; } .channel .who .cap-text { font-size: 3.1vw; letter-spacing: 0; color: #f4f7f5; } .tick span, .detent { font-family: var(--text); font-size: 2.8vw; color: #f4f7f5; } .tick { background: #f4f7f5; height: 1.5px; }
+  .where b, .sum b, .channel > b, .side .big, .line b { color: #7dff9a; } .where b, .sum b, .channel > b, .side .big { padding: .8vw 1.6vw; border-radius: .7vw; background: #0b0d0e; box-shadow: 0 0 0 .4vw #2c3a42; } .where b { font-size: 4.2vw; font-family: var(--num); letter-spacing: -.04em; } .sum b { text-align: center; font-size: 4.2vw; } .channel > b { font-size: 4.4vw; } .side .big { width: max-content; margin: 1.4vw 0 2vw; font-size: 7.4vw; }
+  .line { padding: 1.1vw 1.4vw; border: 0; background: #0b0d0e; } .desk .line { color: #f4f7f5; } .line b { font-size: 3vw; } .line b.over { color: #ff6a5e; }
+  .who .face { filter: none; background-color: #0b0d0e; } .split { height: 2vw; border: .4vw solid #0b0d0e; background: #0b0d0e; } .split.quiet { background: #0b0d0e; } .split i:nth-child(n) { background: #7dff9a; } .split i:nth-child(even) { background: #4fd8ff; }
+  .channel::before { background: #2c3a4299 !important; } .track { width: 1.8vw; margin-left: -.9vw; background: #0b0d0e; box-shadow: 0 0 0 .3vw #2c3a42, 0 .3vw 0 .3vw #7e97a3; } .track .fill { background: none; } .led { width: 2.4vw; right: .4vw; background: #1c2124; box-shadow: 0 0 0 9vw #0b0d0e; }
+  .cap { border-radius: .8vw; background: linear-gradient(180deg, #33393d, #15191b 48%, #0c0e10 52%, #24292c); box-shadow: 0 1.4vw 2vw #0008, inset 0 1px 0 #6b757b, 0 0 0 1px #0b0d0e; } .cap::before { height: .7vw; background: #fff; box-shadow: none; } .cap .ring { border-radius: 1.4vw; box-shadow: 0 0 0 .4vw #4fd8ff; }
+  .hush, .pads button, .banks button { position: relative; min-height: 11vw; padding-bottom: 2.4vw; border-radius: .7vw; background: linear-gradient(#1b1f22, #0c0e10); box-shadow: 0 0 0 .4vw #2c3a42, inset 0 .3vw 0 #3a4045; color: #f4f7f5; } .hush::after, .pads button::after, .banks button::after { content: ''; position: absolute; left: 18%; right: 18%; bottom: 1.7vw; height: 1vw; border-radius: .2vw; background: #23282c; }
+  .channel.muted .hush, &.silent .pads .all, .desk .banks .on { color: #fff; background: linear-gradient(#1b1f22, #0c0e10); box-shadow: 0 0 0 .4vw #2c3a42, inset 0 .3vw 0 #3a4045; } .channel.muted .hush::after, &.silent .pads .all::after { background: #ffb224; box-shadow: 0 0 2.4vw #ffb224; } .banks .on::after { background: #4fd8ff; box-shadow: 0 0 2.4vw #4fd8ff; }
+  .nobody { color: #f4f7f5; } .master { border-top: .4vw solid #2c3a4299; } .knob path { stroke: #2c3a42; stroke-width: 3; } .knob .arc-on { stroke: #f4f7f5; } .grip { background: repeating-conic-gradient(#3d464b 0deg 5deg, #1b2022 5deg 10deg); } .lid { background: radial-gradient(circle at 40% 28%, #454f55, #252b2f 60%, #1b2022); } .pointer { width: 1vw; left: calc(50% - .5vw); box-shadow: none; } .detent { opacity: 1 !important; }
+}

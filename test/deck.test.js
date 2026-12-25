@@ -263,3 +263,15 @@ test('An existing deck gets each new page once', () => {
   c.pages = c.pages.filter((p) => !['a320', 'home'].includes(p.id)); store.save(c);
   assert.deepStrictEqual(store.load().pages.map((p) => p.id), ['media', 'mixer', 'lights', 'flight', 'map', 'chase', 'pc', 'board', 'cameras']);
 });
+test('The mixer desk follows the theme unless one is picked', () => {
+  const src = fs.readFileSync(path.join(__dirname, '../src/ui/shared.js'), 'utf8'), css = fs.readFileSync(path.join(__dirname, '../src/ui/desks.css'), 'utf8');
+  const { DESKS, SKINS, deskOf } = new Function(`${src}\nreturn { DESKS, SKINS, deskOf };`)();
+  assert.strictEqual(deskOf({ skin: 'glass', desk: 'auto' }), 'metal');
+  assert.strictEqual(deskOf({ skin: 'neon', desk: 'auto' }), 'neon');
+  assert.strictEqual(deskOf({ skin: 'neon', desk: 'airbus' }), 'airbus');
+  for (const s of Object.keys(SKINS)) assert.ok(css.includes(`[data-desk=${s}]`), s);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deck-')), store = new Store(dir), c = store.load();
+  assert.strictEqual(c.look.desk, 'auto');
+  for (const d of Object.keys(DESKS)) { c.look.desk = d; store.save(c); assert.strictEqual(store.load().look.desk, d); }
+  c.look.desk = 'velvet'; store.save(c); assert.strictEqual(store.load().look.desk, 'auto');
+});

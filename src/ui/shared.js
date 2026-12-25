@@ -28,11 +28,15 @@ const SKINS = {
   imperial: { name: 'Imperial console', bg: '#1a1b1c', active: '#e9eef0', sim: '#e9eef0', light: '#ff2a1f' },
   airbus: { name: 'Airbus cockpit', bg: '#4d6471', active: '#4fd8ff', sim: '#7dff9a', light: '#ffc24d' },
 };
+// The mixer has a desk for each theme. Album glass comes with the dark metal one; the frosted one can be picked.
+const DESKS = { auto: 'Match the theme', metal: 'Dark metal', glass: 'Frosted glass', midnight: 'Midnight', neon: 'Neon sunset', imperial: 'Imperial console', airbus: 'Airbus cockpit' };
+const deskOf = ({ skin, desk }) => (desk !== 'auto' ? desk : skin === 'glass' ? 'metal' : skin);
 const themeColor = (config, k) => (config.theme[k].toLowerCase() === STOCK[k] ? SKINS[config.look.skin][k] : config.theme[k]);
 
 function applyLook(config) {
   const root = document.documentElement, { look } = config, set = (k, v) => root.style.setProperty(k, v);
   for (const s of Object.keys(SKINS)) root.classList.toggle(s, look.skin === s);
+  root.dataset.desk = deskOf(look);
   for (const k of Object.keys(STOCK)) set(`--${k}`, themeColor(config, k));
   set('--round', look.round / 10); set('--glow', look.glow / 100);
   set('--blur', look.blur / 100); set('--shade', look.shade / 100); set('--frost', `${look.frost}%`);
