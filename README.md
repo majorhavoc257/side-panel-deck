@@ -14,7 +14,8 @@ the message shows on the small display, tap it there, then press Esc.
 THE PAGES
 - Home: clock, weather, what is playing, PC load, a timer and shortcuts. Tap the weather for the forecast.
 - Media: tap the cover for lyrics, drag the line under the song to move through it.
-- Mixer: volume and mute for each app, and which device plays the sound.
+- Mixer: a mixing desk with a fader, level meter and mute for each app, and a knob for the whole PC. Tap "Playing on" to pick the
+  device that plays the sound.
 - PC: a folder of shortcuts, opened from Home. Sleep, restart and shut down need a press and hold.
 - Flight, Map and A320 share one Flight tab. Tap it and the bottom row shows those pages, with Back to leave. Any pages can share
   a tab: give them the same name under Page > Share one tab with other pages.
@@ -59,7 +60,7 @@ To see Discord's notifications slide in on the deck, tick "Show Discord notifica
 you once more for permission. You can hide the text and show only who wrote. Messages are shown and then forgotten.
 
 THE SOUNDBOARD
-Open it with "Sounds" on the Discord page or "Soundboard" on the Mixer page. Tap a pad to play it, tap again to stop. Put your
+Open it with "Sounds" on the Discord page or "Sounds" on the Mixer page. Tap a pad to play it, tap again to stop. Put your
 own clips in a folder and pick it under Settings > Soundboard. To let a Discord call hear them, install the free VB-CABLE from
 vb-audio.com. While a sound plays, the deck points Discord at that cable, sends your voice and the sound through it, and then
 gives Discord your microphone back. The sounds that come with the deck were made for it by scripts/make-sounds.py.

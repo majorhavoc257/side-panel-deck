@@ -2,6 +2,7 @@ Fonts in this folder and their licences. All are used unmodified under the SIL O
 
 B612 and B612 Mono: Copyright The B612 Project Authors
 Figtree: Copyright The Figtree Project Authors
+Geist and Geist Mono: Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font.git)
 Oxanium: Copyright 2019 The Oxanium Project Authors (https://github.com/sevmeyer/oxanium)
 Saira Condensed: Copyright 2016 The Saira Project Authors (omnibus.type@gmail.com), with reserved font name "Saira"
 Routed Gothic: see below

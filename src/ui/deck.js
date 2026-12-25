@@ -333,6 +333,7 @@ function paint() {
   document.body.classList.toggle('cockpit', page.header === 'a320');
   paintSaver();
   if (view.cockpit) { view.cockpit.paint(); return; }
+  document.body.classList.toggle('desked', !!view.mixer && pageOf(current).fader.type === 'volume'); // the desk's own knob takes the slider's place
   if (view.mixer) view.mixer.paint();
   if (view.discord) view.discord.paint();
   if (view.board) view.board.paint();
