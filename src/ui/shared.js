@@ -19,7 +19,7 @@ function applyStatus(status, patch) {
   if (simValues) Object.assign(status.sim.values, simValues);
   if (fenixValues) Object.assign(status.fenix.values, fenixValues);
 }
-// Each theme has its own colors. They stand in for any color still at its default.
+// Each theme has its own colors. fg is there for the ones that write dark on light. They stand in for any color still at its default.
 const STOCK = { bg: '#06080b', active: '#38a8ff', sim: '#35e08a', light: '#ffb224' };
 const SKINS = {
   glass: { name: 'Album glass', bg: '#0a1216', active: '#ffffff', sim: '#ffffff', light: '#ffcf7a' },
@@ -27,9 +27,15 @@ const SKINS = {
   neon: { name: 'Neon sunset', bg: '#0d0524', active: '#ff3fb4', sim: '#2ff3e0', light: '#ff9d3c' },
   imperial: { name: 'Imperial console', bg: '#1a1b1c', active: '#e9eef0', sim: '#e9eef0', light: '#ff2a1f' },
   airbus: { name: 'Airbus cockpit', bg: '#4d6471', active: '#4fd8ff', sim: '#7dff9a', light: '#ffc24d' },
+  lightgrid: { name: 'Light grid', bg: '#010304', active: '#35d6f5', sim: '#35d6f5', light: '#ff4a1c' },
+  hifi: { name: 'Vintage hi-fi', bg: '#1a100a', active: '#ffb04a', sim: '#ffd08a', light: '#ffb04a' },
+  race: { name: 'Race car', bg: '#131415', active: '#ffd400', sim: '#ffd400', light: '#ff9d1c' },
+  blueprint: { name: 'Blueprint', bg: '#12408f', active: '#ffffff', sim: '#ffffff', light: '#ffe27a' },
+  pocket: { name: 'Pocket game', bg: '#9bbc0f', active: '#0f380f', sim: '#0f380f', light: '#306230', fg: '#0f380f' },
+  paper: { name: 'Ink on paper', bg: '#f5f6f4', active: '#ff5f8f', sim: '#20277f', light: '#ffb627', fg: '#20277f' },
 };
 // The mixer has a desk for each theme. Album glass comes with the dark metal one; the frosted one can be picked.
-const DESKS = { auto: 'Match the theme', metal: 'Dark metal', glass: 'Frosted glass', midnight: 'Midnight', neon: 'Neon sunset', imperial: 'Imperial console', airbus: 'Airbus cockpit' };
+const DESKS = { auto: 'Match the theme', metal: 'Dark metal', ...Object.fromEntries(Object.entries(SKINS).map(([id, s]) => [id, s.name])), glass: 'Frosted glass' };
 const deskOf = ({ skin, desk }) => (desk !== 'auto' ? desk : skin === 'glass' ? 'metal' : skin);
 const themeColor = (config, k) => (config.theme[k].toLowerCase() === STOCK[k] ? SKINS[config.look.skin][k] : config.theme[k]);
 

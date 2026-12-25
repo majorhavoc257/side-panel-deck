@@ -6,8 +6,8 @@ body::before { content: ''; position: fixed; inset: 0; opacity: 0; transition: o
 body[data-header=media].playing.tinted::before { opacity: 1; }
 
 #backdrop { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.see-through .key:not(.empty) { background: #11161cb8; }
-.see-through #fader { background: #11161ce0; }
+.see-through .key:not(.empty) { background: color-mix(in srgb, var(--panel) 72%, transparent); }
+.see-through #fader { background: color-mix(in srgb, var(--panel) 88%, transparent); }
 
 #stage { position: relative; flex: 1; min-height: 0; }
 .page { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 2vw; }
@@ -26,7 +26,7 @@ header { position: relative; flex: none; height: 17vw; display: flex; align-item
 
 header.media { height: 50vw; align-items: flex-end; padding: 0; overflow: hidden; border-radius: 2.4vw; }
 .media canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.media .art { position: relative; flex: none; width: 34vw; height: 34vw; margin: 0 0 3vw 3vw; border-radius: 1.6vw; background: #11161c center/cover; box-shadow: 0 2vw 6vw #000a; display: grid; place-items: center; color: #38424d; transition: transform .6s cubic-bezier(.2, 1.3, .4, 1); transform: scale(.93); }
+.media .art { position: relative; flex: none; width: 34vw; height: 34vw; margin: 0 0 3vw 3vw; border-radius: 1.6vw; background: var(--panel) center/cover; box-shadow: 0 2vw 6vw #000a; display: grid; place-items: center; color: #38424d; transition: transform .6s cubic-bezier(.2, 1.3, .4, 1); transform: scale(.93); }
 .playing .media .art { transform: scale(1); }
 .media .art svg { width: 12vw; }
 .media .art.has svg { display: none; }
@@ -39,13 +39,13 @@ header.sim { height: 27vw; flex-direction: column; align-items: stretch; justify
 .sim .nums { display: grid; grid-template-columns: repeat(4, 1fr); }
 .sim .nums div { font-size: 2.6vw; color: var(--dim); padding-left: 1.5vw; }
 .sim .nums b { display: block; font-size: 5.8vw; line-height: 1.3; color: var(--sim); font-variant-numeric: tabular-nums; }
-.sim .tape { width: 96vw; height: 11vw; display: block; border-radius: 1.4vw; background: #0d1217; }
+.sim .tape { width: 96vw; height: 11vw; display: block; border-radius: 1.4vw; background: var(--pop, #0d1217); }
 .sim .off { position: absolute; inset: 0; display: flex; align-items: center; gap: 3vw; font-size: 4vw; color: var(--dim); background: var(--bg); padding-right: 10vw; transition: opacity .5s; }
 .sim .off svg { width: 9vw; flex: none; }
 .sim.live .off { opacity: 0; pointer-events: none; }
 
-#fader { position: relative; flex: none; height: 12vw; border-radius: 1.8vw; overflow: hidden; background: #11161c; box-shadow: inset 0 1px 0 #232c36; display: flex; align-items: center; padding: 0 4vw; gap: 3vw; font-size: 3.2vw; }
-#fader .fill { position: absolute; inset: 0; transform-origin: left; transform: scaleX(0); transition: transform .18s ease-out; background: linear-gradient(90deg, color-mix(in srgb, var(--c) 25%, #11161c), color-mix(in srgb, var(--c) 78%, #11161c)); }
+#fader { position: relative; flex: none; height: 12vw; border-radius: 1.8vw; overflow: hidden; background: var(--panel); box-shadow: inset 0 1px 0 var(--rim); display: flex; align-items: center; padding: 0 4vw; gap: 3vw; font-size: 3.2vw; }
+#fader .fill { position: absolute; inset: 0; transform-origin: left; transform: scaleX(0); transition: transform .18s ease-out; background: linear-gradient(90deg, color-mix(in srgb, var(--c) 25%, var(--panel)), color-mix(in srgb, var(--c) 78%, var(--panel))); }
 #fader.drag .fill { transition: none; }
 #fader span { position: relative; }
 #fader svg { width: 5.4vw; display: block; }
@@ -54,7 +54,7 @@ header.sim { height: 27vw; flex-direction: column; align-items: stretch; justify
 #tabs { position: relative; flex: none; height: 11vw; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
 #tabs button { position: relative; display: flex; align-items: center; justify-content: center; gap: 2vw; font-size: 3.1vw; color: var(--dim); transition: color .25s; min-width: 0; white-space: nowrap; }
 #tabs svg { width: 5vw; flex: none; }
-#tabs button.on { color: #fff; }
+#tabs button.on { color: var(--fg); }
 #tabs i { position: absolute; left: 0; top: 0; height: .7vw; border-radius: 1vw; background: var(--active); transition: transform .38s cubic-bezier(.3, 1.25, .4, 1); }
 
 #notice { position: fixed; left: 4vw; right: 4vw; bottom: 30vw; padding: 3vw 4vw; border-radius: 1.8vw; background: #f3d9a4; color: #1d1503; font-size: 3.2vw; line-height: 1.35; opacity: 0; transform: translateY(3vw); transition: .25s; pointer-events: none; }

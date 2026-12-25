@@ -6,7 +6,7 @@ const { cleanPackages, isCamera } = require('./house');
 const HEADERS = ['home', 'media', 'clock', 'sim', 'a320', 'mixer', 'discord', 'map', 'board', 'cameras', 'chase'];
 // Settings that belong to this PC or this person. They stay out of layout files, and neither those nor Claude can change them.
 const PRIVATE = ['link', 'ha', 'discord', 'update', 'flight', 'mood', 'board', 'door', 'today', 'packages', 'cameras', 'keepMouseOut', 'display'];
-const SKINS = ['glass', 'midnight', 'neon', 'imperial', 'airbus'];
+const SKINS = ['glass', 'midnight', 'neon', 'imperial', 'airbus', 'lightgrid', 'hifi', 'race', 'blueprint', 'pocket', 'paper'];
 const DESKS = ['auto', 'metal', ...SKINS];
 const SHOWS = ['clock', 'weather', 'cpu', 'gpu', 'ram', 'net', 'sensor', 'timer', 'stopwatch', 'song', 'landing', 'voice', 'pet', 'today', 'packages', 'camera'];
 const isAction = (a) => !!a && typeof a === 'object' && typeof a.type === 'string';

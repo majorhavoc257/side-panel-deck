@@ -1,7 +1,7 @@
 @font-face { font-family: B612; src: url(fonts/b612-latin-400-normal.woff2); font-weight: 400; }
 @font-face { font-family: B612; src: url(fonts/b612-latin-700-normal.woff2); font-weight: 700; }
 * { box-sizing: border-box; margin: 0; }
-:root { --bg: #06080b; --active: #38a8ff; --sim: #35e08a; --light: #ffb224; --legend: #dfe6ec; --dim: #8a96a3; }
+:root { --bg: #06080b; --active: #38a8ff; --sim: #35e08a; --light: #ffb224; --legend: #dfe6ec; --dim: #8a96a3; --fg: #fff; --on-fg: #10181c; --panel: #11161c; --rim: #232c36; }
 body { font-family: B612, 'Segoe UI', sans-serif; color: var(--legend); background: var(--bg); user-select: none; }
 button { font: inherit; color: inherit; border: 0; background: none; }
 

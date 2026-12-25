@@ -264,7 +264,7 @@ test('An existing deck gets each new page once', () => {
   assert.deepStrictEqual(store.load().pages.map((p) => p.id), ['media', 'mixer', 'lights', 'flight', 'map', 'chase', 'pc', 'board', 'cameras']);
 });
 test('The mixer desk follows the theme unless one is picked', () => {
-  const src = fs.readFileSync(path.join(__dirname, '../src/ui/shared.js'), 'utf8'), css = fs.readFileSync(path.join(__dirname, '../src/ui/desks.css'), 'utf8');
+  const src = fs.readFileSync(path.join(__dirname, '../src/ui/shared.js'), 'utf8'), css = ['desks.css', 'desks-more.css'].map((f) => fs.readFileSync(path.join(__dirname, '../src/ui', f), 'utf8')).join('');
   const { DESKS, SKINS, deskOf } = new Function(`${src}\nreturn { DESKS, SKINS, deskOf };`)();
   assert.strictEqual(deskOf({ skin: 'glass', desk: 'auto' }), 'metal');
   assert.strictEqual(deskOf({ skin: 'neon', desk: 'auto' }), 'neon');
@@ -274,4 +274,14 @@ test('The mixer desk follows the theme unless one is picked', () => {
   assert.strictEqual(c.look.desk, 'auto');
   for (const d of Object.keys(DESKS)) { c.look.desk = d; store.save(c); assert.strictEqual(store.load().look.desk, d); }
   c.look.desk = 'velvet'; store.save(c); assert.strictEqual(store.load().look.desk, 'auto');
+});
+test('Every theme is known everywhere, and its fonts are there', () => {
+  const ui = path.join(__dirname, '../src/ui'), read = (f) => fs.readFileSync(path.join(ui, f), 'utf8');
+  const { SKINS } = new Function(`${read('shared.js')}\nreturn { SKINS };`)(), store = new Store(fs.mkdtempSync(path.join(os.tmpdir(), 'deck-'))), c = store.load();
+  const desks = read('desks.css') + read('desks-more.css'), looks = read('base.css') + read('skins.css') + read('skins-more.css') + read('editor.css');
+  for (const id of Object.keys(SKINS)) {
+    c.look.skin = id; store.save(c); assert.strictEqual(store.load().look.skin, id);
+    assert.ok(desks.includes(`[data-desk=${id}]`), `${id} has no desk`); assert.ok(id === 'midnight' || looks.includes(`.${id} {`), `${id} has no look`); assert.ok(looks.includes(`.t-${id} i`), `${id} has no picture in Settings`);
+  }
+  for (const [, file] of (looks + desks + read('deck.css') + read('desk.css')).matchAll(/url\((fonts\/[^)]+)\)/g)) assert.ok(fs.existsSync(path.join(ui, file)), file);
 });

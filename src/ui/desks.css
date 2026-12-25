@@ -4,6 +4,7 @@
 /* Frosted glass: the album cover shines through */
 [data-desk=glass] .desk-page {
   --text: Figtree, sans-serif; --num: Figtree, sans-serif; --d-ink: #fff; --low: #fff; --mid: #ffcf7a; --high: #ff6a5e; font-variant-numeric: tabular-nums;
+  .edit { color: #ffffffb0; }
   .desk { background: linear-gradient(180deg, #ffffff2b, #ffffff14 30%, #ffffff12); box-shadow: inset 0 0 0 1px #ffffff2e, inset 0 .4vw 0 #ffffff3d; }
   .desk .cap-text, .hush { font-size: 3.2vw; letter-spacing: 0; text-transform: none; } .desk .cap-text { color: #ffffffc4; } .channel .who .cap-text { font-size: 3vw; color: #fff; }
   .who .face { filter: none; background-color: #ffffff2e; } .split i { background: #ffffffb0; } .split i:nth-child(4n + 3) { background: #ffffff70; }
@@ -17,6 +18,7 @@
 /* Midnight: near black, with one blue light */
 [data-desk=midnight] .desk-page {
   --text: B612, sans-serif; --num: B612, sans-serif; --d-ink: #dfe6ec; --low: #38a8ff; --mid: #ffb224; --high: #ff4b3e;
+  .edit { color: #6b7885; }
   .desk { border-radius: 3vw; background: #0b0f14; box-shadow: inset 0 1px 0 #232c36, inset 0 0 0 1px #171d24; }
   .desk .cap-text, .hush { font-size: 2.7vw; letter-spacing: 0; text-transform: none; } .desk .cap-text { color: #8a96a3; } .channel .who .cap-text { color: #dfe6ec; } .desk-top b { font-size: 4.3vw; } .channel > b { font-size: 4.4vw; } .side .big { font-size: 8vw; }
   .who .face { background-color: #1a222b; } .split i, .split i:nth-child(4n + 1) { background: #38a8ff; } .split i:nth-child(4n + 2) { background: #2478b8; } .split i:nth-child(4n + 3) { background: #175380; }
@@ -29,6 +31,7 @@
 /* Neon sunset: glowing outlines over the grid */
 [data-desk=neon] .desk-page {
   --text: Oxanium, sans-serif; --num: Oxanium, sans-serif; --d-ink: #fff; --low: #2ff3e0; --mid: #ffd84a; --high: #ff2d6f; font-variant-numeric: tabular-nums;
+  .edit { color: #c9b8ff; }
   .desk { border-radius: 2vw; background: linear-gradient(#140833f2, #1d0a42e6 65%, #3a0f58d9); box-shadow: inset 0 0 0 .4vw #5b3bc4, 0 0 6vw #5b3bc480; }
   .desk .cap-text { font-size: 2.9vw; letter-spacing: .06em; color: #b9a6f0; } .channel .who .cap-text { letter-spacing: 0; color: #e4d9ff; } .hush { font-size: 3vw; }
   .who .face { filter: none; background-color: #35207a; } .split i:nth-child(n) { background: #ff3fb4; box-shadow: 0 0 1.6vw #ff3fb4a0; } .split i:nth-child(even) { background: #2ff3e0; box-shadow: 0 0 1.6vw #2ff3e0a0; }
@@ -43,6 +46,7 @@
 /* Imperial console: square dark blocks that light up solid */
 [data-desk=imperial] .desk-page {
   --text: 'Saira Condensed', sans-serif; --num: 'Saira Condensed', sans-serif; --d-ink: #e9eef0; --low: #e9eef0; --mid: #ffb224; --high: #ff2a1f; font-variant-numeric: tabular-nums;
+  .edit { color: #989d9f; }
   .desk { border-radius: 0; background: #1f2122; box-shadow: inset .7vw .7vw 0 #323536, inset -.7vw -.7vw 0 #111212; }
   .desk .cap-text, .hush { font-size: 3.7vw; letter-spacing: .02em; } .desk .cap-text { color: #989d9f; } .channel .who .cap-text { font-size: 3.5vw; letter-spacing: 0; color: #d3d7d8; } .desk-top b { font-size: 6vw; } .channel > b { font-size: 6.4vw; } .side .big { font-size: 12vw; color: #ff4034; } .line b { font-size: 4.2vw; } .tick span { font-size: 2.9vw; } .detent { font-size: 3.2vw; } .line { padding: 1vw 0; }
   .who .face, .split, .split i { border-radius: 0; } .split { height: 2vw; } .split i:nth-child(4n + 1) { background: #ff2a1f; } .split i:nth-child(4n + 3) { background: #6b6f71; }
@@ -55,6 +59,7 @@
 /* Airbus cockpit: blue-grey panel, engraved white scales, black windows and push buttons with a light bar */
 [data-desk=airbus] .desk-page {
   --text: Engraved, B612, sans-serif; --num: 'B612 Mono', monospace; --d-ink: #f4f7f5; --low: #7dff9a; --mid: #ffb224; --high: #ff4b3e;
+  .edit { color: #d5dfe3; }
   .desk { border-radius: 1.4vw; background: linear-gradient(180deg, #6c8794, #5f7986 40%, #566e7a); box-shadow: inset 0 0 0 .5vw #7e97a3, 0 0 0 .5vw #2c3a42; }
   .desk .cap-text, .hush { font-family: var(--text); font-size: 3.3vw; letter-spacing: .04em; } .desk .cap-text { color: #f4f7f5; } .channel .who .cap-text { font-size: 3.1vw; letter-spacing: 0; color: #f4f7f5; } .tick span, .detent { font-family: var(--text); font-size: 2.8vw; color: #f4f7f5; } .tick { background: #f4f7f5; height: 1.5px; }
   .where b, .sum b, .channel > b, .side .big, .line b { color: #7dff9a; } .where b, .sum b, .channel > b, .side .big { padding: .8vw 1.6vw; border-radius: .7vw; background: #0b0d0e; box-shadow: 0 0 0 .4vw #2c3a42; } .where b { font-size: 4.2vw; font-family: var(--num); letter-spacing: -.04em; } .sum b { text-align: center; font-size: 4.2vw; } .channel > b { font-size: 4.4vw; } .side .big { width: max-content; margin: 1.4vw 0 2vw; font-size: 7.4vw; }

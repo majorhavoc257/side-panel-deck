@@ -103,7 +103,8 @@ function buildMap(page) {
     limits();
     const W = w / ratio, H = hgt / ratio, turn = v.track && me && v.follow ? (-me.track * Math.PI) / 180 : 0, at = (lon, lat) => project(lon, World.y(lat), W, H, turn);
     const ink = (k) => themeColor(config, k), bg = ink('bg'), glass = config.look.skin === 'glass', accent = glass ? '#7fd4ff' : ink('active');
-    const water = mixColor(bg, '#3c86b8', 0.2), land = mixColor(bg, '#c9e0cf', 0.19), coast = mixColor(bg, '#dfeef2', 0.45), edge = mixColor(bg, '#ffffff', 0.34), faint = mixColor(bg, '#ffffff', 0.25);
+    const white = SKINS[config.look.skin].fg || '#ffffff', dark = white !== '#ffffff';
+    const water = mixColor(bg, '#3c86b8', 0.2), land = mixColor(bg, dark ? white : '#c9e0cf', dark ? 0.1 : 0.19), coast = mixColor(bg, dark ? white : '#dfeef2', 0.45), edge = mixColor(bg, white, 0.34), faint = mixColor(bg, white, 0.25);
     g.setTransform(ratio, 0, 0, ratio, 0, 0);
     g.fillStyle = water; g.fillRect(0, 0, W, H);
     // The part of the world in sight, with some to spare for a turned map.
@@ -128,8 +129,9 @@ function buildMap(page) {
     // The buttons on the map keep their corner clear too.
     const rim = canvas.getBoundingClientRect(), taken = [tools, el.querySelector('.edit')].map((b) => b.getBoundingClientRect()).map((b) => [b.left - rim.left, b.top - rim.top, b.width, b.height]), inSight = ([x, y], m = 20) => x > -m && x < W + m && y > -m && y < H + m;
     const room = (x, y, ww, hh) => { if (taken.some((t) => x < t[0] + t[2] && x + ww > t[0] && y < t[1] + t[3] && y + hh > t[1])) return false; taken.push([x, y, ww, hh]); return true; };
+    const family = getComputedStyle(document.body).fontFamily;
     const name = (text, x, y, px, color, dx = 9, bold = false, must = false) => {
-      g.font = `${bold ? 700 : 400} ${px}px ${glass ? 'Figtree' : 'B612'}, sans-serif`; g.textAlign = 'left'; g.textBaseline = 'middle';
+      g.font = `${bold ? 700 : 400} ${px}px ${family}`; g.textAlign = 'left'; g.textBaseline = 'middle';
       const ww = g.measureText(text).width, x0 = x + dx + ww > W - 6 ? x - dx - ww : x + dx;
       if (!room(x0 - 3, y - px * 0.7, ww + 6, px * 1.4) && !must) return;
       g.lineWidth = 4; g.strokeStyle = land; g.lineJoin = 'round'; g.globalAlpha = 0.85; g.strokeText(text, x0, y); g.globalAlpha = 1; g.fillStyle = color; g.fillText(text, x0, y);
@@ -146,8 +148,8 @@ function buildMap(page) {
       if (!a[8].length || !inSight(at(a[5], a[4]), 400)) continue;
       for (const [one, two, lat0, lon0, lat1, lon1] of a[8]) {
         const p = at(a[5] + lon0 / 1e4, a[4] + lat0 / 1e4), q = at(a[5] + lon1 / 1e4, a[4] + lat1 / 1e4);
-        g.beginPath(); g.moveTo(...p); g.lineTo(...q); g.lineCap = 'butt'; g.strokeStyle = mixColor(bg, '#ffffff', 0.72); g.lineWidth = Math.max(2, v.scale / 1600); g.stroke();
-        if (v.scale > 2200) { name(one, p[0], p[1], 15, '#fff'); name(two, q[0], q[1], 15, '#fff'); }
+        g.beginPath(); g.moveTo(...p); g.lineTo(...q); g.lineCap = 'butt'; g.strokeStyle = mixColor(bg, white, 0.72); g.lineWidth = Math.max(2, v.scale / 1600); g.stroke();
+        if (v.scale > 2200) { name(one, p[0], p[1], 15, white); name(two, q[0], q[1], 15, white); }
       }
     }
     if (r) {
@@ -156,7 +158,7 @@ function buildMap(page) {
     }
     if (trail.length > 1) track([...trail.map(([lat, lon]) => [lon, lat]), ...(me ? [[me.lon, me.lat]] : [])], ink('light'), 3.5);
     if (r) {
-      r.points.forEach((p, i) => { const s = at(p.lon, p.lat), end = i === 0 || i === r.points.length - 1; if (!p.id || !inSight(s)) return; g.beginPath(); g.arc(...s, end ? 7 : 3.5, 0, 7); g.fillStyle = end ? '#fff' : accent; g.fill(); if (end) name(p.id, ...s, 24, '#fff', 13, true, true); });
+      r.points.forEach((p, i) => { const s = at(p.lon, p.lat), end = i === 0 || i === r.points.length - 1; if (!p.id || !inSight(s)) return; g.beginPath(); g.arc(...s, end ? 7 : 3.5, 0, 7); g.fillStyle = end ? white : accent; g.fill(); if (end) name(p.id, ...s, 24, '#fff', 13, true, true); });
       if (v.scale > 60) r.points.slice(1, -1).forEach((p) => { const s = at(p.lon, p.lat); if (p.id && inSight(s)) name(p.id, ...s, 16, accent); });
     }
     const show = v.scale > 420 ? 2 : v.scale > 75 ? 1 : v.scale > 26 ? 0 : -1;
@@ -164,15 +166,15 @@ function buildMap(page) {
       if (a[6] > show) break; // sorted by size
       if (ends.includes(a[0])) continue;
       const s = at(a[5], a[4]); if (!inSight(s)) continue;
-      if (v.scale <= 500 || !a[8].length) { g.beginPath(); g.arc(...s, a[6] ? 3 : 4, 0, 7); g.strokeStyle = mixColor(bg, '#ffffff', 0.7); g.lineWidth = 1.6; g.stroke(); }
-      name(a[0], ...s, a[6] === 0 ? 17 : 15, mixColor(bg, '#ffffff', 0.82));
+      if (v.scale <= 500 || !a[8].length) { g.beginPath(); g.arc(...s, a[6] ? 3 : 4, 0, 7); g.strokeStyle = mixColor(bg, white, 0.7); g.lineWidth = 1.6; g.stroke(); }
+      name(a[0], ...s, a[6] === 0 ? 17 : 15, mixColor(bg, white, 0.82));
     }
     const rank = v.scale < 5 ? 0 : v.scale < 12 ? 1 : v.scale < 30 ? 2 : v.scale < 60 ? 3 : v.scale < 150 ? 5 : 7;
-    for (const c of World.data.cities) { if (c[3] > rank) break; const s = at(c[2], c[1]); if (!inSight(s)) continue; g.fillStyle = mixColor(bg, '#ffffff', 0.5); g.fillRect(s[0] - 1.5, s[1] - 1.5, 3, 3); name(c[0], ...s, 17, mixColor(bg, '#ffffff', 0.6)); }
+    for (const c of World.data.cities) { if (c[3] > rank) break; const s = at(c[2], c[1]); if (!inSight(s)) continue; g.fillStyle = mixColor(bg, white, 0.5); g.fillRect(s[0] - 1.5, s[1] - 1.5, 3, 3); name(c[0], ...s, 17, mixColor(bg, white, 0.6)); }
     if (me) {
       const [x, y] = at(me.lon, me.lat);
       g.save(); g.translate(x, y); g.rotate(turn + (me.hdg * Math.PI) / 180);
-      g.shadowColor = '#000a'; g.shadowBlur = 10; g.fillStyle = '#fff'; g.strokeStyle = bg; g.lineWidth = 1.5;
+      g.shadowColor = '#000a'; g.shadowBlur = 10; g.fillStyle = white; g.strokeStyle = bg; g.lineWidth = 1.5;
       g.fill(PLANE); g.shadowBlur = 0; g.stroke(PLANE); g.restore();
     }
     north.querySelector('svg').style.transform = `rotate(${(turn * 180) / Math.PI - 45}deg)`; // the needle in the icon leans to the right
@@ -192,7 +194,7 @@ function buildMap(page) {
     line(); g.lineTo(w, hgt); g.lineTo(0, hgt); g.closePath(); g.globalAlpha = 0.16; g.fillStyle = color; g.fill();
     g.save(); g.beginPath(); g.rect(0, 0, done, hgt); g.clip(); line(); g.lineTo(w, hgt); g.lineTo(0, hgt); g.closePath(); g.globalAlpha = 0.34; g.fill(); g.restore();
     g.globalAlpha = 1; line(); g.strokeStyle = color; g.lineWidth = 2.5; g.stroke();
-    if (me) { g.beginPath(); g.arc(Math.min(w - 8, Math.max(8, done)), Math.min(hgt - 8, Y(me.alt)), 7, 0, 7); g.fillStyle = '#fff'; g.fill(); }
+    if (me) { g.beginPath(); g.arc(Math.min(w - 8, Math.max(8, done)), Math.min(hgt - 8, Y(me.alt)), 7, 0, 7); g.fillStyle = SKINS[config.look.skin].fg || '#fff'; g.fill(); }
   }
 
   function paint() {

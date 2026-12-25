@@ -151,7 +151,7 @@ function drawTape(canvas, hdg) {
   for (let d = Math.floor(hdg - 32); d <= hdg + 32; d++) {
     if (d % 5) continue;
     const x = w / 2 + (d - hdg) * step, ten = d % 10 === 0, n = ((d % 360) + 360) % 360;
-    g.fillStyle = ten ? '#dfe6ec' : '#55616d';
+    g.fillStyle = ten ? css.getPropertyValue('--tape') || '#dfe6ec' : css.getPropertyValue('--tape2') || '#55616d';
     g.fillRect(x - 1, 0, 2, h * (ten ? 0.28 : 0.18));
     if (ten) g.fillText({ 0: 'N', 90: 'E', 180: 'S', 270: 'W' }[n] || String(n / 10).padStart(2, '0'), x, h * 0.72);
   }
@@ -569,7 +569,7 @@ function readFader(page) {
   }
   return { value: status.audio ? status.audio.level : 0, name: status.audio?.muted ? 'Muted' : 'Volume', icon: status.audio?.muted ? 'volume-x' : 'volume-2', color: page.header === 'media' ? 'var(--art)' : 'var(--active)' };
 }
-function setFill(v) { faderValue = v; $('.fill', faderEl).style.transform = `scaleX(${v / 100})`; text($('.value', faderEl), String(Math.round(v))); }
+function setFill(v) { faderValue = v; const fill = $('.fill', faderEl).style; fill.transform = `scaleX(${v / 100})`; fill.setProperty('--at', v / 100); text($('.value', faderEl), String(Math.round(v))); }
 function paintFader(page) {
   const f = readFader(page);
   faderEl.style.setProperty('--c', f.color);

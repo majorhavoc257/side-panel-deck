@@ -1,5 +1,12 @@
 Fonts in this folder and their licences. All are used unmodified under the SIL Open Font License 1.1 (https://openfontlicense.org).
 
+Architects Daughter: Copyright (c) 2010, Kimberly Geswein (kimberlygeswein.com)
+Bricolage Grotesque: Copyright 2022 The Bricolage Grotesque Project Authors (https://github.com/ateliertriay/bricolage)
+Chakra Petch: Copyright 2018 The Chakra Petch Project Authors (https://github.com/m4rc1e/Chakra-Petch.git)
+Jost: Copyright 2020 The Jost Project Authors (https://github.com/indestructible-type)
+Orbitron: Copyright 2018 The Orbitron Project Authors (https://github.com/theleagueof/orbitron), with Reserved Font Name "Orbitron"
+Jersey 10: Copyright 2023 The Soft Type Project Authors (https://github.com/scfried/soft-type-jersey)
+Rajdhani: Copyright (c) 2014, Indian Type Foundry (info@indiantypefoundry.com)
 B612 and B612 Mono: Copyright The B612 Project Authors
 Figtree: Copyright The Figtree Project Authors
 Geist and Geist Mono: Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font.git)
