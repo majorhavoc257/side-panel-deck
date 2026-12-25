@@ -6,7 +6,7 @@ const path = require('path');
 const { findDoor, atDoor, readEvents, readTodos, Morning, carrier } = require('../src/lib/house');
 const { House } = require('../src/lib/house-link');
 const { HomeAssistant } = require('../src/lib/homeassistant');
-const { clean, addToday, withDoor, PRIVATE } = require('../src/lib/store');
+const { clean, addToday, groupFlight, withDoor, PRIVATE } = require('../src/lib/store');
 const { defaults } = require('../src/lib/defaults');
 
 test('one doorbell with a camera is recognised, anything unclear is left to the person', () => {
@@ -85,4 +85,12 @@ test('the day is gathered from Home Assistant, and a to-do can be ticked', async
   assert.deepStrictEqual(rings, ['ring']);
   await assert.rejects(ha.snapshot('camera.other'), /gone/);
   house.stop(); ha.disconnect();
+});
+
+test('the flight pages share one tab, once, and only when there are several', () => {
+  const page = (id, header, more) => ({ id, name: id, header, columns: 3, rows: 6, keys: {}, ...more });
+  const c = clean({ pages: [page('m', 'media'), page('f', 'sim'), page('map', 'map', { hidden: true }), page('a', 'a320')] });
+  groupFlight(c); assert.deepStrictEqual(clean(c).pages.map((p) => p.group), [undefined, 'Flight', undefined, 'Flight']);
+  delete c.pages[1].group; groupFlight(c); assert.strictEqual(c.pages[1].group, undefined);
+  const one = clean({ pages: [page('m', 'media'), page('f', 'sim', { group: '  ' })] }); groupFlight(one); assert.strictEqual(one.pages[1].group, undefined);
 });

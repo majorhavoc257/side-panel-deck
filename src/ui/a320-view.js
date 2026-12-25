@@ -16,7 +16,7 @@ function buildCockpit(page, status) {
     if (!dragged) return read;
     return Object.assign((name) => (name === dragged.name ? dragged.value : read(name)), read); // a control being dragged follows the finger
   };
-  const tabs = () => config.pages.filter((p) => !p.hidden).map((p) => ({ id: p.id, name: p.name, icon: ICONS[p.icon] || ICONS['circle-dot'], on: p.id === page.id }));
+  const tabs = () => tabList().map((t) => ({ ...t, icon: ICONS[t.icon] || ICONS['circle-dot'] }));
 
   function paint() {
     const read = S();
@@ -136,7 +136,7 @@ function buildCockpit(page, status) {
     else if (h.do === 'list') { checkList = h.list; paint(); }
     else if (h.do === 'tick') { if (!ticks.delete(h.id)) ticks.add(h.id); paint(); }
     else if (h.do === 'untick') { for (const id of [...ticks]) if (id.startsWith(`${checkList}:`)) ticks.delete(id); paint(); }
-    else if (h.do === 'page') show(h.page);
+    else if (h.do === 'page') show(tabPage(h.page));
     else if (h.do === 'edit') api.edit(page.id, null);
     else if (h.do === 'turn') send({ do: 'step', name: h.name, by: p.x < h.x + h.w / 2 ? -1 : 1 });
     else if (h.do === 'dial') { if (h.latch) send({ do: 'flip', name: h.latch }); }

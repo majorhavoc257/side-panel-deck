@@ -4,6 +4,25 @@ let config, status, version, current, view; // view: the page element on screen
 
 const inTabs = () => config.pages.filter((p) => !p.hidden);
 let backTo = null; // where a folder was opened from
+let outside = null; // the last page seen that is not in a tab group
+const lastIn = {}; // tab group -> its last page seen
+// The tabs as they are now. Pages that share a group sit behind one tab, and opening it swaps the row for the group's own pages.
+function tabList() {
+  const all = inTabs(), here = pageOf(current)?.hidden ? backTo : current;
+  const members = (p) => { const list = p?.group && !p.hidden ? all.filter((x) => x.group === p.group) : []; return list.length > 1 && list.length < all.length ? list : null; };
+  const tab = (p) => ({ id: p.id, name: p.name, icon: p.icon, on: p.id === here });
+  const inside = members(pageOf(here));
+  if (inside) return [{ id: '~out', name: 'Back', icon: 'chevron-left', on: false }, ...inside.map(tab)];
+  return all.filter((p) => !members(p) || members(p)[0] === p).map((p) => (members(p) ? { ...tab(p), id: `~in:${p.group}`, name: p.group } : tab(p)));
+}
+// The page a tab leads to.
+function tabPage(id) {
+  if (id === '~out') return pageOf(outside) ? outside : tabsOutside()[0]?.id;
+  if (!id.startsWith('~in:')) return id;
+  const list = inTabs().filter((p) => p.group === id.slice(4));
+  return (list.find((p) => p.id === lastIn[id.slice(4)]) || list[0])?.id;
+}
+const tabsOutside = () => inTabs().filter((p) => !p.group || inTabs().filter((x) => x.group === p.group).length < 2);
 const pageOf = (id) => config.pages.find((p) => p.id === id);
 const calm = () => status.sim.connected; // the sim needs the graphics card more than we do
 const motion = () => (window.PREVIEW || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : config.motion);
@@ -333,26 +352,28 @@ function paint() {
 }
 
 function paintTabs() {
-  tabs.innerHTML = '<i></i>';
-  tabs.classList.toggle('many', inTabs().length > 4);
+  const list = tabList();
+  tabs.innerHTML = '<i></i>'; tabs.dataset.key = JSON.stringify(list.map(({ on, ...t }) => t));
+  tabs.classList.toggle('many', inTabs().length > 4); // the row keeps its height inside a group
   tabs.hidden = inTabs().length < 2 && !config.pages.some((p) => p.hidden);
-  for (const p of inTabs()) {
+  for (const p of list) {
     const b = document.createElement('button');
     b.innerHTML = svg(p.icon);
     b.append(h('span', {}, p.name));
     b.dataset.id = p.id;
-    b.onpointerdown = () => show(p.id);
+    b.onpointerdown = () => show(tabPage(p.id));
     tabs.append(b);
   }
   markTab();
 }
 function markTab() {
-  const list = inTabs(), here = pageOf(current)?.hidden ? backTo : current, i = list.findIndex((p) => p.id === here);
+  const list = tabList(), i = list.findIndex((p) => p.on);
+  if (tabs.dataset.key !== JSON.stringify(list.map(({ on, ...t }) => t))) return paintTabs();
   const bar = $('i', tabs);
   bar.style.opacity = i < 0 ? 0 : 1;
   bar.style.width = `${100 / list.length}%`;
   bar.style.transform = `translateX(${i * 100}%)`;
-  for (const b of tabs.querySelectorAll('button')) b.classList.toggle('on', b.dataset.id === here);
+  for (const b of tabs.querySelectorAll('button')) b.classList.toggle('on', b.dataset.id === list[i]?.id);
 }
 
 let sliding = [];
@@ -369,6 +390,7 @@ function show(id, { tell = true, from = 0 } = {}) {
   sliding = [];
   const old = view;
   current = id;
+  if (!page.hidden) { if (tabsOutside().includes(page)) outside = id; else lastIn[page.group] = id; }
   view = buildPage(page);
   stage.append(view);
   if (old) {
@@ -519,8 +541,8 @@ function end(e, cancelled) {
   finish(t);
   if (t.swipe && !t.dead) {
     view.style.transform = '';
-    const list = inTabs(), i = list.findIndex((p) => p.id === current);
-    const next = pageOf(current).hidden ? pageOf(backTo) || list[0] : list[i + (t.dx < 0 ? 1 : -1)];
+    const list = tabList(), i = list.findIndex((p) => p.on), to = list[i + (t.dx < 0 ? 1 : -1)];
+    const next = pageOf(current).hidden ? pageOf(backTo) || inTabs()[0] : to && pageOf(tabPage(to.id));
     show(!cancelled && next && Math.abs(t.dx) > innerWidth * 0.14 ? next.id : current, { from: t.dx });
   } else if (tapped && t.edit) api.edit(t.page, null);
   else if (tapped && t.go) t.go();

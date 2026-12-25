@@ -79,7 +79,7 @@ function clean(c) {
         id, name: String(p.name || 'Page').slice(0, 24), icon: p.icon || 'layout-grid',
         header: pick(p.header, HEADERS, 'clock'), columns, rows,
         fader: p.fader?.type === 'light' && p.fader.entity && !lost(p.fader.entity) ? { type: 'light', entity: p.fader.entity } : { type: 'volume' },
-        ...(p.openWith ? { openWith: String(p.openWith).trim() } : {}), ...(p.follow ? { follow: String(p.follow).trim() } : {}), ...(p.hidden === true ? { hidden: true } : {}),
+        ...(p.openWith ? { openWith: String(p.openWith).trim() } : {}), ...(p.follow ? { follow: String(p.follow).trim() } : {}), ...(p.hidden === true ? { hidden: true } : {}), ...(typeof p.group === 'string' && p.group.trim() ? { group: p.group.trim().slice(0, 16) } : {}),
         keys: Object.fromEntries(Object.entries(p.keys || {}).filter(([s, k]) => /^\d+$/.test(s) && k && typeof k === 'object' && !lost(k.action?.entity)).map(([s, k]) => [s, cleanKey(k)])),
       };
     }),
@@ -145,6 +145,13 @@ function withDoor(c, found) {
   }
   return next;
 }
+// The flight pages share one tab, so the row at the bottom stays roomy.
+function groupFlight(c) {
+  if (c.added.includes('flight-tab')) return;
+  c.added.push('flight-tab');
+  const flying = c.pages.filter((p) => ['sim', 'map', 'a320'].includes(p.header) && !p.hidden && !p.group);
+  if (flying.length > 1) for (const p of flying) p.group = 'Flight';
+}
 // Pages that came with a later release.
 function addNewPages(c) {
   const before = c.added.length;
@@ -157,6 +164,7 @@ function addNewPages(c) {
   addFly(c);
   addPet(c);
   addToday(c);
+  groupFlight(c);
   return c.added.length === before ? c : clean(c);
 }
 
@@ -206,4 +214,4 @@ class Store {
     return clean(JSON.parse(fs.readFileSync(path.join(this.backups, name), 'utf8')));
   }
 }
-module.exports = { Store, clean, withDiscord, withDoor, addFly, addPet, addToday, PRIVATE };
+module.exports = { Store, clean, withDiscord, withDoor, addFly, addPet, addToday, groupFlight, PRIVATE };

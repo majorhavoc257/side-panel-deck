@@ -594,7 +594,7 @@ const linkMethods = {
   }),
   update_page: ({ page, changes }) => change((c) => {
     const p = c.pages.find((x) => x.id === findPage(page).id);
-    for (const k of ['name', 'icon', 'header', 'columns', 'rows', 'fader', 'openWith', 'follow', 'hidden']) if (k in changes) p[k] = changes[k];
+    for (const k of ['name', 'icon', 'header', 'columns', 'rows', 'fader', 'openWith', 'follow', 'hidden', 'group']) if (k in changes) p[k] = changes[k];
     return plain(p);
   }),
   update_settings: ({ changes }) => change((c) => {

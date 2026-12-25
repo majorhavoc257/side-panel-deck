@@ -203,7 +203,7 @@ function drawPages() {
     }]));
   })), ...config.pages.map((p, i) => {
     const el = h('button', { type: 'button', class: `page-row${p.id === pageId ? ' on' : ''}`, draggable: true, 'aria-current': p.id === pageId, onclick: () => { pageId = p.id; slot = layoutOf(p)[0]?.slot ?? 0; if (view !== 'button' && view !== 'page') view = 'page'; if (READY_MADE[p.header]) view = 'page'; draw(); openPage(); } },
-      icon(p.icon), h('span', {}, p.name), p.hidden ? h('small', {}, 'Folder') : null);
+      icon(p.icon), h('span', {}, p.name), p.hidden || p.group ? h('small', {}, p.hidden ? 'Folder' : p.group) : null);
     el.ondragstart = (e) => { e.stopPropagation(); pageDrag = i; e.dataTransfer.setData('text/plain', 'page'); e.dataTransfer.effectAllowed = 'move'; };
     el.ondragend = () => { pageDrag = null; };
     el.ondragover = (e) => { if (pageDrag !== null || drag?.from !== undefined) { e.preventDefault(); over(el); } };

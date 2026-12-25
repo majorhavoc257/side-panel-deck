@@ -16,7 +16,8 @@ THE PAGES
 - Media: tap the cover for lyrics, drag the line under the song to move through it.
 - Mixer: volume and mute for each app, and which device plays the sound.
 - PC: a folder of shortcuts, opened from Home. Sleep, restart and shut down need a press and hold.
-
+- Flight, Map and A320 share one Flight tab. Tap it and the bottom row shows those pages, with Back to leave. Any pages can share
+  a tab: give them the same name under Page > Share one tab with other pages.
 - Map: where you are in Flight Simulator, with your trail, route, height and time to landing.
 
 ONE BUTTON FOR EVERYTHING
