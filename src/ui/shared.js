@@ -58,6 +58,11 @@ function keyState(key, status) {
     s.lit = !s.gone && !!{ mute: d.mute || d.deaf, deafen: d.deaf, join: !!d.channel && d.channel.id === a.channel }[a.act];
     if (a.act !== 'join') s.color = '#ff6b5e';
   }
+  if (a.type === 'chase') {
+    const c = status.chase;
+    s.color = 'var(--sim)'; s.gone = !c.ready;
+    s.lit = c.ready && !!{ view: a.view === c.view || (!!a.name && c.views.find((v) => v.id === c.view)?.name === a.name && a.mode === c.mode), inside: c.mode === 0, outside: c.mode === 1, world: c.mode === 2, cinematic: c.cinematic, torch: c.torch }[a.act];
+  }
   if (a.type === 'sound') s.lit = !!status.sounding?.has(a.file);
   if (a.type === 'ha') {
     const e = status.entities[a.entity];

@@ -4,7 +4,7 @@ const WATCH = 8010; // SimConnect id, clear of sim.js, fenix.js and landings.js
 const VALUES = [
   ['lat', 'PLANE LATITUDE', 'degrees'], ['lon', 'PLANE LONGITUDE', 'degrees'], ['alt', 'PLANE ALTITUDE', 'feet'], ['agl', 'PLANE ALT ABOVE GROUND', 'feet'],
   ['gs', 'GROUND VELOCITY', 'knots'], ['track', 'GPS GROUND TRUE TRACK', 'degrees'], ['hdg', 'PLANE HEADING DEGREES TRUE', 'degrees'], ['vs', 'VERTICAL SPEED', 'feet/minute'],
-  ['ground', 'SIM ON GROUND', 'Bool'], ['zulu', 'ZULU TIME', 'seconds'], ['day', 'ZULU DAY OF YEAR', 'number'],
+  ['ground', 'SIM ON GROUND', 'Bool'], ['zulu', 'ZULU TIME', 'seconds'], ['day', 'ZULU DAY OF YEAR', 'number'], ['span', 'WING SPAN', 'meters'],
 ];
 const RAD = Math.PI / 180, NM = 3440.065; // nautical miles in one earth radius
 const KEEP = 4000; // points of the flown path
@@ -104,7 +104,7 @@ class Flight extends EventEmitter {
     }
     const round = (v, n) => Math.round(v * n) / n;
     const me = { here: true, lat: round(s.lat, 1e5), lon: round(s.lon, 1e5), alt: Math.round(s.alt), agl: Math.round(s.agl), gs: Math.round(s.gs), track: round(s.gs > 3 ? s.track : s.hdg, 10), hdg: round(s.hdg, 10), vs: Math.round(s.vs), ground: s.ground > 0.5,
-      sun: round(sunHeight(s.lat, s.lon, s.day || 80, s.zulu || 0), 10) };
+      sun: round(sunHeight(s.lat, s.lon, s.day || 80, s.zulu || 0), 10), span: s.span > 3 && s.span < 120 ? round(s.span, 10) : null };
     const fresh = !this.state.here;
     me.phase = this.phase(me, now);
     this.state = { ...me, ...this.progress(me) };

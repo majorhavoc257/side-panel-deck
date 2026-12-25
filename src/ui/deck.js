@@ -46,6 +46,7 @@ function buildPage(page) {
   if (page.header === 'map') return buildMap(page);
   if (page.header === 'board') return buildBoard(page);
   if (page.header === 'cameras') return buildWall(page);
+  if (page.header === 'chase') return buildChase(page);
   const el = document.createElement('section');
   el.className = 'page';
   el.dataset.id = page.id;
@@ -337,6 +338,7 @@ function paint() {
   if (view.board) view.board.paint();
   if (view.wall) view.wall.paint();
   if (view.map) view.map.paint();
+  if (view.chase) view.chase.paint();
   document.body.classList.toggle('playing', !!status.media?.playing);
   document.body.classList.toggle('tinted', config.look.albumTint);
   const canvas = spectrumCanvas(), live = !!wantsSpectrum();

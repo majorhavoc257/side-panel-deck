@@ -12,7 +12,7 @@ function tells(k) {
   if (k.show) { const s = SHOW_TYPES.find(([t]) => t === k.show.type); return [`${s?.[1] || 'Live tile'}`, s?.[2] || 'activity']; }
   const a = k.action, of = (rows, v) => rows.find((r) => r[0] === v)?.[1];
   const what = !a ? '' : a.type === 'app' ? a.name : a.type === 'ha' ? status.entities[a.entity]?.name || a.entity : a.type === 'page' ? (a.page === '~back' ? 'Back' : config.pages.find((p) => p.id === a.page)?.name) : a.type === 'sim' ? SIM.byEvent[a.event]?.label || a.event
-    : a.type === 'hotkey' ? comboName(a.keys) : a.type === 'media' ? of(MEDIA, a.key) : a.type === 'system' ? of(SYSTEM, a.act) : a.type === 'discord' ? of(DISCORD, a.act) : a.type === 'mute' ? of(MUTES, a.target) : a.type === 'open' ? a.target : a.type === 'multi' ? `${a.steps.length} ${a.steps.length === 1 ? 'step' : 'steps'}` : '';
+    : a.type === 'hotkey' ? comboName(a.keys) : a.type === 'media' ? of(MEDIA, a.key) : a.type === 'system' ? of(SYSTEM, a.act) : a.type === 'discord' ? of(DISCORD, a.act) : a.type === 'chase' ? (a.act === 'view' ? a.name : of(CHASE, a.act)) : a.type === 'mute' ? of(MUTES, a.target) : a.type === 'open' ? a.target : a.type === 'multi' ? `${a.steps.length} ${a.steps.length === 1 ? 'step' : 'steps'}` : '';
   return [what || of(TYPES, a?.type) || 'Nothing yet', k.icon, what ? of(TYPES, a.type) : ''];
 }
 // Whether a new button still needs an answer before it can do anything.
@@ -60,7 +60,7 @@ function buttonStep() {
   if (p.fader.type === 'light' && !lights.some(([id]) => id === p.fader.entity)) lights.unshift([p.fader.entity, `Brightness: ${p.fader.entity}`]);
   const program = (name, prop) => field(name, input(p[prop], (v) => { if (v.trim()) p[prop] = v.trim(); else delete p[prop]; }, { list: 'programs', placeholder: 'program.exe' }));
   if (!programs) api.programs().then((l) => { programs = l; $('#programs')?.replaceChildren(...l.map((x) => h('option', { value: x }))); });
-  const heads = [['home', 'Big clock and weather'], ['clock', 'Clock'], ['media', 'Now playing'], ['sim', 'Flight data'], ['discord', 'Discord call'], ['board', 'Soundboard (whole page)'], ['mixer', 'Mixer (whole page)'], ['map', 'Flight map (whole page)'], ['cameras', 'Camera wall (whole page)'], ['a320', 'Fenix A320 cockpit (whole page)']];
+  const heads = [['home', 'Big clock and weather'], ['clock', 'Clock'], ['media', 'Now playing'], ['sim', 'Flight data'], ['discord', 'Discord call'], ['board', 'Soundboard (whole page)'], ['mixer', 'Mixer (whole page)'], ['map', 'Flight map (whole page)'], ['cameras', 'Camera wall (whole page)'], ['a320', 'Fenix A320 cockpit (whole page)'], ['chase', 'ChasePlane cameras (whole page)']];
   const groups = [...new Set(config.pages.map((x) => x.group).filter(Boolean))];
   return [
     ready ? title(p.name, ready) : title('Which button?', `Click one on the ${p.name} page in the picture. Drag buttons there to move them.`),

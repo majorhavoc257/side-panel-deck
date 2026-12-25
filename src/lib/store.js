@@ -1,9 +1,9 @@
 const fs = require('fs');
 const path = require('path');
-const { defaults, THEME, VISUAL, LOOK, SAVER, SOUNDS, UPDATE, MOOD, BOARD, DOOR, TODAY, A320_PAGE, HOME_PAGE, MIXER_PAGE, MAP_PAGE, DISCORD_PAGE, BOARD_PAGE, CAMERAS_PAGE, PC_PAGE } = require('./defaults');
+const { defaults, THEME, VISUAL, LOOK, SAVER, SOUNDS, UPDATE, MOOD, BOARD, DOOR, TODAY, A320_PAGE, HOME_PAGE, MIXER_PAGE, MAP_PAGE, DISCORD_PAGE, BOARD_PAGE, CAMERAS_PAGE, CHASE_PAGE, PC_PAGE } = require('./defaults');
 const { cleanPackages, isCamera } = require('./house');
 
-const HEADERS = ['home', 'media', 'clock', 'sim', 'a320', 'mixer', 'discord', 'map', 'board', 'cameras'];
+const HEADERS = ['home', 'media', 'clock', 'sim', 'a320', 'mixer', 'discord', 'map', 'board', 'cameras', 'chase'];
 // Settings that belong to this PC or this person. They stay out of layout files, and neither those nor Claude can change them.
 const PRIVATE = ['link', 'ha', 'discord', 'update', 'flight', 'mood', 'board', 'door', 'today', 'packages', 'cameras', 'keepMouseOut', 'display'];
 const SKINS = ['glass', 'midnight', 'neon', 'imperial', 'airbus'];
@@ -65,6 +65,7 @@ function clean(c) {
     update: { repo: typeof c.update?.repo === 'string' ? c.update.repo.trim() : UPDATE.repo, auto: c.update?.auto !== false },
     ha: { url: String(c.ha?.url || ''), weather: /^weather\.\w+$/.test(c.ha?.weather) ? c.ha.weather : '' },
     discord: { id: /^\d{15,22}$/.test(c.discord?.id) ? c.discord.id : '', notes: c.discord?.notes === true, words: c.discord?.words !== false },
+    chase: { spots: chaseSpots(c.chase?.spots) },
     flight: { simbrief: typeof c.flight?.simbrief === 'string' && /^[\w.@ -]{1,60}$/.test(c.flight.simbrief.trim()) ? c.flight.simbrief.trim() : '' },
     mood: { on: c.mood?.on === true, lights: [...new Set((Array.isArray(c.mood?.lights) ? c.mood.lights : []).filter((l) => /^light\.~?\w+$/.test(l) && !lost(l)))], level: int(c.mood?.level, 10, 100, MOOD.level), flash: c.mood?.flash !== false },
     door: { on: door.on === true, camera: isCamera(door.camera) ? door.camera : '', ring: entity(door.ring, 'event|binary_sensor'), person: entity(door.person, 'binary_sensor'), sound: door.sound !== false },
@@ -154,6 +155,20 @@ function groupFlight(c) {
   const flying = c.pages.filter((p) => ['sim', 'map', 'a320'].includes(p.header) && !p.hidden && !p.group);
   if (flying.length > 1) for (const p of flying) p.group = 'Flight';
 }
+// Where views were dragged to on the plan, for each aircraft.
+function chaseSpots(all) {
+  const out = {};
+  for (const [plane, spots] of Object.entries(all && typeof all === 'object' ? all : {}).slice(-40)) {
+    const good = Object.entries(spots && typeof spots === 'object' ? spots : {}).filter(([id, at]) => id !== '__proto__' && Array.isArray(at) && at.length === 2 && at.every((n) => n >= 0 && n <= 1)).slice(0, 300);
+    if (good.length && plane !== '__proto__') out[plane.slice(0, 60)] = Object.fromEntries(good.map(([id, at]) => [id.slice(0, 60), at.map((n) => Math.round(n * 1000) / 1000)]));
+  }
+  return out;
+}
+// The camera page for ChasePlane goes in with the other flight pages.
+function addChase(c) {
+  const flying = c.pages.filter((p) => ['sim', 'map', 'a320'].includes(p.header) && !p.hidden), group = flying.find((p) => p.group)?.group;
+  join(c, { ...CHASE_PAGE, ...(group ? { group } : {}) }, flying.length ? c.pages.indexOf(flying.at(-1)) + 1 : c.pages.length);
+}
 // Pages that came with a later release.
 function addNewPages(c) {
   const before = c.added.length;
@@ -168,6 +183,7 @@ function addNewPages(c) {
   addPet(c);
   addToday(c);
   groupFlight(c);
+  addChase(c);
   return c.added.length === before ? c : clean(c);
 }
 

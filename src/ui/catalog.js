@@ -1,16 +1,18 @@
 // Everything the editor can put on a button.
 const START = {
   app: { id: '', name: '' }, open: { target: '' }, hotkey: { keys: [] }, media: { key: 'MediaPlay' }, discord: { act: 'mute' }, mute: { target: 'input' }, output: { id: '' }, system: { act: 'lock' }, sound: { file: '', volume: 100 },
-  ha: { entity: '', service: 'toggle' }, sim: { event: 'AP_MASTER' }, text: { text: '' }, music: { link: '' }, page: { page: '' }, multi: { steps: [] }, wait: { ms: 500 },
+  ha: { entity: '', service: 'toggle' }, sim: { event: 'AP_MASTER' }, chase: { act: 'next' }, text: { text: '' }, music: { link: '' }, page: { page: '' }, multi: { steps: [] }, wait: { ms: 500 },
 };
 const TYPES = [['app', 'Open an app'], ['open', 'Open a file or website'], ['page', 'Go to a page'], ['media', 'Control music'], ['music', 'Start a playlist'], ['mute', 'Mute sound or mic'], ['output', 'Switch sound device'], ['sound', 'Play a sound'],
-  ['discord', 'Control Discord'], ['ha', 'Control a light or device'], ['sim', 'Control Flight Simulator'], ['hotkey', 'Press a key combination'], ['text', 'Type text'], ['system', 'Control this PC'], ['multi', 'Do several things']];
+  ['discord', 'Control Discord'], ['ha', 'Control a light or device'], ['sim', 'Control Flight Simulator'], ['chase', 'Change the ChasePlane camera'], ['hotkey', 'Press a key combination'], ['text', 'Type text'], ['system', 'Control this PC'], ['multi', 'Do several things']];
 const SHOW_TYPES = [['clock', 'Clock', 'clock'], ['weather', 'Weather', 'cloud-sun'], ['song', 'Now playing', 'eighth-notes'], ['cpu', 'CPU', 'cpu'], ['gpu', 'GPU', 'gpu'], ['ram', 'Memory', 'memory-stick'], ['net', 'Network', 'activity'],
   ['sensor', 'Sensor', 'thermometer'], ['timer', 'Timer', 'hourglass'], ['stopwatch', 'Stopwatch', 'timer'], ['landing', 'Last landing', 'plane-landing'], ['voice', 'Discord call', 'headphones'], ['pet', 'Deck pet', 'bird'], ['today', 'The day ahead', 'calendar'], ['packages', 'Packages', 'package'], ['camera', 'Camera', 'video']];
 const MEDIA = [['MediaPlay', 'Play', 'play'], ['MediaPrev', 'Previous', 'skip-back'], ['MediaNext', 'Next', 'skip-forward'], ['MediaStop', 'Stop', 'square'], ['Shuffle', 'Shuffle', 'shuffle'], ['Repeat', 'Repeat', 'repeat'],
   ['Back10', 'Back 10 s', 'rewind'], ['Forward10', 'Forward 10 s', 'fast-forward'], ['VolumeDown', 'Volume down', 'volume-1'], ['VolumeUp', 'Volume up', 'volume-2']];
 const SYSTEM = [['lock', 'Lock PC', 'lock'], ['screens', 'Screens off', 'monitor-off'], ['tasks', 'Task Manager', 'activity'], ['sleep', 'Sleep', 'moon'], ['restart', 'Restart', 'refresh-cw'], ['shutdown', 'Shut down', 'power']];
 const DISCORD = [['mute', 'Mute me', 'mic-off'], ['deafen', 'Deafen me', 'headphones'], ['leave', 'Leave call', 'log-out'], ['join', 'Join a channel', 'phone']];
+const CHASE = [['next', 'Next view', 'skip-forward'], ['back', 'Previous view', 'skip-back'], ['inside', 'Cockpit', 'armchair'], ['outside', 'Outside', 'plane'], ['world', 'World', 'globe'], ['cinematic', 'Cinematic', 'clapperboard'], ['shot', 'Next shot', 'film'], ['torch', 'Flashlight', 'flashlight'],
+  ['tower', 'Nearest tower', 'tower-control'], ['runway', 'Nearest runway', 'plane-landing'], ['parking', 'Nearest parking', 'map-pin'], ['spotting', 'Nearest spotting place', 'eye']];
 const MUTES = [['output', 'Mute sound', 'volume-x'], ['input', 'Mute mic', 'mic-off']];
 const SHORTCUTS = [['Copy', 'copy', 'ControlLeft', 'KeyC'], ['Paste', 'clipboard-paste', 'ControlLeft', 'KeyV'], ['Undo', 'undo-2', 'ControlLeft', 'KeyZ'], ['Screenshot', 'scissors', 'MetaLeft', 'ShiftLeft', 'KeyS'], ['Show desktop', 'monitor', 'MetaLeft', 'KeyD'], ['Task view', 'layers', 'MetaLeft', 'Tab'],
   ['Clipboard', 'clipboard', 'MetaLeft', 'KeyV'], ['Emoji', 'face-grinning', 'MetaLeft', 'Period'], ['Record', 'video', 'MetaLeft', 'AltLeft', 'KeyR'], ['Full screen', 'maximize', 'F11']];
@@ -53,6 +55,7 @@ function shelves({ config, status, apps }) {
     ['Scenes and scripts', home((id) => /^(scene|script)\./.test(id)), 'No scenes found.'],
     ['Other home devices', home((id) => !/^(light|scene|script)\./.test(id)), 'No other devices found.'],
     ['Flight Simulator', SIM.EVENTS.map((e) => item(e.label, e.icon, () => simKey(e)))],
+    ['ChasePlane cameras', [...CHASE.map(([what, name, icon]) => item(name, icon, () => plainKey(name, icon, act('chase', { act: what })))), ...(status.chase?.views || []).map((v) => item(v.name, 'video', () => plainKey(v.name, 'video', { type: 'chase', act: 'view', view: v.id, name: v.name, mode: v.mode }), ['Cockpit view', 'Outside view', 'World view'][v.mode]))]],
     ['Your pages', [...config.pages.map((p) => item(p.name, p.icon, () => plainKey(p.name, p.icon, act('page', { page: p.id })))), item('Back to the page before', 'corner-up-left', () => plainKey('Back', 'corner-up-left', act('page', { page: '~back' })))]],
     ['Installed apps', (apps || []).map((a) => ({ ...item(a.name, 'app-window', () => plainKey(a.name, 'app-window', { type: 'app', id: a.id, name: a.name })), app: a.name })), apps ? 'No apps found.' : 'Reading the Start menu…'],
   ];
@@ -68,7 +71,7 @@ const KINDS = [
   { id: 'discord', name: 'Discord', icon: 'headset', about: 'Mute, deafen, join or leave a call', has: ['Discord'] },
   { id: 'keys', name: 'Keys and automation', icon: 'keyboard', about: 'Shortcuts, typed text, several steps', has: ['Keys and automation'] },
   { id: 'pc', name: 'This PC', icon: 'monitor', about: 'Lock, sleep, screens off', has: ['This PC'] },
-  { id: 'sim', name: 'Flight Simulator', icon: 'plane', about: 'Autopilot, gear, flaps, lights', has: ['Flight Simulator'] },
+  { id: 'sim', name: 'Flight Simulator', icon: 'plane', about: 'Autopilot, gear, lights, cameras', has: ['Flight Simulator', 'ChasePlane cameras'] },
 ];
 
 const PAGE_KINDS = [
@@ -78,10 +81,11 @@ const PAGE_KINDS = [
   ['Music page', 'headphones', () => ({ name: 'Music', icon: 'headphones', header: 'media', columns: 3, rows: 4, keys: Object.fromEntries(['MediaPrev', 'MediaPlay', 'MediaNext', 'Shuffle', 'Repeat', 'MediaStop'].map((k, i) => { const [, label, icon] = MEDIA.find((m) => m[0] === k); return [i, { label, icon, action: { type: 'media', key: k } }]; })) }), 'The song that is playing, with music buttons'],
   ['Flight page', 'plane', () => ({ name: 'Flight', icon: 'plane', header: 'sim', columns: 4, rows: 6, keys: {} }), 'Flight data, with buttons below'],
   ['Flight map', 'map', () => ({ name: 'Map', icon: 'map', header: 'map', columns: 3, rows: 6, keys: {} }), 'Your route on a moving map'],
+  ['ChasePlane cameras', 'video', () => ({ name: 'Views', icon: 'video', header: 'chase', columns: 3, rows: 6, keys: {} }), 'Every saved view, one tap away'],
   ['Mixer', 'sliders-vertical', () => ({ name: 'Mixer', icon: 'sliders-vertical', header: 'mixer', columns: 3, rows: 6, keys: {} }), 'Volume for each app'],
   ['Discord', 'headset', () => ({ name: 'Discord', icon: 'headset', header: 'discord', columns: 3, rows: 6, keys: {} }), 'Your servers, calls and who is talking'],
   ['Soundboard', 'megaphone', () => ({ name: 'Sounds', icon: 'megaphone', header: 'board', columns: 3, rows: 6, keys: {} }), 'Your own sound clips'],
   ['Camera wall', 'cctv', () => ({ name: 'Cameras', icon: 'cctv', header: 'cameras', columns: 3, rows: 6, keys: {} }), 'All your cameras at once'],
   ['Fenix A320', 'plane', () => ({ name: 'A320', icon: 'plane', header: 'a320', columns: 3, rows: 6, keys: {} }), 'The cockpit panels'],
 ];
-const READY_MADE = { cameras: 'The camera wall fills itself with the cameras in Home Assistant, so there are no buttons to edit. Choose which ones it shows in Settings, under Cameras and doorbell.', board: 'The soundboard fills itself with the clips in your folder, so there are no buttons to edit. Pick the folder in Settings, under Soundboard.', map: 'The map draws itself while Flight Simulator is open, so there are no buttons to edit. Add your SimBrief name in Settings, under Flight, to see your route.', a320: 'The Fenix A320 pages are ready made, so there are no buttons to edit. The deck opens them when the Fenix is loaded.', mixer: 'The mixer fills itself with the apps that are playing sound, so there are no buttons to edit.', discord: 'The Discord page fills itself with the call you are in, so there are no buttons to edit. Connect Discord in Settings, under Discord.' };
+const READY_MADE = { chase: 'This page fills itself with your ChasePlane views while the sim is open, so there are no buttons to edit. To put one view on another page, add a button there and choose Flight Simulator.', cameras: 'The camera wall fills itself with the cameras in Home Assistant, so there are no buttons to edit. Choose which ones it shows in Settings, under Cameras and doorbell.', board: 'The soundboard fills itself with the clips in your folder, so there are no buttons to edit. Pick the folder in Settings, under Soundboard.', map: 'The map draws itself while Flight Simulator is open, so there are no buttons to edit. Add your SimBrief name in Settings, under Flight, to see your route.', a320: 'The Fenix A320 pages are ready made, so there are no buttons to edit. The deck opens them when the Fenix is loaded.', mixer: 'The mixer fills itself with the apps that are playing sound, so there are no buttons to edit.', discord: 'The Discord page fills itself with the call you are in, so there are no buttons to edit. Connect Discord in Settings, under Discord.' };

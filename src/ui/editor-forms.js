@@ -81,6 +81,15 @@ function actionForm(a, k) {
       say('In Spotify or Apple Music, open the playlist\'s Share menu, copy its link and paste it here. The deck opens it and presses Play. Leave this empty to start whatever you played last.')];
     case 'mute': return [choice(MUTES, 'target')];
     case 'discord': return [choice(DISCORD, 'act'), ...(a.act === 'join' ? roomForm(a, k) : []), status.discord.status === 'ready' ? null : say('Connect Discord in Settings to use this.')];
+    case 'chase': {
+      const views = status.chase?.views || [], rows = [...CHASE.map(([v, n]) => [v, n, '']), ...views.map((v) => [`view:${v.id}`, v.name, ['Cockpit', 'Outside', 'World'][v.mode]])];
+      if (a.act === 'view' && !views.some((v) => v.id === a.view)) rows.push([`view:${a.view}`, a.name, 'Not in this aircraft']);
+      return [picker(rows, a.act === 'view' ? `view:${a.view}` : a.act, ([id, name]) => {
+        const v = views.find((x) => `view:${x.id}` === id), c = CHASE.find(([x]) => x === id);
+        for (const x of ['view', 'name', 'mode']) delete a[x];
+        if (c || v) { suggest(k, name, v ? 'video' : c[2]); change(v ? { act: 'view', view: v.id, name: v.name, mode: v.mode } : { act: id }); }
+      }, 'Search cameras'), views.length ? null : say('Your own views show up here while the sim and ChasePlane are running.')];
+    }
     case 'system': return [choice(SYSTEM, 'act'), ['sleep', 'restart', 'shutdown'].includes(a.act) ? say('On the deck you press and hold this one, so a stray tap does nothing.') : null];
     case 'output': return [select([['', 'Next device each time'], ...status.pc.outputs.map((o) => [o.id, o.name]), ...(a.id && !status.pc.outputs.some((o) => o.id === a.id) ? [[a.id, `${a.name || 'A device'} (not connected)`]] : [])], a.id, (v) => {
       a.id = v; const o = status.pc.outputs.find((x) => x.id === v); a.name = o?.name || ''; suggest(k, o ? o.name.replace(/ \(.*/, '') : 'Sound device', 'headphones');

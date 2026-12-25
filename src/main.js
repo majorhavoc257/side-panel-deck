@@ -15,6 +15,7 @@ const { Fenix } = require('./lib/fenix');
 const { Ecam } = require('./lib/ecam');
 const { Landings } = require('./lib/landings');
 const { Flight, fetchPlan } = require('./lib/flight');
+const { ChasePlane } = require('./lib/chaseplane');
 const { Mood } = require('./lib/mood');
 const { play } = require('./lib/music');
 const { Pc } = require('./lib/pc');
@@ -62,13 +63,14 @@ const ecam = new Ecam();
 const pc = new Pc();
 const landings = new Landings(app.getPath('userData'));
 const flight = new Flight();
+const chase = new ChasePlane();
 const mood = new Mood(ha);
 const house = new House(ha, app.getPath('userData'));
 let config, deck, editor, tray, music, quitting = false;
 const updater = new Updater({ dir: app.getPath('userData'), version, electron: process.versions.electron });
 let lastTouch = Date.now();
 const status = { update: updater.state, audio: null, mic: null, media: null, ha: { status: 'off', message: '' }, entities: {}, sim: { connected: false, values: {} }, fenix: { ready: false, values: {}, mcdu: null }, ecam: null, page: null,
-  pc: { apps: [], outputs: [], stats: null, gpu: null, front: null }, discord: discord.state, rooms: [], weather: null, readings: {}, landing: landings.list.at(-1) || null, flight: flight.state, route: null, day: house.day };
+  pc: { apps: [], outputs: [], stats: null, gpu: null, front: null }, discord: discord.state, rooms: [], weather: null, readings: {}, landing: landings.list.at(-1) || null, flight: flight.state, route: null, chase: chase.state, day: house.day };
 
 /* ---- Windows ---- */
 
@@ -217,7 +219,11 @@ function goTo(id) {
 }
 
 // Load, meters, sensors and weather are read only as far as something on the deck shows them.
-function setPage(id) { status.page = id; watchPc(); }
+function setPage(id) {
+  status.page = id; watchPc();
+  const here = config.pages.find((p) => p.id === id)?.header === 'chase';
+  chase.want('page', here); if (here) chase.load();
+}
 function watchPc() {
   const page = config.pages.find((p) => p.id === status.page), shows = Object.values(page?.keys || {}).map((k) => k.show?.type);
   pc.watch({ mixer: page?.header === 'mixer', stats: shows.some((s) => ['cpu', 'gpu', 'ram', 'net'].includes(s)) });
@@ -288,7 +294,7 @@ function switchOutput({ id }) {
 // The names of a scene's steps, as its sheet on the deck lists them.
 const stepName = (s) => ({
   app: () => `Open ${s.name || 'an app'}`, open: () => `Open ${String(s.target || '').split(/[\\/]/).filter(Boolean).pop() || 'a file'}`, music: () => (s.link ? 'Start the playlist' : 'Start the music'), page: () => `Go to ${config.pages.find((p) => p.id === s.page)?.name || 'a page'}`,
-  ha: () => status.entities[s.entity]?.name || s.entity, sound: () => 'Play a sound', output: () => `Sound to ${s.name || 'the next device'}`, wait: () => `Wait ${Math.round((s.ms || 0) / 100) / 10} s`, media: () => 'Music control', discord: () => 'Discord', hotkey: () => 'Press keys', text: () => 'Type text', system: () => 'Control the PC', mute: () => 'Mute', sim: () => 'Sim control',
+  ha: () => status.entities[s.entity]?.name || s.entity, sound: () => 'Play a sound', output: () => `Sound to ${s.name || 'the next device'}`, wait: () => `Wait ${Math.round((s.ms || 0) / 100) / 10} s`, media: () => 'Music control', discord: () => 'Discord', chase: () => s.name || 'Change the camera', hotkey: () => 'Press keys', text: () => 'Type text', system: () => 'Control the PC', mute: () => 'Mute', sim: () => 'Sim control',
 }[s.type] || (() => 'Step'))();
 const opensSim = (s) => /rungameid\/2537590|FlightSimulator/i.test(`${s.id || ''} ${s.target || ''}`) || /^(Microsoft )?Flight Simulator 2024/i.test(s.name || '');
 let onStage = null; // the scene that is running
@@ -338,6 +344,7 @@ async function perform(action, phase = 'tap', label = '') {
     case 'page': return goTo(action.page);
     case 'system': return system.act(action.act);
     case 'discord': return discord.act(action);
+    case 'chase': return chase.act(action);
     case 'sound': return playSound(action);
     case 'output': return switchOutput(action);
     case 'multi':
@@ -560,7 +567,7 @@ const linkMethods = {
     homeAssistant: { ...status.ha, entities: Object.keys(status.entities).length, tokenSaved: fs.existsSync(tokenFile) },
     discord: { status: status.discord.status, message: status.discord.message, inCall: !!status.discord.channel, people: status.discord.people.length }, // no names
     pc: { ...status.pc, watching: pc.watching }, weather: status.weather && { name: status.weather.name, sky: status.weather.sky, temp: status.weather.temp, days: status.weather.daily.length, hours: status.weather.hourly.length }, sensors: Object.keys(status.readings).length, landings: landings.list.length, backups: store.list().length,
-    update: status.update, sim: status.sim, flight: { ...status.flight, lat: undefined, lon: undefined, route: status.route && { from: status.route.points[0].id, to: status.route.points.at(-1).id, source: status.route.source, points: status.route.points.length } }, flightLights: { on: config.mood.on, lights: config.mood.lights.length, running: mood.running }, fenix: fenix.report(), ecam: ecam.report(), startsWithWindows: app.getLoginItemSettings().openAtLogin,
+    update: status.update, sim: status.sim, chaseplane: { ...status.chase, views: status.chase.views.map((v) => [v.name, v.mode, v.theme, v.pos]) }, flight: { ...status.flight, lat: undefined, lon: undefined, route: status.route && { from: status.route.points[0].id, to: status.route.points.at(-1).id, source: status.route.source, points: status.route.points.length } }, flightLights: { on: config.mood.on, lights: config.mood.lights.length, running: mood.running }, fenix: fenix.report(), ecam: ecam.report(), startsWithWindows: app.getLoginItemSettings().openAtLogin,
     settings: { motion: config.motion, theme: config.theme, visual: config.visual, look: config.look, saver: config.saver, sounds: config.sounds, onTop: config.onTop, keepMouseOut: config.keepMouseOut, display: config.display },
   }),
   logs: ({ count = 100 }) => log.lines.slice(-Math.min(400, count)),
@@ -704,6 +711,14 @@ function wire() {
       return {};
     } catch (e) { console.warn('soundboard:', e.message); return { error: e.message }; }
   });
+  // A view dragged to another place on the plan. Without an id the aircraft goes back to the automatic places.
+  ipcMain.on('chase-spot', (_e, { aircraft, id, at } = {}) => {
+    lastTouch = Date.now();
+    if (typeof aircraft !== 'string' || aircraft === '__proto__') return;
+    const next = structuredClone(config), spots = next.chase.spots;
+    if (id) spots[aircraft] = { ...spots[aircraft], [String(id)]: at }; else delete spots[aircraft];
+    saveConfig(next);
+  });
   ipcMain.handle('flight', async (_e, { what, value }) => {
     lastTouch = Date.now();
     if (!Object.hasOwn(flightMap, what)) return {};
@@ -791,7 +806,10 @@ app.whenReady().then(() => {
   fenix.on('ready', (ready) => { if (!ready) ecam.watch(false); });
   ecam.on('change', (now) => push({ ecam: now }));
   fenix.on('mcdu', (mcdu) => push({ fenix: { ...status.fenix, mcdu } }));
-  sim.on('connected', (connected) => { if (!connected) { fenix.detach(); landings.detach(); flight.detach(); } push({ sim: { connected, values: {} } }); if (connected) deck.webContents.send('power-up'); });
+  chase.on('change', (state) => push({ chase: state }));
+  sim.on('connected', (connected) => {
+    chase.want('sim', connected);
+    if (!connected) { fenix.detach(); landings.detach(); flight.detach(); } push({ sim: { connected, values: {} } }); if (connected) deck.webContents.send('power-up'); });
   sim.on('value', (v) => { Object.assign(status.sim.values, v); broadcast('status', { simValues: v }); });
   sim.start();
 
@@ -823,5 +841,5 @@ app.on('before-quit', (e) => {
     Promise.race([mood.stop(), new Promise((r) => setTimeout(r, 3000))]).catch(() => {}).then(() => app.quit());
     return;
   }
-  quitting = true; house.stop(); releaseAll(); music?.stop(); pc.stop(); discord.stop(); ha.disconnect(); fenix.detach(); ecam.watch(false); sim.stop(); link.stop();
+  quitting = true; house.stop(); releaseAll(); music?.stop(); pc.stop(); discord.stop(); chase.close(); ha.disconnect(); fenix.detach(); ecam.watch(false); sim.stop(); link.stop();
 });

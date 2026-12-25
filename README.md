@@ -28,6 +28,13 @@ Spotify or Apple Music (Share, then Copy link). If a step fails, the deck shows 
 KEEP THE MOUSE OFF THE DECK
 In the deck editor open Settings, then App, and tick "Keep the mouse off the deck screen". Touch still works.
 
+CHASEPLANE
+The Views page, behind the Flight tab, shows the views you saved in ChasePlane on a drawing of the aircraft from above. Tap one to
+jump there. The nose opens a second drawing, of the cockpit laid flat: overhead, autopilot, screens, pedestal, tablets and seats.
+Views find their place by name and position. To put one elsewhere, tap the arrows at the top right, drag it, and tap the arrows
+again. For one view on another page, add a button there and choose Flight Simulator. No keyboard shortcuts are involved: the deck
+uses the same local connection as ChasePlane's own remote. Its makers have not documented it, so an update could change it.
+
 TWO FINGERS
 On a page with buttons, put two fingers down and slide up or down for volume, swipe left or right to change the song, or hold
 still to mute and unmute. Turn it off under Settings > Screensaver and touch. Three fingers are left to Windows.
