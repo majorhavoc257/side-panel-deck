@@ -33,7 +33,7 @@ test('wide and tall buttons cover empty slots only', () => {
 });
 test('everything on the shelf makes a button the deck accepts', () => {
   const run = ui('sim-catalog.js', 'catalog.js'), config = clean(defaults());
-  const made = JSON.parse(run(`JSON.stringify(shelves({ config: ${JSON.stringify(config)}, status: { entities: { 'light.a': { name: 'A' }, 'scene.b': { name: 'B' } } }, apps: [{ id: 'x', name: 'X' }] }).flatMap(([, , items]) => items.map((i) => i.make())))`));
+  const made = JSON.parse(run(`JSON.stringify(shelves({ config: ${JSON.stringify(config)}, status: { entities: { 'light.a': { name: 'A' }, 'scene.b': { name: 'B' } } }, apps: [{ id: 'x', name: 'X' }] }).flatMap(([, items]) => items.map((i) => i.make())))`));
   assert.ok(made.length > 80);
   for (const k of made) { const [back] = Object.values(clean({ pages: [{ id: 'p', keys: { 0: k } }] }).pages[0].keys); assert.ok(back.show || back.action?.type, JSON.stringify(k)); assert.deepStrictEqual(back, k); }
   const icons = ui('icons.js')('Object.keys(ICONS).join()').split(',');

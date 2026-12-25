@@ -5,26 +5,25 @@
 <title>Side Panel Deck editor</title>
 <link rel="stylesheet" href="editor.css">
 <header id="bar">
+  <nav id="modes" aria-label="Parts of the editor"></nav>
   <div id="history"></div>
-  <nav id="views"></nav>
 </header>
-<aside id="pages" aria-label="Pages"></aside>
-<section id="library" aria-label="Things to add">
-  <input id="find" type="search" placeholder="Search apps, lights, actions" aria-label="Search apps, lights, actions">
-  <div id="shelf"></div>
-</section>
+<nav id="flow" aria-label="Steps"></nav>
+<aside id="names" aria-label="Settings" hidden></aside>
+<form id="panel" autocomplete="off"></form>
 <main id="table">
   <div id="wash"></div>
   <div id="device"><iframe id="screen" src="deck.html" title="Preview of the deck" tabindex="-1"></iframe><div id="spots"></div></div>
   <p id="hint"></p>
 </main>
-<form id="panel" autocomplete="off"></form>
 <div id="menu" role="menu" hidden></div>
 <div id="toast" role="status"><span></span><button type="button">Undo</button></div>
 <script src="icons.js"></script>
 <script src="sim-catalog.js"></script>
 <script src="shared.js"></script>
 <script src="catalog.js"></script>
-<script src="editor-panels.js"></script>
+<script src="editor-forms.js"></script>
+<script src="editor-steps.js"></script>
+<script src="editor-settings.js"></script>
 <script src="editor.js"></script>
 </html>

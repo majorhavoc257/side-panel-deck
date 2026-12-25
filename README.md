@@ -5,7 +5,7 @@ A touchscreen button deck for a portrait display. Everything runs on this PC.
 START
 1. Open "Side Panel Deck.exe". The deck fills the portrait touch screen.
 2. To edit buttons, tap the gear on the deck or click the tray icon by the clock.
-3. To open it at sign-in, tick Settings > Start with Windows.
+3. To open it at sign-in, tick Start with Windows under Settings > Screen and startup.
 
 IF TOUCHES LAND ON THE WRONG SCREEN
 Press Win+R, run tabletpc.cpl, click Setup, choose Touch input. Press Enter until
@@ -30,13 +30,16 @@ In the deck editor open Settings, then App, and tick "Keep the mouse off the dec
 
 TWO FINGERS
 On a page with buttons, put two fingers down and slide up or down for volume, swipe left or right to change the song, or hold
-still to mute and unmute. Turn it off under Settings > Idle and sounds. Three fingers are left to Windows.
+still to mute and unmute. Turn it off under Settings > Screensaver and touch. Three fingers are left to Windows.
 
 THE EDITOR
-Drag things from the list on the left onto the deck in the middle. Drag a button to move it, hold Ctrl to copy
-it, and pull its corner to make it bigger. Right-click for more. Undo is Ctrl+Z.
-A button can do a second thing when you press and hold it. A page can be a folder, open when a program starts,
-or show only while a program is in front. Backups are made by themselves; restore one under Backups.
+It goes step by step: pick a page, pick a button in the picture, choose what it does, then how it looks. The strip along
+the top shows where you are, and clicking a step takes you back to it. Changes save by themselves. Undo is Ctrl+Z.
+In the picture you can drag a button to move it, hold Ctrl to copy it, pull its corner to make it bigger, and click a tab
+to open that page. Right-click a button for more.
+A button can do a second thing when you press and hold it. A page can be a folder, share a tab with others, or open when a
+program starts: pick the page and look under its options.
+Everything else is under Settings, with a search box. Backups are made by themselves; restore one under Settings > Backups.
 
 DISCORD
 In the deck editor open Settings, then Discord, and follow the four steps. You create your own free application on
@@ -59,7 +62,7 @@ It lives on Home. It dances to your music, flies when you do, naps after five qu
 label on its tile to give it a name. You can move it, or delete it, like any other tile.
 
 THE FRONT DOOR, YOUR DAY AND PACKAGES
-All three live on Home and are set up under Settings > Today.
+All three live on Home. Set them up under Settings > Today and Settings > Cameras and doorbell.
 Front door: when someone rings, the camera pops up on the deck and the deck rings. If Home Assistant has one doorbell with a
 camera, it is chosen for you. Video is smooth when Home Assistant can stream the camera, otherwise you get still pictures. For a
 UniFi camera, turn on RTSPS for it in UniFi Protect.
@@ -120,7 +123,7 @@ LANDINGS
 The deck measures every landing in Flight Simulator and shows a short report. The list stays on this PC.
 
 LET CLAUDE HELP
-1. In the deck editor, tick Settings > Let Claude connect to this deck.
+1. In the deck editor, tick Let Claude connect to this deck under Settings > Claude.
 2. Open side-panel-deck.mcpb with the Claude desktop app and click Install.
 Claude can then see the deck, read its log, change buttons, and press media, light,
 flight and app buttons. It cannot press buttons that send keys, type text, open

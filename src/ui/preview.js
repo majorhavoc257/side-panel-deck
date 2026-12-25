@@ -13,8 +13,9 @@ if (!window.api) {
   let sent = '';
   window.afterPaint = () => {
     const spots = [...document.querySelectorAll('#stage > .page:last-child .key')].map((k) => ({ slot: Number(k.dataset.slot), x: k.offsetLeft + k.offsetParent.getBoundingClientRect().left, y: k.offsetTop + k.offsetParent.getBoundingClientRect().top, w: k.offsetWidth, h: k.offsetHeight }));
-    const text = JSON.stringify(spots);
-    if (text !== sent) { sent = text; parent.postMessage({ what: 'spots', spots }, '*'); }
+    const tabs = [...document.querySelectorAll('#tabs button')].map((b) => { const r = b.getBoundingClientRect(); return { id: tabPage(b.dataset.id), x: r.x, y: r.y, w: r.width, h: r.height }; });
+    const text = JSON.stringify([spots, tabs]);
+    if (text !== sent) { sent = text; parent.postMessage({ what: 'spots', spots, tabs }, '*'); }
   };
   // The editor may not be listening yet, so ask until it answers.
   const ask = () => parent.postMessage({ what: 'ready' }, '*'), knock = setInterval(ask, 150);
