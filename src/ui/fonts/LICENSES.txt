@@ -1,5 +1,11 @@
 Fonts in this folder and their licences. All are used unmodified under the SIL Open Font License 1.1 (https://openfontlicense.org).
 
+Antonio: Copyright 2013 The Antonio Project Authors (https://github.com/googlefonts/antonioFont)
+Bangers: Copyright 2010 The Bangers Project Authors (https://github.com/googlefonts/bangers)
+Barlow Condensed: Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)
+Comic Neue: Copyright 2014 The Comic Neue Project Authors (https://github.com/crozynski/comicneue)
+Fredoka: Copyright 2016 The Fredoka Project Authors (https://github.com/hafontia/Fredoka-One)
+Teko: Copyright 2023 The Teko Project Authors (https://www.github.com/googlefonts/teko)
 Architects Daughter: Copyright (c) 2010, Kimberly Geswein (kimberlygeswein.com)
 Bricolage Grotesque: Copyright 2022 The Bricolage Grotesque Project Authors (https://github.com/ateliertriay/bricolage)
 Chakra Petch: Copyright 2018 The Chakra Petch Project Authors (https://github.com/m4rc1e/Chakra-Petch.git)

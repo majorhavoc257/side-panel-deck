@@ -33,6 +33,11 @@ const SKINS = {
   blueprint: { name: 'Blueprint', bg: '#12408f', active: '#ffffff', sim: '#ffffff', light: '#ffe27a' },
   pocket: { name: 'Pocket game', bg: '#9bbc0f', active: '#0f380f', sim: '#0f380f', light: '#306230', fg: '#0f380f' },
   paper: { name: 'Ink on paper', bg: '#f5f6f4', active: '#ff5f8f', sim: '#20277f', light: '#ffb627', fg: '#20277f' },
+  starship: { name: 'Starship', bg: '#000000', active: '#ffb066', sim: '#8fb2ff', light: '#ffcf70' },
+  departures: { name: 'Departures board', bg: '#0b0c0d', active: '#ffc800', sim: '#ffc800', light: '#ffc800' },
+  magma: { name: 'Magma', bg: '#0c0706', active: '#ff5a14', sim: '#ffb22e', light: '#ff9a1f' },
+  comic: { name: 'Comic book', bg: '#ffd83d', active: '#ff3b30', sim: '#1160d0', light: '#ffe14a', fg: '#111111' },
+  bricks: { name: 'Toy bricks', bg: '#1d6fd1', active: '#e3262e', sim: '#ffd93b', light: '#ffd93b' },
 };
 // The mixer has a desk for each theme. Album glass comes with the dark metal one; the frosted one can be picked.
 const DESKS = { auto: 'Match the theme', metal: 'Dark metal', ...Object.fromEntries(Object.entries(SKINS).map(([id, s]) => [id, s.name])), glass: 'Frosted glass' };
