@@ -1,0 +1,19 @@
+{
+  "name": "Starter",
+  "version": "1.0.0",
+  "author": "Side Panel Deck",
+  "about": "An example: a counter, a dice button, a scoreboard page and a theme.",
+  "icon": "package",
+  "main": "main.js",
+  "buttons": [
+    { "id": "counter", "name": "Counter", "icon": "plus", "about": "Tap to count. Reset it with a press and hold.", "settings": [
+      { "key": "step", "type": "number", "name": "Count by", "value": 1 },
+      { "key": "color", "type": "color", "name": "Color at 10 and up", "value": "#3ddc84" }
+    ] },
+    { "id": "dice", "name": "Dice", "icon": "dices", "about": "Rolls when you tap it.", "settings": [
+      { "key": "sides", "type": "choice", "name": "Sides", "options": [["6", "6 sides"], ["12", "12 sides"], ["20", "20 sides"]], "value": "6" }
+    ] }
+  ],
+  "pages": [{ "id": "scores", "name": "Scores", "icon": "trophy", "about": "A scoreboard for two", "file": "scores.html" }],
+  "themes": [{ "id": "mint", "name": "Mint", "css": "mint.css", "desk": "midnight", "colors": { "background": "#0b1f1a", "active": "#7dffcf", "lights": "#ffe08a", "flight": "#7dffcf" } }]
+}

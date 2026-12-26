@@ -1,0 +1,4 @@
+/* Only used while the theme is on, so plain selectors are fine. */
+.key { background: linear-gradient(160deg, #14352c, #0f2822); box-shadow: inset 0 0 0 1px #7dffcf2e; }
+.key.lit { background: #1d5444; }
+#tabs { background: #0f2822; }

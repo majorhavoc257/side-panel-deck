@@ -1,9 +1,10 @@
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { defaults, THEME, VISUAL, LOOK, SAVER, SOUNDS, UPDATE, MOOD, BOARD, DOOR, TODAY, A320_PAGE, HOME_PAGE, MIXER_PAGE, MAP_PAGE, DISCORD_PAGE, BOARD_PAGE, CAMERAS_PAGE, CHASE_PAGE, PC_PAGE } = require('./defaults');
 const { cleanPackages, isCamera } = require('./house');
 
-const HEADERS = ['home', 'media', 'clock', 'sim', 'a320', 'mixer', 'discord', 'map', 'board', 'cameras', 'chase'];
+const HEADERS = ['home', 'media', 'clock', 'sim', 'a320', 'mixer', 'discord', 'map', 'board', 'cameras', 'chase', 'plugin'];
 // Settings that belong to this PC or this person. They stay out of layout files, and neither those nor Claude can change them.
 const PRIVATE = ['link', 'ha', 'discord', 'update', 'flight', 'mood', 'board', 'door', 'today', 'packages', 'cameras', 'keepMouseOut', 'display'];
 const SKINS = ['glass', 'midnight', 'neon', 'imperial', 'airbus', 'lightgrid', 'hifi', 'race', 'blueprint', 'pocket', 'paper',
@@ -11,6 +12,7 @@ const SKINS = ['glass', 'midnight', 'neon', 'imperial', 'airbus', 'lightgrid', '
   'cupertino', 'redmond', 'ereader', 'porcelain', 'skylight', 'ecar', 'launch'];
 const DESKS = ['auto', 'metal', ...SKINS];
 const SHOWS = ['clock', 'weather', 'cpu', 'gpu', 'ram', 'net', 'sensor', 'timer', 'stopwatch', 'song', 'landing', 'voice', 'pet', 'today', 'packages', 'camera'];
+const PLUGIN_SKIN = /^p-[a-z0-9-]{3,140}$/; // a theme from a plugin
 const isAction = (a) => !!a && typeof a === 'object' && typeof a.type === 'string';
 
 function cleanKey(k) {
@@ -27,6 +29,20 @@ function cleanKey(k) {
   return out;
 }
 
+// Every plugin button has an id of its own, because its plugin keeps settings by it.
+function ownIds(pages) {
+  const seen = new Set();
+  const each = (a) => {
+    if (a?.type === 'multi' && Array.isArray(a.steps)) return { ...a, steps: a.steps.map(each) };
+    if (a?.type !== 'plugin') return a;
+    let id = /^[\w-]{4,60}$/.test(a.id) ? a.id : `b${crypto.randomBytes(6).toString('hex')}`;
+    const from = seen.has(id) ? id : a.from;
+    while (seen.has(id)) id = `${id.slice(0, 50)}-2`;
+    seen.add(id);
+    return { type: 'plugin', plugin: String(a.plugin || ''), action: String(a.action || ''), name: String(a.name || '').slice(0, 80), id, ...(typeof from === 'string' ? { from } : {}) };
+  };
+  return pages.map((p) => ({ ...p, keys: Object.fromEntries(Object.entries(p.keys || {}).map(([s, k]) => [s, k && typeof k === 'object' ? { ...k, ...(k.action ? { action: each(k.action) } : {}), ...(k.hold ? { hold: each(k.hold) } : {}) } : k])) }));
+}
 // Fills gaps and clamps values so a hand-edited file cannot break the deck.
 function clean(c) {
   if (!c || !Array.isArray(c.pages) || !c.pages.length) throw new Error('No pages in the deck file');
@@ -40,6 +56,8 @@ function clean(c) {
   const groups = (Array.isArray(c.groups) ? c.groups : []).filter((g) => /^light\.~\w+$/.test(g?.id) && Array.isArray(g.members))
     .map((g) => ({ id: g.id, name: String(g.name || 'Group').slice(0, 40), members: [...new Set(g.members.filter((m) => /^light\.\w+$/.test(m)))] })).filter((g) => g.members.length);
   const lost = (entity) => String(entity).startsWith('light.~') && !groups.some((g) => g.id === entity); // of a deleted group
+  const pages = c.pages.filter((p) => p?.header !== 'plugin' || /^[a-z0-9][a-z0-9.-]*\/[a-z0-9-]+$/.test(p.plugin));
+  if (!pages.length) throw new Error('No pages in the deck file');
   return {
     version: 1,
     added: [...new Set((Array.isArray(c.added) ? c.added : []).filter((x) => typeof x === 'string'))], // pages a release brought in, so a deleted one stays deleted
@@ -59,7 +77,7 @@ function clean(c) {
       bright: int(v.bright, 20, 200, VISUAL.bright), smooth: int(v.smooth, 0, 95, VISUAL.smooth), peaks: v.peaks === true, sim: v.sim !== false,
     },
     look: {
-      skin: pick(k.skin, SKINS, LOOK.skin), desk: pick(k.desk, DESKS, LOOK.desk), blur: int(k.blur, 10, 100, LOOK.blur), shade: int(k.shade, 0, 90, LOOK.shade), frost: int(k.frost, 0, 40, LOOK.frost),
+      skin: PLUGIN_SKIN.test(k.skin) ? k.skin : pick(k.skin, SKINS, LOOK.skin), desk: pick(k.desk, DESKS, LOOK.desk), blur: int(k.blur, 10, 100, LOOK.blur), shade: int(k.shade, 0, 90, LOOK.shade), frost: int(k.frost, 0, 40, LOOK.frost),
       round: int(k.round, 0, 60, LOOK.round), glow: int(k.glow, 0, 150, LOOK.glow), albumTint: k.albumTint !== false, clock24: k.clock24 === true, findCovers: k.findCovers !== false, lyrics: k.lyrics !== false,
     },
     saver: { after: int(saver.after, 0, 240, SAVER.after), style: pick(saver.style, ['cover', 'clock', 'visualizer'], SAVER.style) },
@@ -76,14 +94,14 @@ function clean(c) {
     packages: cleanPackages(c.packages),
     cameras: { skip: (Array.isArray(c.cameras?.skip) ? c.cameras.skip : []).filter(isCamera) }, // the ones that stay off the camera wall
     groups,
-    pages: c.pages.map((p, i) => {
+    pages: ownIds(pages).map((p, i) => {
       let id = String(p.id || `page${i}`);
       while (seen.has(id)) id += '_';
       seen.add(id);
       const columns = int(p.columns, 2, 6, 3), rows = int(p.rows, 2, 9, 6);
       return {
         id, name: String(p.name || 'Page').slice(0, 24), icon: p.icon || 'layout-grid',
-        header: pick(p.header, HEADERS, 'clock'), columns, rows,
+        header: pick(p.header, HEADERS, 'clock'), ...(p.header === 'plugin' ? { plugin: p.plugin } : {}), columns, rows,
         fader: p.fader?.type === 'light' && p.fader.entity && !lost(p.fader.entity) ? { type: 'light', entity: p.fader.entity } : { type: 'volume' },
         ...(p.openWith ? { openWith: String(p.openWith).trim() } : {}), ...(p.follow ? { follow: String(p.follow).trim() } : {}), ...(p.hidden === true ? { hidden: true } : {}), ...(typeof p.group === 'string' && p.group.trim() ? { group: p.group.trim().slice(0, 16) } : {}),
         keys: Object.fromEntries(Object.entries(p.keys || {}).filter(([s, k]) => /^\d+$/.test(s) && k && typeof k === 'object' && !lost(k.action?.entity)).map(([s, k]) => [s, cleanKey(k)])),

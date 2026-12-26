@@ -13,9 +13,11 @@ function h(tag, props = {}, ...kids) {
 const rgb = (c) => `rgb(${c.join(' ')})`;
 
 function applyStatus(status, patch) {
-  const { changed, simValues, fenixValues, ...rest } = patch;
+  const { changed, simValues, fenixValues, facesChanged, ...rest } = patch;
   Object.assign(status, rest);
   if (changed) for (const [id, s] of Object.entries(changed)) { if (s) status.entities[id] = s; else delete status.entities[id]; }
+  if (facesChanged) for (const [id, f] of Object.entries(facesChanged)) { if (f) status.faces[id] = f; else delete status.faces[id]; }
+  if (rest.plugins) takeThemes(rest.plugins);
   if (simValues) Object.assign(status.sim.values, simValues);
   if (fenixValues) Object.assign(status.fenix.values, fenixValues);
 }
@@ -48,11 +50,17 @@ const SKINS = {
 };
 // A theme with a night version uses it from sunset to sunrise.
 const isNight = () => document.documentElement.dataset.sky === 'night';
-const skinOf = ({ look }) => (SKINS[look.skin].night && isNight() ? { ...SKINS[look.skin], ...SKINS[look.skin].night } : SKINS[look.skin]);
+const skinId = ({ skin }) => (SKINS[skin] ? skin : 'midnight'); // a plugin's theme can be gone
+const skinOf = ({ look }) => { const s = SKINS[skinId(look)]; return s.night && isNight() ? { ...s, ...s.night } : s; };
+// Themes that came with plugins. They join the list and leave it again with their plugin.
+function takeThemes(plugins) {
+  for (const id of Object.keys(SKINS)) if (id.startsWith('p-')) delete SKINS[id];
+  for (const p of plugins) for (const { id, ...t } of p.themes) SKINS[id] = { ...t, from: p.name };
+}
 const FOLLOWS_SKY = ['skylight', 'ecar'];
 // The mixer has a desk for each theme. Album glass comes with the dark metal one; the frosted one can be picked.
 const DESKS = { auto: 'Match the theme', metal: 'Dark metal', ...Object.fromEntries(Object.entries(SKINS).map(([id, s]) => [id, s.name])), glass: 'Frosted glass' };
-const deskOf = ({ skin, desk }) => (desk !== 'auto' ? desk : skin === 'glass' ? 'metal' : skin);
+const deskOf = ({ skin, desk }) => (desk !== 'auto' ? desk : skin === 'glass' ? 'metal' : skin.startsWith('p-') ? (DESKS[SKINS[skin].desk] ? SKINS[skin].desk : 'metal') : skin);
 const themeColor = (config, k) => (config.theme[k].toLowerCase() === STOCK[k] ? skinOf(config)[k] : config.theme[k]);
 
 // The sky behind Skylight: three colors from top to bottom, and where the sun or moon stands. Sunrise and sunset are worked out for 38 degrees north, close enough for a picture.
@@ -74,9 +82,12 @@ function paintSky(date = new Date()) {
 }
 
 function applyLook(config) {
-  const root = document.documentElement, { look } = config, set = (k, v) => root.style.setProperty(k, v);
+  const root = document.documentElement, look = { ...config.look, skin: skinId(config.look) }, set = (k, v) => root.style.setProperty(k, v);
   for (const s of Object.keys(SKINS)) root.classList.toggle(s, look.skin === s);
   root.dataset.desk = deskOf(look);
+  let extra = document.getElementById('plugin-look');
+  if (!extra) document.head.append(extra = h('style', { id: 'plugin-look' }));
+  if (extra.textContent !== (SKINS[look.skin].css || '')) extra.textContent = SKINS[look.skin].css || '';
   if (FOLLOWS_SKY.includes(look.skin)) paintSky();
   for (const k of Object.keys(STOCK)) set(`--${k}`, themeColor(config, k));
   set('--round', look.round / 10); set('--glow', look.glow / 100);
@@ -134,6 +145,7 @@ function buildKey(key) {
   const el = document.createElement('button');
   el.className = key ? 'key' : 'key empty';
   if (key?.show) { el.classList.add('widget', `w-${key.show.type}`); WIDGETS[key.show.type].build(el, key); return el; }
+  if (key?.action?.type === 'plugin') return buildPluginKey(el, key);
   if (!key) { el.innerHTML = svg('plus'); el.setAttribute('aria-label', 'Empty slot'); return el; }
   if (key.image?.startsWith('data:image/')) { const i = new Image(); i.src = key.image; i.alt = ''; i.draggable = false; el.append(i); }
   else el.innerHTML = svg(key.icon);
@@ -153,6 +165,7 @@ function paintKey(el, key, status) {
     WIDGETS[key.show.type].paint(el, key, status);
     return;
   }
+  if (key.action?.type === 'plugin') { paintPluginKey(el, key, status); return; }
   const s = keyState(key, status);
   el.style.setProperty('--c', s.color);
   el.style.setProperty('--level', s.level);

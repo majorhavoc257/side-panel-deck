@@ -12,7 +12,7 @@ const fs = require('fs');
   });
   // koffi's own loader must survive the packaging, or nothing that talks to Windows works.
   const app = path.join(out, 'resources/app');
-  for (const f of ['koffi/src/koffi/index.cjs', '@koromix/koffi-win32-x64/win32_x64/koffi.node', 'node-simconnect/dist/index.js']) {
+  for (const f of ['koffi/src/koffi/index.cjs', '@koromix/koffi-win32-x64/win32_x64/koffi.node', 'node-simconnect/dist/index.js', 'ws/index.js']) {
     if (!fs.existsSync(path.join(app, 'node_modules', f))) throw new Error(`Missing from the package: ${f}`);
   }
   console.log(out, fs.existsSync(path.join(out, 'Side Panel Deck.exe')));

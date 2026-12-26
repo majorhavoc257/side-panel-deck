@@ -208,3 +208,16 @@ header.media:has(.prog) { flex-wrap: wrap; } .media .prog { width: 100%; padding
 .mover.on { background: var(--active); color: var(--on-active, #10181c); }
 .plan .art text { fill: color-mix(in srgb, var(--fg) 65%, transparent); font-size: 3.1px; text-anchor: middle; } .pin.into { grid-auto-flow: column; justify-content: center; gap: 1.5vw; background: color-mix(in srgb, var(--fg) 20%, transparent); } .pin.into svg { position: static; width: 5vw; height: 5vw; }
 .chase-page .boardhead { padding-right: 13vw; } .mover svg { width: 6.5vw; height: 6.5vw; } .mover { flex: none; width: 13vw; height: 13vw; display: grid; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--fg) 12%, transparent); } .mover[hidden] { display: none; }
+
+/* Buttons and pages from plugins */
+.key.plug .face { position: relative; width: calc(8 * var(--u)); height: calc(8 * var(--u)); }
+.key.plug .face[hidden], .key.plug .glyph[hidden] { display: none; }
+.key.plug .glyph { position: relative; line-height: 0; }
+.key.plug .label { white-space: pre-line; text-align: center; }
+/* Elgato draws on square black keys, so its plugins get one in every theme. */
+.key.plug.drawn { padding: 0; background: #0c0d0f; color: #fff; }
+.key.plug.drawn .face { position: absolute; inset: 0; margin: auto; width: 100%; height: 100%; max-width: none; object-fit: contain; filter: none; }
+.key.plug.drawn .label { position: absolute; left: calc(.6 * var(--u)); right: calc(.6 * var(--u)); bottom: calc(1 * var(--u)); max-width: none; color: #fff; text-shadow: 0 0 3px #000, 0 1px 2px #000; line-height: 1.12; }
+.key.plug.drawn .label[data-at=top] { top: calc(1 * var(--u)); bottom: auto; } .key.plug.drawn .label[data-at=middle] { top: 50%; bottom: auto; transform: translateY(-50%); }
+.key.plug .flash { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; pointer-events: none; border-radius: inherit; background: #000000b0; color: #3ddc84; } .key.plug .flash.alert { color: #ffc83d; }
+.plugin-page .sill { flex: 1; min-height: 0; border-radius: calc(var(--round, 1.8) * var(--u)); overflow: hidden; } .plugin-page iframe { display: block; width: 100%; height: 100%; border: 0; color-scheme: normal; } .plugin-page .none { padding: 30% 8% 0; text-align: center; color: var(--dim); font-size: calc(3.4 * var(--u)); }

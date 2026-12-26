@@ -1,10 +1,10 @@
 // Everything the editor can put on a button.
 const START = {
   app: { id: '', name: '' }, open: { target: '' }, hotkey: { keys: [] }, media: { key: 'MediaPlay' }, discord: { act: 'mute' }, mute: { target: 'input' }, output: { id: '' }, system: { act: 'lock' }, sound: { file: '', volume: 100 },
-  ha: { entity: '', service: 'toggle' }, sim: { event: 'AP_MASTER' }, chase: { act: 'next' }, text: { text: '' }, music: { link: '' }, page: { page: '' }, multi: { steps: [] }, wait: { ms: 500 },
+  ha: { entity: '', service: 'toggle' }, sim: { event: 'AP_MASTER' }, chase: { act: 'next' }, text: { text: '' }, plugin: { plugin: '', action: '', name: '' }, music: { link: '' }, page: { page: '' }, multi: { steps: [] }, wait: { ms: 500 },
 };
 const TYPES = [['app', 'Open an app'], ['open', 'Open a file or website'], ['page', 'Go to a page'], ['media', 'Control music'], ['music', 'Start a playlist'], ['mute', 'Mute sound or mic'], ['output', 'Switch sound device'], ['sound', 'Play a sound'],
-  ['discord', 'Control Discord'], ['ha', 'Control a light or device'], ['sim', 'Control Flight Simulator'], ['chase', 'Change the ChasePlane camera'], ['hotkey', 'Press a key combination'], ['text', 'Type text'], ['system', 'Control this PC'], ['multi', 'Do several things']];
+  ['discord', 'Control Discord'], ['ha', 'Control a light or device'], ['sim', 'Control Flight Simulator'], ['chase', 'Change the ChasePlane camera'], ['hotkey', 'Press a key combination'], ['text', 'Type text'], ['system', 'Control this PC'], ['plugin', 'Use a plugin'], ['multi', 'Do several things']];
 const SHOW_TYPES = [['clock', 'Clock', 'clock'], ['weather', 'Weather', 'cloud-sun'], ['song', 'Now playing', 'eighth-notes'], ['cpu', 'CPU', 'cpu'], ['gpu', 'GPU', 'gpu'], ['ram', 'Memory', 'memory-stick'], ['net', 'Network', 'activity'],
   ['sensor', 'Sensor', 'thermometer'], ['timer', 'Timer', 'hourglass'], ['stopwatch', 'Stopwatch', 'timer'], ['landing', 'Last landing', 'plane-landing'], ['voice', 'Discord call', 'headphones'], ['pet', 'Deck pet', 'bird'], ['today', 'The day ahead', 'calendar'], ['packages', 'Packages', 'package'], ['camera', 'Camera', 'video']];
 const MEDIA = [['MediaPlay', 'Play', 'play'], ['MediaPrev', 'Previous', 'skip-back'], ['MediaNext', 'Next', 'skip-forward'], ['MediaStop', 'Stop', 'square'], ['Shuffle', 'Shuffle', 'shuffle'], ['Repeat', 'Repeat', 'repeat'],
@@ -32,6 +32,7 @@ const act = (type, more) => ({ type, ...structuredClone(START[type]), ...more })
 // A button as it starts out. `auto` means its name and icon may still change with what it does.
 const plainKey = (label, icon, action, more = {}) => ({ label, icon, auto: true, action, ...more });
 const liveKey = ([type, name, icon]) => ({ label: ['weather', 'song', 'landing', 'sensor', 'voice', 'pet', 'today', 'packages', 'camera'].includes(type) ? '' : name, icon, action: null, show: { type, ...(type === 'timer' ? { minutes: 5 } : {}) }, ...(['song', 'net', 'pet'].includes(type) ? { w: 2 } : {}) });
+const pluginKey = (p, a) => plainKey(a.name, a.glyph || p.glyph || 'puzzle', { type: 'plugin', plugin: p.id, action: a.id, name: a.name });
 const simKey = (e) => plainKey(e.label, e.icon, { type: 'sim', event: e.event }, e.repeat ? { press: 'repeat' } : {});
 
 // Everything there is to choose from: [section, items, text when empty]. An item is { name, note, icon, make }.
@@ -56,6 +57,7 @@ function shelves({ config, status, apps }) {
     ['Other home devices', home((id) => !/^(light|scene|script)\./.test(id)), 'No other devices found.'],
     ['Flight Simulator', SIM.EVENTS.map((e) => item(e.label, e.icon, () => simKey(e)))],
     ['ChasePlane cameras', [...CHASE.map(([what, name, icon]) => item(name, icon, () => plainKey(name, icon, act('chase', { act: what })))), ...(status.chase?.views || []).map((v) => item(v.name, 'video', () => plainKey(v.name, 'video', { type: 'chase', act: 'view', view: v.id, name: v.name, mode: v.mode }), ['Cockpit view', 'Outside view', 'World view'][v.mode]))]],
+    ['Plugins', (status.plugins || []).filter((p) => p.on).flatMap((p) => p.actions.filter((a) => a.listed).map((a) => ({ ...item(a.name, a.glyph || p.glyph || 'puzzle', () => pluginKey(p, a), p.name), picture: a.icon || a.states[0]?.image || p.icon }))), 'No plugin buttons yet. Add plugins in Settings, under Plugins.'],
     ['Your pages', [...config.pages.map((p) => item(p.name, p.icon, () => plainKey(p.name, p.icon, act('page', { page: p.id })))), item('Back to the page before', 'corner-up-left', () => plainKey('Back', 'corner-up-left', act('page', { page: '~back' })))]],
     ['Installed apps', (apps || []).map((a) => ({ ...item(a.name, 'app-window', () => plainKey(a.name, 'app-window', { type: 'app', id: a.id, name: a.name })), app: a.name })), apps ? 'No apps found.' : 'Reading the Start menu…'],
   ];
@@ -70,6 +72,7 @@ const KINDS = [
   { id: 'page', name: 'Go to a page', icon: 'folder', about: 'Another page or a folder', has: ['Your pages'] },
   { id: 'discord', name: 'Discord', icon: 'headset', about: 'Mute, deafen, join or leave a call', has: ['Discord'] },
   { id: 'keys', name: 'Keys and automation', icon: 'keyboard', about: 'Shortcuts, typed text, several steps', has: ['Keys and automation'] },
+  { id: 'plugins', name: 'Plugins', icon: 'puzzle', about: 'Buttons from your plugins', has: ['Plugins'] },
   { id: 'pc', name: 'This PC', icon: 'monitor', about: 'Lock, sleep, screens off', has: ['This PC'] },
   { id: 'sim', name: 'Flight Simulator', icon: 'plane', about: 'Autopilot, gear, lights, cameras', has: ['Flight Simulator', 'ChasePlane cameras'] },
 ];
@@ -88,4 +91,6 @@ const PAGE_KINDS = [
   ['Camera wall', 'cctv', () => ({ name: 'Cameras', icon: 'cctv', header: 'cameras', columns: 3, rows: 6, keys: {} }), 'All your cameras at once'],
   ['Fenix A320', 'plane', () => ({ name: 'A320', icon: 'plane', header: 'a320', columns: 3, rows: 6, keys: {} }), 'The cockpit panels'],
 ];
-const READY_MADE = { chase: 'This page fills itself with your ChasePlane views while the sim is open, so there are no buttons to edit. To put one view on another page, add a button there and choose Flight Simulator.', cameras: 'The camera wall fills itself with the cameras in Home Assistant, so there are no buttons to edit. Choose which ones it shows in Settings, under Cameras and doorbell.', board: 'The soundboard fills itself with the clips in your folder, so there are no buttons to edit. Pick the folder in Settings, under Soundboard.', map: 'The map draws itself while Flight Simulator is open, so there are no buttons to edit. Add your SimBrief name in Settings, under Flight, to see your route.', a320: 'The Fenix A320 pages are ready made, so there are no buttons to edit. The deck opens them when the Fenix is loaded.', mixer: 'The mixer fills itself with the apps that are playing sound, so there are no buttons to edit.', discord: 'The Discord page fills itself with the call you are in, so there are no buttons to edit. Connect Discord in Settings, under Discord.' };
+// Pages that came with plugins, in the same shape.
+const pluginPages = (status) => (status.plugins || []).filter((p) => p.on).flatMap((p) => p.pages.map((g) => [g.name, g.icon, () => ({ name: g.name, icon: g.icon, header: 'plugin', plugin: `${p.id}/${g.id}`, columns: 3, rows: 6, keys: {} }), g.about || `From ${p.name}`]));
+const READY_MADE = { plugin: 'This page comes from a plugin, so there are no buttons to edit.', chase: 'This page fills itself with your ChasePlane views while the sim is open, so there are no buttons to edit. To put one view on another page, add a button there and choose Flight Simulator.', cameras: 'The camera wall fills itself with the cameras in Home Assistant, so there are no buttons to edit. Choose which ones it shows in Settings, under Cameras and doorbell.', board: 'The soundboard fills itself with the clips in your folder, so there are no buttons to edit. Pick the folder in Settings, under Soundboard.', map: 'The map draws itself while Flight Simulator is open, so there are no buttons to edit. Add your SimBrief name in Settings, under Flight, to see your route.', a320: 'The Fenix A320 pages are ready made, so there are no buttons to edit. The deck opens them when the Fenix is loaded.', mixer: 'The mixer fills itself with the apps that are playing sound, so there are no buttons to edit.', discord: 'The Discord page fills itself with the call you are in, so there are no buttons to edit. Connect Discord in Settings, under Discord.' };

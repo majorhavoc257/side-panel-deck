@@ -47,6 +47,7 @@ function buildPage(page) {
   if (page.header === 'board') return buildBoard(page);
   if (page.header === 'cameras') return buildWall(page);
   if (page.header === 'chase') return buildChase(page);
+  if (page.header === 'plugin') return buildPluginPage(page);
   const el = document.createElement('section');
   el.className = 'page';
   el.dataset.id = page.id;
@@ -340,6 +341,7 @@ function paint() {
   if (view.wall) view.wall.paint();
   if (view.map) view.map.paint();
   if (view.chase) view.chase.paint();
+  if (view.plugin) view.plugin.paint();
   document.body.classList.toggle('playing', !!status.media?.playing);
   document.body.classList.toggle('tinted', config.look.albumTint);
   const canvas = spectrumCanvas(), live = !!wantsSpectrum();
@@ -605,6 +607,7 @@ let queuedPaint = 0, shownPages = '';
 api.onStatus((patch) => {
   const boarded = patch.fenix?.ready && !status.fenix.ready;
   applyStatus(status, patch);
+  if (patch.plugins) applyLook(config);
   if (boarded) setTimeout(() => { if (motion() !== 'off') view?.cockpit?.lightTest(); }, 700); // after the page has opened
   if (!queuedPaint) queuedPaint = requestAnimationFrame(() => { queuedPaint = 0; paint(); });
 });
@@ -614,6 +617,7 @@ api.onSound(playSound);
 api.onSaver(previewSaver);
 api.onNote(showNote);
 api.onDoor(onDoor);
+api.onPluginPage((m) => view?.plugin?.hear(m));
 api.onMorning(() => { if (sheet && sheet.kind !== 'day') return; wake(); closeCard(); openDay(true); });
 api.onScene(showScene);
 api.onLanded((l) => { if (sheet?.kind !== 'landing') openLandings(l); });
@@ -633,6 +637,7 @@ api.onConfig((c) => {
 api.load().then((s) => {
   ({ config, status, version } = s);
   status.sounding = playing;
+  takeThemes(status.plugins || []);
   applyLook(config);
   current = pageOf(status.page) ? status.page : config.pages[0].id;
   stage.append(view = buildPage(pageOf(current)));

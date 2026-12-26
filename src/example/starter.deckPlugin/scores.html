@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  html, body { height: 100%; margin: 0; background: var(--background); color: var(--text); font: 600 7vw system-ui, sans-serif; user-select: none; }
+  body { display: grid; grid-template-rows: 1fr 1fr auto; gap: 3vw; }
+  button { border: 0; border-radius: 4vw; background: var(--panel); color: inherit; font: inherit; }
+  .side { font-size: 44vw; line-height: 1; } .side:active { background: var(--active); color: var(--background); }
+  #reset { padding: 4vw; color: var(--dim); }
+</style>
+<button class="side">0</button>
+<button class="side">0</button>
+<button id="reset">Start over</button>
+<script src="deck.js"></script>
+<script>
+  const sides = document.querySelectorAll('.side');
+  sides.forEach((el, i) => { el.onclick = () => deck.send({ add: i }); });
+  document.querySelector('#reset').onclick = () => deck.send({ reset: true });
+  deck.on('message', ({ scores }) => sides.forEach((el, i) => { el.textContent = scores[i]; }));
+  deck.send({}); // asks for the scores
+</script>
