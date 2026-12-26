@@ -21,8 +21,21 @@ function remember() {
   if (past.list.length > 80) past.list.shift();
   past.at = past.list.length - 1; past.when = Date.now();
 }
+// A copied plugin button becomes one of its own: it starts with the same settings and keeps them separately from then on.
+function ownButtons() {
+  const seen = new Set();
+  const each = (a) => {
+    for (const s of a?.type === 'multi' ? a.steps : []) each(s);
+    if (a?.type !== 'plugin') return;
+    if (a.id && seen.has(a.id)) { a.from = a.id; delete a.id; }
+    a.id ||= `b${[...crypto.getRandomValues(new Uint8Array(6))].map((n) => n.toString(16).padStart(2, '0')).join('')}`;
+    seen.add(a.id);
+  };
+  for (const p of config.pages) for (const k of Object.values(p.keys)) { each(k.action); each(k.hold); }
+}
 // Call after every edit. all: draw the form again too.
 function changed(all = false) {
+  ownButtons();
   hideToast(); // its Undo was for the edit before
   remember();
   clearTimeout(timer); timer = setTimeout(saveNow, 250);
@@ -237,6 +250,7 @@ const readSensors = () => api.sensors().then((s) => { sensors = s; if (view === 
 api.onStatus((patch) => {
   const was = status.discord.status;
   applyStatus(status, patch); post('onStatus', patch);
+  if (patch.plugins && (view === 'settings' ? ['plugins', 'look'].includes(settingsTab) : !document.activeElement?.closest?.('.form'))) draw();
   if (patch.update && view === 'settings') $('#update')?.replaceChildren(...updateRow(patch.update));
   if (patch.discord && patch.discord.status !== was) { servers = null; if (view === 'settings' && settingsTab === 'discord') draw(); }
   if (patch.ha) { home = null; haState(); if (patch.ha.status === 'connected') readSensors(); }
@@ -251,6 +265,7 @@ api.onSelect((s) => {
 });
 api.load().then((s) => {
   info = s; ({ config, status } = s);
+  takeThemes(status.plugins || []);
   pageId = config.pages.some((p) => p.id === status.page) ? status.page : config.pages[0].id;
   slot = layoutOf(page())[0]?.slot ?? 0;
   remember(); fit(); startPreview(); draw();

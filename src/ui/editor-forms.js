@@ -113,6 +113,7 @@ function actionForm(a, k) {
     case 'page': return [select([['', 'Choose a page'], ...config.pages.map((p) => [p.id, p.hidden ? `${p.name} (folder)` : p.name]), ['~back', 'Back to the page before']], a.page, (v) => {
       a.page = v; const p = config.pages.find((x) => x.id === v); if (p) suggest(k, p.name, p.icon); else if (v) suggest(k, 'Back', 'corner-up-left');
     }, { 'aria-label': 'Page' })];
+    case 'plugin': return pluginForm(a, k);
     case 'wait': return [field('Milliseconds', input(a.ms, (v) => { a.ms = Math.max(0, parseInt(v, 10) || 0); }, { type: 'number', min: 0, step: 100 }))];
     case 'multi': return [check('Show the steps on screen and carry on if one fails', a.scene, (on) => { if (on) a.scene = true; else delete a.scene; }), ...a.steps.map((s, i) => h('div', { class: 'step' },
       h('div', { class: 'join' }, select([['wait', 'Wait'], ...TYPES.filter(([t]) => t !== 'multi')], s.type, (t) => { a.steps[i] = act(t); }, { 'aria-label': `Step ${i + 1}` }),
@@ -163,7 +164,10 @@ function showForm(k) {
 
 /* ---- Name, icon and picture ---- */
 
-const buildFace = (k) => h('div', { class: 'face' }, k.image?.startsWith('data:image/') ? h('img', { src: k.image, alt: '' }) : icon(k.icon));
+function buildFace(k) {
+  const { p, about } = k.action?.type === 'plugin' ? pluginOf(k.action) : {}, picture = k.image?.startsWith('data:image/') ? k.image : p?.own ? null : about?.states[0]?.image || about?.icon;
+  return h('div', { class: 'face' }, picture ? h('img', { src: picture, alt: '' }) : icon(k.icon));
+}
 function note(text, good) { const n = $('#note'); if (n) { n.textContent = text; n.className = `msg ${good ? 'good' : 'bad'}`; } }
 
 let iconSearch = '';

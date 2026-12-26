@@ -12,14 +12,14 @@ function tells(k) {
   if (k.show) { const s = SHOW_TYPES.find(([t]) => t === k.show.type); return [`${s?.[1] || 'Live tile'}`, s?.[2] || 'activity']; }
   const a = k.action, of = (rows, v) => rows.find((r) => r[0] === v)?.[1];
   const what = !a ? '' : a.type === 'app' ? a.name : a.type === 'ha' ? status.entities[a.entity]?.name || a.entity : a.type === 'page' ? (a.page === '~back' ? 'Back' : config.pages.find((p) => p.id === a.page)?.name) : a.type === 'sim' ? SIM.byEvent[a.event]?.label || a.event
-    : a.type === 'hotkey' ? comboName(a.keys) : a.type === 'media' ? of(MEDIA, a.key) : a.type === 'system' ? of(SYSTEM, a.act) : a.type === 'discord' ? of(DISCORD, a.act) : a.type === 'chase' ? (a.act === 'view' ? a.name : of(CHASE, a.act)) : a.type === 'mute' ? of(MUTES, a.target) : a.type === 'open' ? a.target : a.type === 'multi' ? `${a.steps.length} ${a.steps.length === 1 ? 'step' : 'steps'}` : '';
+    : a.type === 'hotkey' ? comboName(a.keys) : a.type === 'media' ? of(MEDIA, a.key) : a.type === 'system' ? of(SYSTEM, a.act) : a.type === 'discord' ? of(DISCORD, a.act) : a.type === 'chase' ? (a.act === 'view' ? a.name : of(CHASE, a.act)) : a.type === 'plugin' ? a.name : a.type === 'mute' ? of(MUTES, a.target) : a.type === 'open' ? a.target : a.type === 'multi' ? `${a.steps.length} ${a.steps.length === 1 ? 'step' : 'steps'}` : '';
   return [what || of(TYPES, a?.type) || 'Nothing yet', k.icon, what ? of(TYPES, a.type) : ''];
 }
 // Whether a new button still needs an answer before it can do anything.
 function asks(k) {
   if (k.show) return ['clock', 'sensor', 'timer', 'camera'].includes(k.show.type);
   const a = k.action;
-  return (a.type === 'app' && !a.id) || (a.type === 'open' && !a.target) || (a.type === 'hotkey' && !a.keys.length) || (a.type === 'page' && !a.page) || (a.type === 'sound' && !a.file) || ['text', 'music', 'multi', 'output'].includes(a.type) || (a.type === 'discord' && a.act === 'join');
+  return (a.type === 'app' && !a.id) || (a.type === 'open' && !a.target) || (a.type === 'hotkey' && !a.keys.length) || (a.type === 'page' && !a.page) || (a.type === 'sound' && !a.file) || ['text', 'music', 'multi', 'output'].includes(a.type) || (a.type === 'plugin' && hasSettings(a)) || (a.type === 'discord' && a.act === 'join');
 }
 
 /* ---- Step 1: the page ---- */
@@ -45,8 +45,8 @@ function pageStep() {
 }
 function newPageStep() {
   return [title('What kind of page?', '', iconButton('arrow-left', 'Back to your pages', () => go('page'))),
-    h('div', { class: 'rows' }, ...PAGE_KINDS.map(([name, ic, make, about]) => {
-      const made = READY_MADE[make().header] && config.pages.some((p) => p.header === make().header);
+    h('div', { class: 'rows' }, ...[...PAGE_KINDS, ...pluginPages(status)].map(([name, ic, make, about]) => {
+      const made = READY_MADE[make().header] && config.pages.some((p) => p.header === make().header && p.plugin === make().plugin);
       return h('button', { type: 'button', class: 'pick', disabled: made, onclick: () => { const p = { id: newId(), fader: { type: 'volume' }, ...make() }; config.pages.push(p); pageId = p.id; slot = 0; view = 'button'; folded.clear(); folded.set('Name and icon', true); changed(true); showPage(); } }, icon(ic), h('span', {}, name, h('small', {}, made ? 'You already have this one' : about)));
     }))];
 }
@@ -60,7 +60,8 @@ function buttonStep() {
   if (p.fader.type === 'light' && !lights.some(([id]) => id === p.fader.entity)) lights.unshift([p.fader.entity, `Brightness: ${p.fader.entity}`]);
   const program = (name, prop) => field(name, input(p[prop], (v) => { if (v.trim()) p[prop] = v.trim(); else delete p[prop]; }, { list: 'programs', placeholder: 'program.exe' }));
   if (!programs) api.programs().then((l) => { programs = l; $('#programs')?.replaceChildren(...l.map((x) => h('option', { value: x }))); });
-  const heads = [['home', 'Big clock and weather'], ['clock', 'Clock'], ['media', 'Now playing'], ['sim', 'Flight data'], ['discord', 'Discord call'], ['board', 'Soundboard (whole page)'], ['mixer', 'Mixer (whole page)'], ['map', 'Flight map (whole page)'], ['cameras', 'Camera wall (whole page)'], ['a320', 'Fenix A320 cockpit (whole page)'], ['chase', 'ChasePlane cameras (whole page)']];
+  const plugged = pluginPages(status).find((x) => x[2]().plugin === p.plugin);
+  const heads = [...(p.header === 'plugin' ? [['plugin', `${plugged?.[0] || 'From a plugin'} (whole page)`]] : []), ['home', 'Big clock and weather'], ['clock', 'Clock'], ['media', 'Now playing'], ['sim', 'Flight data'], ['discord', 'Discord call'], ['board', 'Soundboard (whole page)'], ['mixer', 'Mixer (whole page)'], ['map', 'Flight map (whole page)'], ['cameras', 'Camera wall (whole page)'], ['a320', 'Fenix A320 cockpit (whole page)'], ['chase', 'ChasePlane cameras (whole page)']];
   const groups = [...new Set(config.pages.map((x) => x.group).filter(Boolean))];
   return [
     ready ? title(p.name, ready) : title('Which button?', `Click one on the ${p.name} page in the picture. Drag buttons there to move them.`),
@@ -103,7 +104,7 @@ function doesStep() {
 function chooser(k) {
   const all = shelves({ config, status, apps }), group = KINDS.find((x) => x.id === kind), box = h('div', { class: 'found' });
   const row = (i) => {
-    const el = h('button', { type: 'button', class: 'pick', draggable: true, onclick: () => drop(i, slot) }, icon(i.icon), h('span', {}, i.name, i.note ? h('small', {}, i.note) : null));
+    const el = h('button', { type: 'button', class: 'pick', draggable: true, onclick: () => drop(i, slot) }, i.picture ? h('img', { class: 'ic', src: i.picture, alt: '' }) : icon(i.icon), h('span', {}, i.name, i.note ? h('small', {}, i.note) : null));
     el.ondragstart = (e) => { drag = i; e.dataTransfer.setData('text/plain', 'new'); e.dataTransfer.effectAllowed = 'copy'; document.body.classList.add('dragging'); };
     return el;
   };
@@ -126,8 +127,9 @@ function chooser(k) {
 }
 function detail(k) {
   const [name, , type] = tells(k), form = (k.show ? showForm(k) : actionForm(k.action, k)).filter(Boolean);
-  const canPress = !k.hold && ['hotkey', 'media', 'sim', 'ha'].includes(k.action?.type), press = [['tap', 'Once per tap'], ['repeat', 'Again and again while held']];
+  const canPress = !k.hold && ['hotkey', 'media', 'sim', 'ha', 'plugin'].includes(k.action?.type), press = [['tap', 'Once per tap'], ['repeat', 'Again and again while held']];
   if (k.action?.type === 'hotkey') press.push(['hold', 'Keep the keys down while held (push to talk)']);
+  if (k.action?.type === 'plugin') press.push(['hold', 'Pass the whole press on, for plugins that know a long press']);
   const extra = !k.show && !(k.press && k.press !== 'tap'), light = k.action?.type === 'ha' && k.action.entity.startsWith('light.');
   return [
     title('What it does'),

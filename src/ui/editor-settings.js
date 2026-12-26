@@ -31,7 +31,7 @@ function lightList(g, all, none = 'Pick at least one light. An empty group is no
 
 const SETTINGS = [
   ['Appearance', [['look', 'Theme', 'palette', lookSettings], ['music', 'Music', 'eighth-notes', musicSettings], ['idle', 'Screensaver and touch', 'moon', idleSettings]]],
-  ['Connections', [['home', 'Home Assistant', 'house', homeSettings], ['discord', 'Discord', 'headset', discordSettings], ['claude', 'Claude', 'link', claudeSettings]]],
+  ['Connections', [['home', 'Home Assistant', 'house', homeSettings], ['discord', 'Discord', 'headset', discordSettings], ['claude', 'Claude', 'link', claudeSettings], ['plugins', 'Plugins', 'puzzle', pluginSettings]]],
   ['Features', [['groups', 'Light groups', 'lightbulb', groupsPanel], ['cameras', 'Cameras and doorbell', 'cctv', cameraSettings], ['today', 'Today', 'calendar', todaySettings], ['board', 'Soundboard', 'megaphone', boardSettings], ['flight', 'Flight', 'plane', flightSettings]]],
   ['This app', [['screen', 'Screen and startup', 'monitor', screenSettings], ['app', 'Updates', 'refresh-cw', appSettings], ['backups', 'Backups', 'archive', backupsPanel]]],
 ];
@@ -59,7 +59,7 @@ const settingsPanel = () => { const [, name, , make] = everySetting().find(([id]
 function lookSettings() {
   const { look } = config, color = (name, k) => block(name, colorBox(themeColor(config, k), (v) => { config.theme[k] = v; }, name));
   return [
-    section('Theme', h('div', { class: 'themes' }, ...Object.entries(SKINS).map(([id, s]) => h('button', { type: 'button', class: `theme t-${id}`, 'aria-pressed': look.skin === id, onclick: () => { look.skin = id; changed(true); } }, h('i', {}, h('b'), h('b'), h('b')), s.name))),
+    section('Theme', h('div', { class: 'themes' }, ...Object.entries(SKINS).map(([id, s]) => h('button', { type: 'button', class: `theme t-${id}`, 'aria-pressed': look.skin === id, onclick: () => { look.skin = id; changed(true); } }, themeCard(id, s), s.name))),
       h('div', { class: 'row wide' }, color('Background', 'bg'), color('Active', 'active'), color('Lights', 'light'), color('Flight', 'sim'), btn('Theme colors', () => { Object.assign(config.theme, STOCK); changed(true); }))),
     look.skin === 'glass' ? section('Glass', h('div', { class: 'two' }, slider('Background blur', look, 'blur', 10, 100), slider('Background darkness', look, 'shade', 0, 90)), slider('Button frost', look, 'frost', 0, 40, '%')) : null,
     section('Details', h('div', { class: 'two' }, slider('Rounded corners', look, 'round', 0, 60), slider('Button glow', look, 'glow', 0, 150)),

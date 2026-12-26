@@ -1,5 +1,5 @@
 const log = require('./lib/log');
-const { app, BrowserWindow, Tray, Menu, ipcMain, screen, dialog, safeStorage, nativeImage, session, desktopCapturer, powerMonitor } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, screen, dialog, safeStorage, nativeImage, session, desktopCapturer, powerMonitor, protocol, net } = require('electron');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const fs = require('fs');
@@ -27,10 +27,14 @@ const covers = require('./lib/covers');
 const apps = require('./lib/apps');
 const { Link, PRESSABLE } = require('./lib/link');
 const { Updater } = require('./lib/updater');
+const { Plugins, readPlugin } = require('./lib/plugins');
+const { pluginWindows } = require('./lib/plugin-windows');
+const pluginPages = require('./lib/plugin-pages');
 
 const { version } = require('../package.json'); // the running copy's, which can be newer than the exe's
 if (!takeOver()) app.exit(0);
 app.setAppUserModelId('local.sidepaneldeck');
+protocol.registerSchemesAsPrivileged([pluginPages.SCHEME]);
 
 // Only one deck runs at a time. A copy opened from another folder replaces the one that is running.
 function takeOver() {
@@ -69,8 +73,9 @@ const house = new House(ha, app.getPath('userData'));
 let config, deck, editor, tray, music, quitting = false;
 const updater = new Updater({ dir: app.getPath('userData'), version, electron: process.versions.electron });
 let lastTouch = Date.now();
+const plugins = new Plugins({ dir: app.getPath('userData'), version, link: (url) => apps.open(url).catch((e) => fail('plugin link', e)), windows: pluginWindows({ root: path.join(app.getPath('userData'), 'plugins'), open: (url) => apps.open(url).catch(() => {}), over: () => editor }) });
 const status = { update: updater.state, audio: null, mic: null, media: null, ha: { status: 'off', message: '' }, entities: {}, sim: { connected: false, values: {} }, fenix: { ready: false, values: {}, mcdu: null }, ecam: null, page: null,
-  pc: { apps: [], outputs: [], stats: null, gpu: null, front: null }, discord: discord.state, rooms: [], weather: null, readings: {}, landing: landings.list.at(-1) || null, flight: flight.state, route: null, chase: chase.state, day: house.day };
+  pc: { apps: [], outputs: [], stats: null, gpu: null, front: null }, discord: discord.state, rooms: [], weather: null, readings: {}, landing: landings.list.at(-1) || null, flight: flight.state, route: null, chase: chase.state, day: house.day, plugins: plugins.list(), faces: {} };
 
 /* ---- Windows ---- */
 
@@ -187,6 +192,7 @@ function pollPrograms() {
     if (!names.has(exe) && running.has(exe) && returnTo?.from === p.id) { if (status.page === p.id) goTo(returnTo.to); returnTo = null; }
   }
   running = names;
+  plugins.setPrograms(names);
 }
 // The A320 page opens when the Fenix is loaded and makes way again when it is gone.
 function onFenix(ready) {
@@ -223,6 +229,11 @@ function setPage(id) {
   status.page = id; watchPc();
   const here = config.pages.find((p) => p.id === id)?.header === 'chase';
   chase.want('page', here); if (here) chase.load();
+  showPlugins(id);
+}
+function showPlugins(id) {
+  const p = config.pages.find((x) => x.id === id), [plugin, page] = p?.header === 'plugin' ? p.plugin.split('/') : [];
+  plugins.setPage(id); plugins.showPage(plugin, page);
 }
 function watchPc() {
   const page = config.pages.find((p) => p.id === status.page), shows = Object.values(page?.keys || {}).map((k) => k.show?.type);
@@ -294,7 +305,7 @@ function switchOutput({ id }) {
 // The names of a scene's steps, as its sheet on the deck lists them.
 const stepName = (s) => ({
   app: () => `Open ${s.name || 'an app'}`, open: () => `Open ${String(s.target || '').split(/[\\/]/).filter(Boolean).pop() || 'a file'}`, music: () => (s.link ? 'Start the playlist' : 'Start the music'), page: () => `Go to ${config.pages.find((p) => p.id === s.page)?.name || 'a page'}`,
-  ha: () => status.entities[s.entity]?.name || s.entity, sound: () => 'Play a sound', output: () => `Sound to ${s.name || 'the next device'}`, wait: () => `Wait ${Math.round((s.ms || 0) / 100) / 10} s`, media: () => 'Music control', discord: () => 'Discord', chase: () => s.name || 'Change the camera', hotkey: () => 'Press keys', text: () => 'Type text', system: () => 'Control the PC', mute: () => 'Mute', sim: () => 'Sim control',
+  ha: () => status.entities[s.entity]?.name || s.entity, plugin: () => s.name || 'Plugin button', sound: () => 'Play a sound', output: () => `Sound to ${s.name || 'the next device'}`, wait: () => `Wait ${Math.round((s.ms || 0) / 100) / 10} s`, media: () => 'Music control', discord: () => 'Discord', chase: () => s.name || 'Change the camera', hotkey: () => 'Press keys', text: () => 'Type text', system: () => 'Control the PC', mute: () => 'Mute', sim: () => 'Sim control',
 }[s.type] || (() => 'Step'))();
 const opensSim = (s) => /rungameid\/2537590|FlightSimulator/i.test(`${s.id || ''} ${s.target || ''}`) || /^(Microsoft )?Flight Simulator 2024/i.test(s.name || '');
 let onStage = null; // the scene that is running
@@ -347,6 +358,7 @@ async function perform(action, phase = 'tap', label = '') {
     case 'chase': return chase.act(action);
     case 'sound': return playSound(action);
     case 'output': return switchOutput(action);
+    case 'plugin': return plugins.press(action, phase);
     case 'multi':
       if (action.scene) return runScene(action, label);
       for (const step of action.steps || []) {
@@ -453,6 +465,50 @@ function startFlight() {
   flight.on('boarded', () => { if (config.flight.simbrief && !flight.route) flightMap.plan(true).catch((e) => console.warn('flight:', e.message)); });
 }
 
+/* ---- Plugins ---- */
+
+const elgatoDir = path.join(app.getPath('appData'), 'Elgato', 'StreamDeck', 'Plugins');
+function startPlugins() {
+  plugins.on('list', (list) => push({ plugins: list }));
+  plugins.on('faces', (faces) => { for (const [id, f] of Object.entries(faces)) if (f) status.faces[id] = f; else delete status.faces[id]; broadcast('status', { facesChanged: faces }); });
+  plugins.on('page', (news) => deck.webContents.send('plugin-page', news));
+  plugins.on('notice', notice);
+  protocol.handle('deck-plugin', pluginPages.serve(plugins, net));
+  powerMonitor.on('resume', () => plugins.woke());
+  plugins.setButtons(config.pages);
+  Object.assign(status.faces, plugins.allFaces());
+  showPlugins(status.page);
+}
+// What the editor and the deck may ask for.
+const pluginDesk = {
+  install: async () => {
+    const r = await dialog.showOpenDialog(editor, { properties: ['openFile'], filters: [{ name: 'Plugins', extensions: ['streamDeckPlugin', 'deckPlugin', 'zip'] }] });
+    return r.canceled ? {} : { name: await plugins.install(r.filePaths[0]) };
+  },
+  // Plugins that Elgato's app has on this PC.
+  found: () => {
+    let names = [];
+    try { names = fs.readdirSync(elgatoDir).filter((n) => /\.sdPlugin$/i.test(n)); } catch { /* the app is not installed */ }
+    return { found: names.map((n) => { const id = n.replace(/\.sdPlugin$/i, ''); try { const p = readPlugin(path.join(elgatoDir, n)); return { id, name: p.name, version: p.version, icon: p.icon, have: plugins.all.get(id)?.version === p.version && !!p.version }; } catch (e) { return { id, name: id, note: e.message }; } }) };
+  },
+  bring: async (id) => {
+    const name = fs.readdirSync(elgatoDir).find((n) => n.replace(/\.sdPlugin$/i, '') === id && /\.sdPlugin$/i.test(n));
+    if (!name) throw new Error('That plugin is gone.');
+    return { name: await plugins.copy(path.join(elgatoDir, name)) };
+  },
+  example: async () => ({ name: await plugins.copy(path.join(__dirname, 'example/starter.deckPlugin')) }),
+  folder: async () => { fs.mkdirSync(plugins.root, { recursive: true }); await apps.open(plugins.root); },
+  guide: () => apps.open('https://github.com/majorhavoc257/side-panel-deck/blob/main/docs/PLUGINS.md'),
+  reload: () => plugins.reload(),
+  turn: ({ id, on }) => plugins.turn(id, on === true),
+  remove: (id) => plugins.remove(id),
+  settings: (id) => ({ settings: plugins.settings(String(id)) }),
+  save: ({ id, settings }) => plugins.save(String(id), settings),
+  inspect: (id) => plugins.inspect(id),
+  page: ({ plugin, page, data }) => { lastTouch = Date.now(); plugins.toPage(plugin, page, data); },
+  touch: () => { lastTouch = Date.now(); },
+};
+
 /* ---- Settings ---- */
 
 const own = () => Object.fromEntries(PRIVATE.map((k) => [k, config[k]]));
@@ -522,6 +578,7 @@ function saveConfig(next) {
   mood.configure(config.mood);
   house.configure(config.door, config.today);
   watchHome(); watchPc();
+  plugins.setButtons(config.pages); showPlugins(status.page);
   placeDeck();
   broadcast('config', config);
 }
@@ -567,6 +624,7 @@ const linkMethods = {
     homeAssistant: { ...status.ha, entities: Object.keys(status.entities).length, tokenSaved: fs.existsSync(tokenFile) },
     discord: { status: status.discord.status, message: status.discord.message, inCall: !!status.discord.channel, people: status.discord.people.length }, // no names
     pc: { ...status.pc, watching: pc.watching }, weather: status.weather && { name: status.weather.name, sky: status.weather.sky, temp: status.weather.temp, days: status.weather.daily.length, hours: status.weather.hourly.length }, sensors: Object.keys(status.readings).length, landings: landings.list.length, backups: store.list().length,
+    plugins: status.plugins.map((p) => ({ id: p.id, version: p.version, state: p.state, note: p.note, buttons: p.actions.length })),
     update: status.update, sim: status.sim, chaseplane: { ...status.chase, views: status.chase.views.map((v) => [v.name, v.mode, v.theme, v.pos]) }, flight: { ...status.flight, lat: undefined, lon: undefined, route: status.route && { from: status.route.points[0].id, to: status.route.points.at(-1).id, source: status.route.source, points: status.route.points.length } }, flightLights: { on: config.mood.on, lights: config.mood.lights.length, running: mood.running }, fenix: fenix.report(), ecam: ecam.report(), startsWithWindows: app.getLoginItemSettings().openAtLogin,
     settings: { motion: config.motion, theme: config.theme, visual: config.visual, look: config.look, saver: config.saver, sounds: config.sounds, onTop: config.onTop, keepMouseOut: config.keepMouseOut, display: config.display },
   }),
@@ -724,6 +782,10 @@ function wire() {
     if (!Object.hasOwn(flightMap, what)) return {};
     try { return (await flightMap[what](value)) || {}; } catch (e) { console.warn('flight:', e.message); return { error: e.message }; }
   });
+  ipcMain.handle('plugins', async (_e, { what, value }) => {
+    if (!Object.hasOwn(pluginDesk, what)) return {};
+    try { return (await pluginDesk[what](value)) || {}; } catch (e) { console.warn('plugins:', e.message); return { error: e.message }; }
+  });
   ipcMain.handle('house', async (_e, { what, value }) => {
     if (!Object.hasOwn(atHome, what)) return {};
     try { return (await atHome[what](value)) || {}; } catch (e) { if (what !== 'snap') console.warn('home:', e.message); return { error: e.message }; }
@@ -797,6 +859,7 @@ app.whenReady().then(() => {
   ha.configure(config.ha.url, readToken());
 
   startDiscord();
+  startPlugins();
 
   startFlight();
   sim.on('attached', (handle) => { fenix.attach(handle); landings.attach(handle); flight.attach(handle); });
@@ -841,5 +904,5 @@ app.on('before-quit', (e) => {
     Promise.race([mood.stop(), new Promise((r) => setTimeout(r, 3000))]).catch(() => {}).then(() => app.quit());
     return;
   }
-  quitting = true; house.stop(); releaseAll(); music?.stop(); pc.stop(); discord.stop(); chase.close(); ha.disconnect(); fenix.detach(); ecam.watch(false); sim.stop(); link.stop();
+  quitting = true; plugins.close(); house.stop(); releaseAll(); music?.stop(); pc.stop(); discord.stop(); chase.close(); ha.disconnect(); fenix.detach(); ecam.watch(false); sim.stop(); link.stop();
 });

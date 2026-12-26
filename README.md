@@ -7,6 +7,12 @@ START
 2. To edit buttons, tap the gear on the deck or click the tray icon by the clock.
 3. To open it at sign-in, tick Start with Windows under Settings > Screen and startup.
 
+PLUGINS
+Under Settings > Plugins you can add plugins made for Elgato's Stream Deck (.streamDeckPlugin files, or straight from the
+Stream Deck app if it is on this PC) and plugins made for this deck. Their buttons are under "Plugins" when you add a button.
+A plugin is a program, so add only ones you trust. Some plugins from Elgato's store are locked to Elgato's app and cannot run
+here; the deck says so. Dials are not supported. To make your own, read docs/PLUGINS.md in the source on GitHub.
+
 IF TOUCHES LAND ON THE WRONG SCREEN
 Press Win+R, run tabletpc.cpl, click Setup, choose Touch input. Press Enter until
 the message shows on the small display, tap it there, then press Esc.
