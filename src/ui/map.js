@@ -103,7 +103,7 @@ function buildMap(page) {
     limits();
     const W = w / ratio, H = hgt / ratio, turn = v.track && me && v.follow ? (-me.track * Math.PI) / 180 : 0, at = (lon, lat) => project(lon, World.y(lat), W, H, turn);
     const ink = (k) => themeColor(config, k), bg = ink('bg'), glass = config.look.skin === 'glass', accent = glass ? '#7fd4ff' : ink('active');
-    const white = SKINS[config.look.skin].fg || '#ffffff', dark = white !== '#ffffff';
+    const white = skinOf(config).fg || '#ffffff', dark = white !== '#ffffff';
     const water = mixColor(bg, '#3c86b8', 0.2), land = mixColor(bg, dark ? white : '#c9e0cf', dark ? 0.1 : 0.19), coast = mixColor(bg, dark ? white : '#dfeef2', 0.45), edge = mixColor(bg, white, 0.34), faint = mixColor(bg, white, 0.25);
     g.setTransform(ratio, 0, 0, ratio, 0, 0);
     g.fillStyle = water; g.fillRect(0, 0, W, H);
@@ -194,7 +194,7 @@ function buildMap(page) {
     line(); g.lineTo(w, hgt); g.lineTo(0, hgt); g.closePath(); g.globalAlpha = 0.16; g.fillStyle = color; g.fill();
     g.save(); g.beginPath(); g.rect(0, 0, done, hgt); g.clip(); line(); g.lineTo(w, hgt); g.lineTo(0, hgt); g.closePath(); g.globalAlpha = 0.34; g.fill(); g.restore();
     g.globalAlpha = 1; line(); g.strokeStyle = color; g.lineWidth = 2.5; g.stroke();
-    if (me) { g.beginPath(); g.arc(Math.min(w - 8, Math.max(8, done)), Math.min(hgt - 8, Y(me.alt)), 7, 0, 7); g.fillStyle = SKINS[config.look.skin].fg || '#fff'; g.fill(); }
+    if (me) { g.beginPath(); g.arc(Math.min(w - 8, Math.max(8, done)), Math.min(hgt - 8, Y(me.alt)), 7, 0, 7); g.fillStyle = skinOf(config).fg || '#fff'; g.fill(); }
   }
 
   function paint() {

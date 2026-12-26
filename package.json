@@ -1,7 +1,7 @@
 {
   "name": "side-panel-deck",
   "productName": "Side Panel Deck",
-  "version": "2.13.0",
+  "version": "2.14.0",
   "description": "Touchscreen button deck for a portrait side display",
   "main": "src/boot.js",
   "private": true,

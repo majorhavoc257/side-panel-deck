@@ -639,6 +639,7 @@ api.load().then((s) => {
   paintTabs(); paint();
   document.fonts.ready.then(() => { const t = $('.tape', view); if (t) delete t.dataset.hdg; paint(); });
   setInterval(paint, 5000);
+  setInterval(() => { if (FOLLOWS_SKY.includes(config.look.skin)) applyLook(config); }, 6e4);
   setInterval(() => { // only what moves by itself
     const done = ringing();
     if (done.length) { wake(); chime(); notice(`${done.map((t) => t.name).join(', ')}: time is up`); }

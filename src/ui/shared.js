@@ -38,16 +38,46 @@ const SKINS = {
   magma: { name: 'Magma', bg: '#0c0706', active: '#ff5a14', sim: '#ffb22e', light: '#ff9a1f' },
   comic: { name: 'Comic book', bg: '#ffd83d', active: '#ff3b30', sim: '#1160d0', light: '#ffe14a', fg: '#111111' },
   bricks: { name: 'Toy bricks', bg: '#1d6fd1', active: '#e3262e', sim: '#ffd93b', light: '#ffd93b' },
+  cupertino: { name: 'Cupertino', bg: '#dfe6f3', active: '#007aff', sim: '#007aff', light: '#ff9500', fg: '#1c1c1e' },
+  redmond: { name: 'Redmond', bg: '#1b1f29', active: '#60cdff', sim: '#60cdff', light: '#ffd678' },
+  ereader: { name: 'E-reader', bg: '#e4e3dd', active: '#141414', sim: '#141414', light: '#141414', fg: '#141414' },
+  porcelain: { name: 'Porcelain', bg: '#e9ecef', active: '#3ecfa4', sim: '#1f8f70', light: '#ffb52e', fg: '#2b3036' },
+  skylight: { name: 'Skylight', bg: '#164f9c', active: '#ffffff', sim: '#ffffff', light: '#ffd98a', night: { bg: '#0b1228' } },
+  ecar: { name: 'Electric car', bg: '#f2f3f4', active: '#3e6ae1', sim: '#3e6ae1', light: '#f0a020', fg: '#171a20', night: { bg: '#121315', fg: undefined } },
+  launch: { name: 'Orbit', bg: '#000000', active: '#ffffff', sim: '#6cc0ff', light: '#ffd9a0' },
 };
+// A theme with a night version uses it from sunset to sunrise.
+const isNight = () => document.documentElement.dataset.sky === 'night';
+const skinOf = ({ look }) => (SKINS[look.skin].night && isNight() ? { ...SKINS[look.skin], ...SKINS[look.skin].night } : SKINS[look.skin]);
+const FOLLOWS_SKY = ['skylight', 'ecar'];
 // The mixer has a desk for each theme. Album glass comes with the dark metal one; the frosted one can be picked.
 const DESKS = { auto: 'Match the theme', metal: 'Dark metal', ...Object.fromEntries(Object.entries(SKINS).map(([id, s]) => [id, s.name])), glass: 'Frosted glass' };
 const deskOf = ({ skin, desk }) => (desk !== 'auto' ? desk : skin === 'glass' ? 'metal' : skin);
-const themeColor = (config, k) => (config.theme[k].toLowerCase() === STOCK[k] ? SKINS[config.look.skin][k] : config.theme[k]);
+const themeColor = (config, k) => (config.theme[k].toLowerCase() === STOCK[k] ? skinOf(config)[k] : config.theme[k]);
+
+// The sky behind Skylight: three colors from top to bottom, and where the sun or moon stands. Sunrise and sunset are worked out for 38 degrees north, close enough for a picture.
+function skyAt(date) {
+  const start = new Date(date.getFullYear(), 0, 1), day = Math.floor((date - start) / 864e5), summer = (start.getTimezoneOffset() - date.getTimezoneOffset()) / 60;
+  const tilt = -.409 * Math.cos(2 * Math.PI * (day + 10) / 365), half = Math.acos(-Math.tan(.663) * Math.tan(tilt)) * 12 / Math.PI;
+  const noon = 12 + Math.max(0, summer), rise = noon - half, set = noon + half, t = date.getHours() + date.getMinutes() / 60;
+  const night = ['#060913', '#0b1228', '#17203f'], dusk = ['#111a45', '#3b2c63', '#8a4a66'], glow = ['#22336f', '#80507f', '#cf7358'], low = ['#1d4f93', '#4a74ae', '#8c8fa8'], high = ['#164f9c', '#2b6fba', '#4f8fca'];
+  const stops = [[0, night], [rise - 1.6, night], [rise - .7, dusk], [rise, glow], [rise + 1.5, low], [rise + 3, high], [set - 3, high], [set - 1.2, low], [set, glow], [set + .7, dusk], [set + 1.6, night], [24, night]];
+  const i = Math.max(1, stops.findIndex(([at]) => at >= t)), [a, from] = stops[i - 1], [b, to] = stops[i], k = (t - a) / (b - a || 1);
+  const mix = (x, y) => `rgb(${[1, 3, 5].map((n) => { const p = parseInt(x.slice(n, n + 2), 16), q = parseInt(y.slice(n, n + 2), 16); return Math.round(p + (q - p) * k); }).join(' ')})`;
+  const up = t >= rise && t <= set, along = up ? (t - rise) / (set - rise) : ((t - set + 24) % 24) / (24 - set + rise);
+  return { colors: from.map((c, n) => mix(c, to[n])), sun: up, x: 8 + 84 * along, y: 52 - 44 * Math.sin(Math.PI * along) };
+}
+function paintSky(date = new Date()) {
+  const { colors, sun, x, y } = skyAt(date), set = (k, v) => document.documentElement.style.setProperty(k, v);
+  document.documentElement.dataset.sky = sun ? 'day' : 'night';
+  colors.forEach((c, i) => set(`--s${i + 1}`, c)); set('--sun', sun ? '#fff3d6' : '#dfe8ff'); set('--sx', `${x.toFixed(1)}%`); set('--sy', `${y.toFixed(1)}%`);
+}
 
 function applyLook(config) {
   const root = document.documentElement, { look } = config, set = (k, v) => root.style.setProperty(k, v);
   for (const s of Object.keys(SKINS)) root.classList.toggle(s, look.skin === s);
   root.dataset.desk = deskOf(look);
+  if (FOLLOWS_SKY.includes(look.skin)) paintSky();
   for (const k of Object.keys(STOCK)) set(`--${k}`, themeColor(config, k));
   set('--round', look.round / 10); set('--glow', look.glow / 100);
   set('--blur', look.blur / 100); set('--shade', look.shade / 100); set('--frost', `${look.frost}%`);
