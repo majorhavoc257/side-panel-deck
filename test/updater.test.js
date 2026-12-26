@@ -47,3 +47,12 @@ test('damaged, mismatched, old, skipped and Electron-changing releases are not i
   assert.strictEqual((await u.check('a/b')).status, 'error');
   assert.strictEqual((await make(release()).check('../evil')).status, 'off');
 });
+test('a waiting update gives way to a newer one, and stays when the next check fails', async () => {
+  const u = make(release());
+  await u.check('a/b');
+  u.fetch = async () => new Response('', { status: 403 });
+  assert.strictEqual((await u.check('a/b')).version, '2.0.0');
+  u.fetch = release({ version: '2.1.0' });
+  const s = await u.check('a/b');
+  assert.deepStrictEqual([s.status, s.version], ['ready', '2.1.0']);
+});

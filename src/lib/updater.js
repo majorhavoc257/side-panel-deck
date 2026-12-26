@@ -35,13 +35,15 @@ class Updater extends EventEmitter {
   }
 
   async check(repo) {
-    if (this.busy || this.state.status === 'ready') return this.state;
+    if (this.busy) return this.state;
+    const waiting = this.state.status === 'ready' ? this.state : null; // stays on offer unless something newer arrives
     if (!REPO.test(repo || '')) { this.set('off', 'Enter the GitHub repository as owner/name.'); return this.state; }
     this.busy = true;
     try {
-      this.set('checking', 'Checking for updates…');
+      if (!waiting) this.set('checking', 'Checking for updates…');
       const release = await (await this.get(`${this.api}/repos/${repo}/releases/latest`, 'application/vnd.github+json')).json();
       const latest = String(release.tag_name || '').replace(/^v/, '');
+      if (waiting && !(/^\d+\.\d+\.\d+$/.test(latest) && newer(latest, waiting.version) && !(this.saved().bad || []).includes(latest))) return this.state;
       if (!/^\d+\.\d+\.\d+$/.test(latest) || !newer(latest, this.version)) { this.set('current', `Up to date (${this.version}).`); return this.state; }
       if ((this.saved().bad || []).includes(latest)) { this.set('error', `Version ${latest} did not start properly on this PC, so it was skipped.`); return this.state; }
       const asset = (name) => {
@@ -56,7 +58,8 @@ class Updater extends EventEmitter {
       await this.install(latest, info, asset(info.file));
       this.set('ready', `Version ${latest} is ready.`, { version: latest });
     } catch (e) {
-      this.set('error', e.code === 404 ? `No releases found at github.com/${repo}.` : `Update check failed: ${e.message}`);
+      if (waiting) this.set('ready', waiting.message, { version: waiting.version });
+      else this.set('error', e.code === 404 ? `No releases found at github.com/${repo}.` : `Update check failed: ${e.message}`);
       console.warn('update:', e.message);
     } finally { this.busy = false; }
     return this.state;
