@@ -1,5 +1,5 @@
 # Prints one JSON line whenever the song Windows reports as playing changes, or its position jumps.
-# Reads commands: "seek 83" (seconds), "shuffle", "repeat".
+# Reads commands: "seek 83" (seconds), "shuffle", "repeat", "next".
 param([int]$ParentId)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
@@ -89,6 +89,7 @@ function Invoke-Order([string]$line, $s) {
   $word, $value = $line.Trim() -split ' ', 2
   switch ($word) {
     'seek' { [void](Await ($s.TryChangePlaybackPositionAsync([long]([double]::Parse($value, [Globalization.CultureInfo]::InvariantCulture) * 1e7))) ([bool])) }
+    'next' { [void](Await ($s.TrySkipNextAsync()) ([bool])); $script:hurry = [DateTime]::UtcNow.AddSeconds(4) } # someone waits for the next song
     'shuffle' { [void](Await ($s.TryChangeShuffleActiveAsync(-not [bool]$s.GetPlaybackInfo().IsShuffleActive)) ([bool])) }
     'repeat' {
       $next = @{ None = 'List'; List = 'Track'; Track = 'None' }[[string]$s.GetPlaybackInfo().AutoRepeatMode]
@@ -100,12 +101,14 @@ try { [void][Windows.Media.MediaPlaybackAutoRepeatMode, Windows.Media, ContentTy
 $reader = New-Object System.IO.StreamReader ([Console]::OpenStandardInput())
 $heard = $reader.ReadLineAsync()
 # Waits up to a second, but wakes at once for a command.
+$script:hurry = [DateTime]::MinValue
 function Wait-Turn($s) {
-  if (-not $script:heard) { Start-Sleep -Milliseconds 1000; return }
-  if (-not $script:heard.Wait(1000)) { return }
+  $ms = if ([DateTime]::UtcNow -lt $script:hurry) { 120 } else { 1000 }
+  if (-not $script:heard) { Start-Sleep -Milliseconds $ms; return }
+  if (-not $script:heard.Wait($ms)) { return }
   $line = $script:heard.Result
   $script:heard = if ($null -eq $line) { $null } else { $reader.ReadLineAsync() }
-  if ($line -and $s) { try { Invoke-Order $line $s; Start-Sleep -Milliseconds 250 } catch { [Console]::Error.WriteLine("$line : $($_.Exception.Message)") } }
+  if ($line -and $s) { try { Invoke-Order $line $s; Start-Sleep -Milliseconds $(if ($line -eq 'next') { 60 } else { 250 }) } catch { [Console]::Error.WriteLine("$line : $($_.Exception.Message)") } }
 }
 $trouble = ''
 $md5 = [System.Security.Cryptography.MD5]::Create()

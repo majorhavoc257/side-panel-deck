@@ -56,10 +56,11 @@ program starts: pick the page and look under its options.
 Everything else is under Settings, with a search box. Backups are made by themselves; restore one under Settings > Backups.
 
 PLAYLIST AND QUEUE
-The Media page shows which playlist is playing and the next songs. Tap it for the whole list.
+The Media page shows which playlist is playing and the next songs. Tap it for the whole list, and tap a song there to play it.
+The deck skips ahead until it gets to that song. In Spotify it jumps straight to songs further down, unless shuffle is on.
 Spotify: open Settings, then Spotify, and follow the four steps. You create your own free entry on Spotify's developer page, because
-Spotify only answers registered apps, and you need Premium. The deck can only look, and Spotify asks you to sign in again every
-six months. Spotify does not tell anyone the names of its own mixes, so those show as "A Spotify mix".
+Spotify only answers registered apps, and you need Premium. The deck sees what you play and can start a song. It cannot
+change your playlists. Spotify asks you to sign in again every six months. Spotify does not tell anyone the names of its own mixes, so those show as "A Spotify mix".
 Apple Music: Apple offers no way to ask, so the deck reads the list out of the Apple Music window. That works while Playing Next is
 open there. An Apple Music update can break it. Turn all of this off under Settings > Music.
 

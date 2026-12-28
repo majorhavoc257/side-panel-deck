@@ -233,4 +233,5 @@ header.media:has(.prog) { flex-wrap: wrap; } .media .prog { width: 100%; padding
 .song-row i { width: 7vw; height: 7vw; border-radius: 1vw; display: grid; place-items: center; background: color-mix(in srgb, var(--fg) 12%, transparent) center/cover; } .song-row i svg { width: 4vw; opacity: .6; }
 #sheet.songs .song-row { grid-template: auto auto / 14vw 1fr; column-gap: 3.4vw; padding: 1.6vw 0; } #sheet.songs i { width: 14vw; height: 14vw; border-radius: 1.8vw; grid-row: 1 / 3; } #sheet.songs i svg { width: 7vw; }
 #sheet.songs .song-row b { font-size: 4.8vw; align-self: end; } #sheet.songs .song-row small { font-size: 3.8vw; align-self: start; }
+#sheet.songs .song-row { width: 100%; text-align: left; border-radius: 1.8vw; } #sheet.songs .song-row:active, #sheet.songs .going { background: color-mix(in srgb, var(--fg) 14%, transparent); } .going i { animation: going .7s ease-in-out infinite alternate; } @keyframes going { to { opacity: .35; } }
 @media (max-aspect-ratio: 45/100) { .queued header.media { height: 62vw; } .glass .queued header.media { height: 88vw; } .glass .queued .media .art { width: 44vw; height: 44vw; } }

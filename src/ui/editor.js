@@ -248,12 +248,12 @@ panel.onsubmit = (e) => e.preventDefault();
 
 const readSensors = () => api.sensors().then((s) => { sensors = s; if (view === 'settings' || page()?.keys[slot]?.show?.type === 'sensor') draw(); });
 api.onStatus((patch) => {
-  const was = status.discord.status, wasSpotify = status.spotify.status;
+  const was = status.discord.status, wasSpotify = JSON.stringify(status.spotify);
   applyStatus(status, patch); post('onStatus', patch);
   if (patch.plugins && (view === 'settings' ? ['plugins', 'look'].includes(settingsTab) : !document.activeElement?.closest?.('.form'))) draw();
   if (patch.update && view === 'settings') $('#update')?.replaceChildren(...updateRow(patch.update));
   if (patch.discord && patch.discord.status !== was) { servers = null; if (view === 'settings' && settingsTab === 'discord') draw(); }
-  if (patch.spotify && patch.spotify.status !== wasSpotify && view === 'settings' && settingsTab === 'spotify') draw();
+  if (patch.spotify && JSON.stringify(patch.spotify) !== wasSpotify && view === 'settings' && settingsTab === 'spotify') draw();
   if (patch.ha) { home = null; haState(); if (patch.ha.status === 'connected') readSensors(); }
   if (patch.media !== undefined) $('#wash').style.backgroundImage = status.media?.art ? `url("${status.media.art}")` : '';
 });

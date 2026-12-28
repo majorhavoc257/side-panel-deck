@@ -65,7 +65,7 @@ const roomsFile = path.join(app.getPath('userData'), 'discord-rooms.json');
 const discord = new Discord();
 const spotifyFile = path.join(app.getPath('userData'), 'spotify-token.bin');
 const spotify = new Spotify(), appleQueue = new AppleQueue();
-const upNext = new UpNext({ spotify, apple: appleQueue });
+const upNext = new UpNext({ spotify, apple: appleQueue, skip: () => music.say('next') });
 const ha = new HomeAssistant();
 const sim = new Sim();
 const fenix = new Fenix();
@@ -801,6 +801,7 @@ function wire() {
     try { await spotifySetup[what](value); return {}; } catch (e) { console.warn('spotify:', e.message); return { error: e.message }; }
   });
   ipcMain.on('open-queue', () => appleQueue.open());
+  ipcMain.handle('play-queued', (_e, { index, title }) => { lastTouch = Date.now(); return upNext.play(Number(index), String(title)); });
   ipcMain.handle('board', async (_e, { what, value }) => {
     try {
       if (what === 'list') return { clips: clips(config.board) };

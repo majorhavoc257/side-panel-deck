@@ -1,13 +1,13 @@
-// Asks Spotify which playlist is playing and what comes next. It can only look: the permissions below change nothing.
+// Asks Spotify which playlist is playing and what comes next, and can jump to a song in it. It cannot change playlists or the account.
 // Signing in happens in the browser and uses PKCE, so there is no client secret anywhere.
 const { EventEmitter } = require('events');
 const crypto = require('crypto');
 const http = require('http');
 
 const API = 'https://api.spotify.com/v1', ACCOUNTS = 'https://accounts.spotify.com';
-const PORT = 4390; // the address people register; Spotify accepts any port when signing in this way
+const PORT = 4390; // the address people register, so it always has to be this one
 const REDIRECT = `http://127.0.0.1:${PORT}/callback`;
-const SCOPES = 'user-read-playback-state playlist-read-private playlist-read-collaborative';
+const SCOPES = 'user-read-playback-state playlist-read-private playlist-read-collaborative user-modify-playback-state';
 const MOST = 20;
 const isClientId = (s) => /^[0-9a-f]{32}$/i.test(s);
 const page = (title, text) => `<!doctype html><meta charset="utf-8"><title>${title}</title><body style="font:18px system-ui;background:#0d1116;color:#fff;display:grid;place-content:center;height:90vh;text-align:center"><h1>${title}</h1><p>${text}</p>`;
@@ -28,12 +28,15 @@ function upcoming(now, list) {
 class Spotify extends EventEmitter {
   constructor({ fetchImpl = (...a) => fetch(...a), port = PORT } = {}) {
     super();
-    Object.assign(this, { fetch: fetchImpl, port, state: { status: 'off', message: '' }, clientId: '', tokens: null, names: new Map(), quiet: 0 });
+    Object.assign(this, { fetch: fetchImpl, port, state: { status: 'off', message: '', jump: false }, clientId: '', tokens: null, names: new Map(), quiet: 0 });
   }
   set(status, message = '') {
-    if (this.state.status === status && this.state.message === message) return;
-    this.state = { status, message }; this.emit('change', this.state);
+    const jump = this.canJump;
+    if (this.state.status === status && this.state.message === message && this.state.jump === jump) return;
+    this.state = { status, message, jump }; this.emit('change', this.state);
   }
+  // People who signed in before the deck could jump have not allowed it yet.
+  get canJump() { return /\buser-modify-playback-state\b/.test(this.tokens?.scope || ''); }
   configure(clientId, tokens = null) {
     this.stop();
     this.clientId = isClientId(clientId) ? clientId : ''; this.tokens = tokens; this.quiet = 0;
@@ -41,7 +44,7 @@ class Spotify extends EventEmitter {
   }
   keep(tokens) { this.tokens = tokens; this.emit('tokens', tokens); }
   forget() { this.stop(); this.names.clear(); this.keep(null); this.set(this.clientId ? 'signin' : 'off'); }
-  stop() { this.cancel?.(new Error('The sign-in was cancelled')); }
+  stop() { this.turn = null; this.cancel?.(new Error('The sign-in was cancelled')); }
 
   /* ---- Signing in ---- */
 
@@ -49,10 +52,18 @@ class Spotify extends EventEmitter {
   async login(open) {
     if (!this.clientId) throw new Error('Paste the Client ID first.');
     this.stop();
+    // An earlier try has to let go of the address first.
+    const turn = this.turn = {}, before = this.signing;
+    const mine = this.signing = (async () => {
+      await before?.catch(() => {});
+      if (this.turn !== turn) throw new Error('The sign-in was cancelled');
+      await this.signIn(open);
+    })();
+    return mine;
+  }
+  async signIn(open) {
     const verifier = crypto.randomBytes(48).toString('base64url'), state = crypto.randomBytes(16).toString('hex');
-    const server = http.createServer();
-    const listen = (port) => new Promise((ok, no) => { server.once('error', no); server.listen(port, '127.0.0.1', () => { server.removeListener('error', no); ok(); }); });
-    await listen(this.port).catch(() => listen(0)); // something else may be using that port
+    const server = await this.listen();
     const redirect = `http://127.0.0.1:${server.address().port}/callback`, client = this.clientId;
     let timer;
     try {
@@ -74,11 +85,24 @@ class Spotify extends EventEmitter {
     this.quiet = 0;
     this.set('ready');
   }
+  async listen() {
+    for (let tries = 5; ; tries--) {
+      const server = http.createServer();
+      try {
+        await new Promise((ok, no) => { server.once('error', no); server.listen(this.port, '127.0.0.1', ok); });
+        return server;
+      } catch (e) {
+        // Another port would not match the address registered at Spotify.
+        if (tries <= 1) throw new Error(`Another program on this PC is using port ${this.port}, which the sign-in needs. Restart the PC and try again.`);
+        await new Promise((r) => setTimeout(r, 200));
+      }
+    }
+  }
   async token(body) {
     const r = await this.fetch(`${ACCOUNTS}/api/token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body).toString(), signal: AbortSignal.timeout(15000) });
     const t = await r.json().catch(() => ({}));
     if (!r.ok || !t.access_token) throw Object.assign(new Error(t.error === 'invalid_client' ? 'Spotify does not know that Client ID.' : t.error_description || `Spotify answered ${r.status}`), { ended: t.error === 'invalid_grant' });
-    this.keep({ access: t.access_token, refresh: t.refresh_token || this.tokens?.refresh, until: Date.now() + (t.expires_in || 3600) * 1000 });
+    this.keep({ access: t.access_token, refresh: t.refresh_token || this.tokens?.refresh, until: Date.now() + (t.expires_in || 3600) * 1000, scope: t.scope ?? this.tokens?.scope });
   }
   // One at a time, because a used refresh token may stop working.
   refresh() {
@@ -90,12 +114,12 @@ class Spotify extends EventEmitter {
 
   /* ---- Looking ---- */
 
-  async get(path, again = true) {
+  async get(path, { again = true, method = 'GET', body } = {}) {
     if (this.tokens.until < Date.now() + 60000) await this.refresh();
-    const r = await this.fetch(API + path, { headers: { authorization: `Bearer ${this.tokens.access}` }, signal: AbortSignal.timeout(15000) });
+    const r = await this.fetch(API + path, { method, body: body && JSON.stringify(body), headers: { authorization: `Bearer ${this.tokens.access}`, ...(body && { 'content-type': 'application/json' }) }, signal: AbortSignal.timeout(15000) });
     if (r.status === 204) return null;
-    if (r.status === 401 && again) { await this.refresh(); return this.get(path, false); }
-    if (r.ok) return r.json();
+    if (r.status === 401 && again) { await this.refresh(); return this.get(path, { again: false, method, body }); }
+    if (r.ok) return method === 'GET' ? r.json() : null;
     const { error = {} } = await r.json().catch(() => ({}));
     if (r.status === 429) {
       const wait = Math.max(5, Number(r.headers.get('retry-after')) || 60);
@@ -120,13 +144,15 @@ class Spotify extends EventEmitter {
     }
     return { kind: type, name: this.names.get(uri) || (type === 'playlist' ? 'A Spotify mix' : '') };
   }
+  // Plays a song where it stands in its playlist or album, so the rest follows after it.
+  jump(context, uri) { return this.get('/me/player/play', { method: 'PUT', body: { context_uri: context, offset: { uri } } }); }
   // null when nothing plays or the deck may not ask yet.
   async read() {
     if (!this.tokens || Date.now() < this.quiet) return null;
     try {
       const [now, line] = await Promise.all([this.get('/me/player'), this.get('/me/player/queue')]);
       const item = now?.item || line?.currently_playing;
-      const found = item ? { song: item.name, ...(await this.source(now?.context, item)), next: upcoming(item, line?.queue) } : null;
+      const found = item ? { song: item.name, ...(await this.source(now?.context, item)), context: now?.context?.uri || '', next: upcoming(item, line?.queue) } : null;
       this.set('ready');
       return found;
     } catch (e) {

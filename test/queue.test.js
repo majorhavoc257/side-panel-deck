@@ -24,7 +24,7 @@ function fake() {
       s.body = Object.fromEntries(new URLSearchParams(o.body)); s.tokens++;
       return s.fail.token ? json(s.fail.token, 400) : json({ access_token: `t${s.tokens}`, expires_in: 3600, refresh_token: `r${s.tokens}` });
     }
-    const p = u.pathname.replace('/v1', ''); s.asked.push(p); s.auth = o.headers.authorization;
+    const p = u.pathname.replace('/v1', ''); s.asked.push(p); if (o.method === 'PUT') { s.put = JSON.parse(o.body); if (s.fail.put) return json({}, 404); s.onPut?.(s.put); return new Response(null, { status: 204 }); } s.auth = o.headers.authorization;
     if (s.fail[p]) { const [status, body, headers] = s.fail[p]; if (status === 401) delete s.fail[p]; return json(body || {}, status, headers); }
     if (p === '/me/player') return s.playing ? json({ item: s.playing, context: s.context }) : new Response(null, { status: 204 });
     if (p === '/me/player/queue') return json({ currently_playing: s.playing, queue: s.queue });
@@ -42,7 +42,7 @@ test('Spotify sign-in goes through the browser, checks who answers and needs no 
   await c.login(async (url) => {
     const u = new URL(url), back = u.searchParams.get('redirect_uri');
     assert.match(back, /^http:\/\/127\.0\.0\.1:\d+\/callback$/); assert.strictEqual(u.searchParams.get('code_challenge_method'), 'S256');
-    assert.ok(!/modify/.test(u.searchParams.get('scope')));
+    assert.ok(!/(playlist|library|follow)-modify/.test(u.searchParams.get('scope')));
     assert.strictEqual((await fetch(`${back}?code=evil&state=wrong`)).status, 404);
     assert.strictEqual((await fetch(`${back}?code=good&state=${u.searchParams.get('state')}`)).status, 200);
   });
@@ -94,6 +94,33 @@ test('an answer about another song is not shown', async () => {
   up.see({ media: { title: 'Else', app: 'Spotify.exe', playing: true }, shown: true });
   await until(() => s.asked.filter((p) => p === '/me/player').length === 2); await wait(30);
   assert.strictEqual(up.now, null); up.stop();
+});
+test('signing in again right away uses the same address, and a taken one is said', async () => {
+  const s = fake(), http = require('http'), free = http.createServer(); await new Promise((r) => free.listen(0, '127.0.0.1', r)); const { port } = free.address();
+  const c = new Spotify({ fetchImpl: s.fetch, port }), asked = []; c.configure(ID);
+  await assert.rejects(c.login(() => {}), /using port/); await new Promise((r) => free.close(r));
+  const answer = async (url) => { const u = new URL(url), back = u.searchParams.get('redirect_uri'); asked.push(back); if (asked.length > 1) await fetch(`${back}?code=ok&state=${u.searchParams.get('state')}`); };
+  const first = c.login(answer); first.catch(() => {}); await until(() => asked.length === 1);
+  const skipped = c.login(answer), last = c.login(answer);
+  await assert.rejects(first, /cancelled/); await assert.rejects(skipped, /cancelled/); await last;
+  assert.deepStrictEqual(asked, Array(2).fill(`http://127.0.0.1:${port}/callback`)); assert.strictEqual(c.state.status, 'ready');
+});
+test('a song in the list is reached by skipping, or in one jump when Spotify allows it', async () => {
+  const s = fake(), spotify = signedIn(s), line = ['One', 'Two', 'Three', 'Four', 'Five', 'Six']; s.queue = line.slice(1).map((n) => track(n));
+  let at = 0, skips = 0, stuck = false;
+  const go = (n, more) => { at = n; s.playing = track(line[n]); s.queue = line.slice(n + 1).map((x) => track(x)); up.see({ media: { title: line[n], app: 'Spotify.exe', playing: true, shuffle: false, ...more } }); };
+  const up = new UpNext({ spotify, apple: quietApple(), fetchImpl: s.fetch, settle: 5, patience: 200, skip: () => { skips++; if (!stuck) setTimeout(() => go(at + 1), 5); } });
+  const start = async () => { go(0); skips = 0; s.put = null; await until(() => up.now?.next.length === 5); };
+  up.see({ shown: true }); await start();
+  assert.strictEqual(await up.play(4, 'Six'), true); assert.deepStrictEqual([line[at], skips, s.put], ['Six', 5, null], 'not allowed to jump: skip');
+  spotify.tokens.scope = 'user-read-playback-state user-modify-playback-state'; s.onPut = (b) => go(line.indexOf(b.offset.uri.split(':').pop())); await start();
+  assert.strictEqual(await up.play(3, 'Five'), true); assert.deepStrictEqual([line[at], skips, s.put], ['Five', 0, { context_uri: 'spotify:playlist:abc', offset: { uri: 'spotify:track:Five' } }]);
+  assert.deepStrictEqual(up.now.next.map((x) => x.title), ['Six'], 'the list moves up at once');
+  await start(); assert.strictEqual(await up.play(1, 'Three'), true); assert.deepStrictEqual([skips, s.put], [2, null], 'close by: skip');
+  await start(); s.fail.put = true; assert.strictEqual(await up.play(3, 'Five'), true); assert.strictEqual(skips, 4, 'a refused jump falls back');
+  await start(); assert.strictEqual(await up.play(0, 'Three'), true, 'the list moved since it was drawn'); assert.strictEqual(line[at], 'Three');
+  await start(); assert.strictEqual(await up.play(0, 'Gone'), false); stuck = true; assert.strictEqual(await up.play(1, 'Three'), false); assert.strictEqual(skips, 1, 'no blind skipping');
+  up.stop();
 });
 test('Apple Music rows and states', () => {
   assert.deepStrictEqual(row(['Song', 'Band — Record', '3:21']), { title: 'Song', artist: 'Band', cover: '' });
