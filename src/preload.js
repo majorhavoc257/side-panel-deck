@@ -11,6 +11,8 @@ contextBridge.exposeInMainWorld('api', {
   mixer: (change) => ipcRenderer.send('mixer', change),
   programIcon: (id) => ipcRenderer.invoke('program-icon', id),
   discord: (what, value) => ipcRenderer.invoke('discord', { what, value }),
+  spotify: (what, value) => ipcRenderer.invoke('spotify', { what, value }),
+  openQueue: () => ipcRenderer.send('open-queue'),
   board: (what, value) => ipcRenderer.invoke('board', { what, value }),
   flight: (what, value) => ipcRenderer.invoke('flight', { what, value }),
   chaseSpot: (change) => ipcRenderer.send('chase-spot', change),

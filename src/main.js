@@ -19,6 +19,9 @@ const { ChasePlane } = require('./lib/chaseplane');
 const { Mood } = require('./lib/mood');
 const { play } = require('./lib/music');
 const { Pc } = require('./lib/pc');
+const { Spotify, isClientId } = require('./lib/spotify');
+const { AppleQueue } = require('./lib/apple-queue');
+const { UpNext } = require('./lib/up-next');
 const { Discord, face, isId, notePicture } = require('./lib/discord');
 const system = require('./lib/system');
 const lyrics = require('./lib/lyrics');
@@ -60,6 +63,9 @@ const tokenFile = path.join(app.getPath('userData'), 'ha-token.bin');
 const discordFile = path.join(app.getPath('userData'), 'discord-token.bin');
 const roomsFile = path.join(app.getPath('userData'), 'discord-rooms.json');
 const discord = new Discord();
+const spotifyFile = path.join(app.getPath('userData'), 'spotify-token.bin');
+const spotify = new Spotify(), appleQueue = new AppleQueue();
+const upNext = new UpNext({ spotify, apple: appleQueue });
 const ha = new HomeAssistant();
 const sim = new Sim();
 const fenix = new Fenix();
@@ -74,7 +80,7 @@ let config, deck, editor, tray, music, quitting = false;
 const updater = new Updater({ dir: app.getPath('userData'), version, electron: process.versions.electron });
 let lastTouch = Date.now();
 const plugins = new Plugins({ dir: app.getPath('userData'), version, link: (url) => apps.open(url).catch((e) => fail('plugin link', e)), windows: pluginWindows({ root: path.join(app.getPath('userData'), 'plugins'), open: (url) => apps.open(url).catch(() => {}), over: () => editor }) });
-const status = { update: updater.state, audio: null, mic: null, media: null, ha: { status: 'off', message: '' }, entities: {}, sim: { connected: false, values: {} }, fenix: { ready: false, values: {}, mcdu: null }, ecam: null, page: null,
+const status = { update: updater.state, audio: null, mic: null, media: null, queue: null, spotify: spotify.state, ha: { status: 'off', message: '' }, entities: {}, sim: { connected: false, values: {} }, fenix: { ready: false, values: {}, mcdu: null }, ecam: null, page: null,
   pc: { apps: [], outputs: [], stats: null, gpu: null, front: null }, discord: discord.state, rooms: [], weather: null, readings: {}, landing: landings.list.at(-1) || null, flight: flight.state, route: null, chase: chase.state, day: house.day, plugins: plugins.list(), faces: {} };
 
 /* ---- Windows ---- */
@@ -229,8 +235,10 @@ function setPage(id) {
   status.page = id; watchPc();
   const here = config.pages.find((p) => p.id === id)?.header === 'chase';
   chase.want('page', here); if (here) chase.load();
+  watchQueue();
   showPlugins(id);
 }
+function watchQueue() { upNext.see({ media: status.media, enabled: config.look.queue, shown: config.pages.find((p) => p.id === status.page)?.header === 'media' }); }
 function showPlugins(id) {
   const p = config.pages.find((x) => x.id === id), [plugin, page] = p?.header === 'plugin' ? p.plugin.split('/') : [];
   plugins.setPage(id); plugins.showPage(plugin, page);
@@ -567,6 +575,32 @@ const discordSetup = {
   lately: () => discord.inside(status.rooms.slice(0, 3)),
   icon: (server) => discord.serverIcon(server),
 };
+/* ---- Spotify: which playlist, and what comes next ---- */
+
+function startSpotify() {
+  upNext.on('change', (queue) => push({ queue }));
+  spotify.on('change', (state) => push({ spotify: state }));
+  spotify.on('tokens', (tokens) => {
+    if (!tokens) { fs.rmSync(spotifyFile, { force: true }); return; }
+    if (safeStorage.isEncryptionAvailable()) fs.writeFileSync(spotifyFile, safeStorage.encryptString(JSON.stringify(tokens)));
+  });
+  let tokens = null;
+  try { tokens = JSON.parse(safeStorage.decryptString(fs.readFileSync(spotifyFile))); } catch { /* not signed in */ }
+  spotify.configure(config.spotify.id, tokens);
+}
+const spotifySetup = {
+  portal: () => apps.open('https://developer.spotify.com/dashboard'),
+  id: (id) => {
+    id = String(id).trim();
+    if (!isClientId(id)) throw new Error('That is not a Client ID. It has 32 letters and numbers.');
+    if (id === config.spotify.id && spotify.tokens) return;
+    spotify.forget();
+    config.spotify.id = id; saveConfig(config);
+    spotify.configure(id);
+  },
+  login: () => spotify.login(apps.open),
+  forget: () => spotify.forget(),
+};
 function readToken() {
   try { return safeStorage.decryptString(fs.readFileSync(tokenFile)); } catch { return ''; }
 }
@@ -577,7 +611,7 @@ function saveConfig(next) {
   ha.setGroups(config.groups);
   mood.configure(config.mood);
   house.configure(config.door, config.today);
-  watchHome(); watchPc();
+  watchHome(); watchPc(); watchQueue();
   plugins.setButtons(config.pages); showPlugins(status.page);
   placeDeck();
   broadcast('config', config);
@@ -624,6 +658,7 @@ const linkMethods = {
     homeAssistant: { ...status.ha, entities: Object.keys(status.entities).length, tokenSaved: fs.existsSync(tokenFile) },
     discord: { status: status.discord.status, message: status.discord.message, inCall: !!status.discord.channel, people: status.discord.people.length }, // no names
     pc: { ...status.pc, watching: pc.watching }, weather: status.weather && { name: status.weather.name, sky: status.weather.sky, temp: status.weather.temp, days: status.weather.daily.length, hours: status.weather.hourly.length }, sensors: Object.keys(status.readings).length, landings: landings.list.length, backups: store.list().length,
+    upNext: upNext.report(),
     plugins: status.plugins.map((p) => ({ id: p.id, version: p.version, state: p.state, note: p.note, buttons: p.actions.length })),
     update: status.update, sim: status.sim, chaseplane: { ...status.chase, views: status.chase.views.map((v) => [v.name, v.mode, v.theme, v.pos]) }, flight: { ...status.flight, lat: undefined, lon: undefined, route: status.route && { from: status.route.points[0].id, to: status.route.points.at(-1).id, source: status.route.source, points: status.route.points.length } }, flightLights: { on: config.mood.on, lights: config.mood.lights.length, running: mood.running }, fenix: fenix.report(), ecam: ecam.report(), startsWithWindows: app.getLoginItemSettings().openAtLogin,
     settings: { motion: config.motion, theme: config.theme, visual: config.visual, look: config.look, saver: config.saver, sounds: config.sounds, onTop: config.onTop, keepMouseOut: config.keepMouseOut, display: config.display },
@@ -681,7 +716,7 @@ const link = new Link(app.getPath('userData'), linkMethods);
 
 const sameSong = (a, b) => a?.title === b?.title && a?.artist === b?.artist;
 function onSong(m) {
-  if (!m) return push({ media: null });
+  if (!m) { push({ media: null }); watchQueue(); return; }
   const had = sameSong(m, status.media) ? status.media : null;
   let { art } = m, artFrom = art ? 'player' : null, blank = false;
   if (art === undefined) ({ art = null, artFrom = null } = had || {});
@@ -691,6 +726,7 @@ function onSong(m) {
     if (blank) ({ art = null, artFrom = null } = had || {});
   }
   push({ media: { ...m, art, artFrom } });
+  watchQueue();
   if (blank && !art) findCover(m);
 }
 async function findCover(m) {
@@ -760,6 +796,11 @@ function wire() {
     if (!Object.hasOwn(discordSetup, what)) return {};
     try { return { list: await discordSetup[what](value) }; } catch (e) { console.warn('discord:', e.message); return { error: e.message }; }
   });
+  ipcMain.handle('spotify', async (_e, { what, value }) => {
+    if (!Object.hasOwn(spotifySetup, what)) return {};
+    try { await spotifySetup[what](value); return {}; } catch (e) { console.warn('spotify:', e.message); return { error: e.message }; }
+  });
+  ipcMain.on('open-queue', () => appleQueue.open());
   ipcMain.handle('board', async (_e, { what, value }) => {
     try {
       if (what === 'list') return { clips: clips(config.board) };
@@ -859,6 +900,7 @@ app.whenReady().then(() => {
   ha.configure(config.ha.url, readToken());
 
   startDiscord();
+  startSpotify();
   startPlugins();
 
   startFlight();
@@ -904,5 +946,5 @@ app.on('before-quit', (e) => {
     Promise.race([mood.stop(), new Promise((r) => setTimeout(r, 3000))]).catch(() => {}).then(() => app.quit());
     return;
   }
-  quitting = true; plugins.close(); house.stop(); releaseAll(); music?.stop(); pc.stop(); discord.stop(); chase.close(); ha.disconnect(); fenix.detach(); ecam.watch(false); sim.stop(); link.stop();
+  quitting = true; plugins.close(); house.stop(); releaseAll(); music?.stop(); pc.stop(); upNext.stop(); discord.stop(); chase.close(); ha.disconnect(); fenix.detach(); ecam.watch(false); sim.stop(); link.stop();
 });

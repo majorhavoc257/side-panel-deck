@@ -31,7 +31,7 @@ function lightList(g, all, none = 'Pick at least one light. An empty group is no
 
 const SETTINGS = [
   ['Appearance', [['look', 'Theme', 'palette', lookSettings], ['music', 'Music', 'eighth-notes', musicSettings], ['idle', 'Screensaver and touch', 'moon', idleSettings]]],
-  ['Connections', [['home', 'Home Assistant', 'house', homeSettings], ['discord', 'Discord', 'headset', discordSettings], ['claude', 'Claude', 'link', claudeSettings], ['plugins', 'Plugins', 'puzzle', pluginSettings]]],
+  ['Connections', [['home', 'Home Assistant', 'house', homeSettings], ['spotify', 'Spotify', 'list-music', spotifySettings], ['discord', 'Discord', 'headset', discordSettings], ['claude', 'Claude', 'link', claudeSettings], ['plugins', 'Plugins', 'puzzle', pluginSettings]]],
   ['Features', [['groups', 'Light groups', 'lightbulb', groupsPanel], ['cameras', 'Cameras and doorbell', 'cctv', cameraSettings], ['today', 'Today', 'calendar', todaySettings], ['board', 'Soundboard', 'megaphone', boardSettings], ['flight', 'Flight', 'plane', flightSettings]]],
   ['This app', [['screen', 'Screen and startup', 'monitor', screenSettings], ['app', 'Updates', 'refresh-cw', appSettings], ['backups', 'Backups', 'archive', backupsPanel]]],
 ];
@@ -80,6 +80,7 @@ function musicSettings() {
         check('Keep it running while Flight Simulator is open', v.sim, (x) => { v.sim = x; }),
         say(config.motion !== 'full' ? 'The visualizer only runs when Animations is set to Full.' : 'It moves on the deck itself, not in the preview here.'),
       ])),
+    section('Playlist and queue', check('Show the playlist and what\'s up next on the Media page', config.look.queue, (x) => { config.look.queue = x; }), say('For Spotify, connect it once under Settings > Spotify. For Apple Music, the list can only be read while Playing Next is open in the Apple Music window.')),
     section('Songs', check('Look up lyrics when you open them', config.look.lyrics, (v2) => { config.look.lyrics = v2; }), say('Tap the cover on the Media page for lyrics. The song title and artist are sent to LRCLIB, a free lyrics library, only when you open them.'),
       check('Find Apple Music covers online when the app sends a blank one', config.look.findCovers, (x) => { config.look.findCovers = x; })),
   ];
@@ -190,6 +191,20 @@ function discordSettings() {
     say('The deck talks to the Discord app on this PC. It can see who is in your voice channel. It sees messages only if you turn on notifications here. Your sign-in is stored encrypted for your Windows account.'),
   ];
 }
+function spotifySettings() {
+  const s = status.spotify, id = h('input', { value: config.spotify.id, placeholder: '32 letters and numbers', autocomplete: 'off', spellcheck: false });
+  const step = (n, text, button) => h('div', { class: 'todo' }, h('b', {}, String(n)), h('div', {}, text, button || ''));
+  return [
+    section('Connect Spotify', say('This lets the Media page show which playlist is playing and what comes next. Spotify asks you to create your own free entry for it, once. You need Spotify Premium.'),
+      step(1, 'Open Spotify\'s developer page, sign in and click Create app. Any name and description will do.', h('div', { class: 'row' }, btn('Open the page', () => api.spotify('portal'), '', 'globe'))),
+      step(2, 'Under Redirect URIs add this address exactly, tick Web API if it asks which API you use, accept the terms and save.', h('div', { class: 'join' }, h('input', { value: 'http://127.0.0.1:4390/callback', readOnly: true, onfocus: (e) => e.target.select() }), btn('Copy', () => { navigator.clipboard.writeText('http://127.0.0.1:4390/callback').then(() => toast('Address copied'), () => {}); }))),
+      step(3, 'Copy the Client ID from the page of your new app and paste it here. The Client secret is not needed.', h('div', { class: 'join' }, id, btn('Use this ID', async () => { await saveNow(); const r = await api.spotify('id', id.value); if (r.error) spotifyNote(r.error, 'bad'); else config.spotify.id = id.value.trim(); }))),
+      step(4, 'Sign in. Your browser opens and Spotify asks whether the deck may see what you play. Choose Agree.', h('div', { class: 'row' }, btn('Sign in', async () => { spotifyNote('Look at your browser to approve it…', ''); const r = await api.spotify('login'); if (r.error) spotifyNote(r.error, 'bad'); }, 'main'), config.spotify.id ? btn('Disconnect', () => api.spotify('forget')) : null)),
+      h('p', { id: 'spotify', class: `msg ${s.status === 'ready' ? 'good' : s.status === 'error' ? 'bad' : ''}` }, s.message || { ready: 'Connected.', off: 'Not set up yet.', signin: 'Not signed in yet.' }[s.status])),
+    say('The deck can only look. It cannot change your playlists or your account. Your sign-in is stored encrypted for your Windows account, and Spotify asks you to sign in again every six months.'),
+  ];
+}
+function spotifyNote(text, cls) { const n = $('#spotify'); if (n) { n.textContent = text; n.className = `msg ${cls}`; } }
 function noteNote(text, cls) { const n = $('#notes'); if (n) { n.textContent = text; n.className = `msg ${cls}`; } }
 const discordLine = () => ({ ready: 'Connected.', off: 'Not set up yet.', connecting: 'Connecting…' })[status.discord.status] || status.discord.message;
 function discordNote(text, cls) { const n = $('#discord'); if (n) { n.textContent = text; n.className = `msg ${cls}`; } }

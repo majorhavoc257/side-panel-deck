@@ -6,7 +6,7 @@ const { cleanPackages, isCamera } = require('./house');
 
 const HEADERS = ['home', 'media', 'clock', 'sim', 'a320', 'mixer', 'discord', 'map', 'board', 'cameras', 'chase', 'plugin'];
 // Settings that belong to this PC or this person. They stay out of layout files, and neither those nor Claude can change them.
-const PRIVATE = ['link', 'ha', 'discord', 'update', 'flight', 'mood', 'board', 'door', 'today', 'packages', 'cameras', 'keepMouseOut', 'display'];
+const PRIVATE = ['link', 'ha', 'discord', 'spotify', 'update', 'flight', 'mood', 'board', 'door', 'today', 'packages', 'cameras', 'keepMouseOut', 'display'];
 const SKINS = ['glass', 'midnight', 'neon', 'imperial', 'airbus', 'lightgrid', 'hifi', 'race', 'blueprint', 'pocket', 'paper',
   'starship', 'departures', 'magma', 'comic', 'bricks',
   'cupertino', 'redmond', 'ereader', 'porcelain', 'skylight', 'ecar', 'launch'];
@@ -78,7 +78,7 @@ function clean(c) {
     },
     look: {
       skin: PLUGIN_SKIN.test(k.skin) ? k.skin : pick(k.skin, SKINS, LOOK.skin), desk: pick(k.desk, DESKS, LOOK.desk), blur: int(k.blur, 10, 100, LOOK.blur), shade: int(k.shade, 0, 90, LOOK.shade), frost: int(k.frost, 0, 40, LOOK.frost),
-      round: int(k.round, 0, 60, LOOK.round), glow: int(k.glow, 0, 150, LOOK.glow), albumTint: k.albumTint !== false, clock24: k.clock24 === true, findCovers: k.findCovers !== false, lyrics: k.lyrics !== false,
+      round: int(k.round, 0, 60, LOOK.round), glow: int(k.glow, 0, 150, LOOK.glow), albumTint: k.albumTint !== false, clock24: k.clock24 === true, findCovers: k.findCovers !== false, lyrics: k.lyrics !== false, queue: k.queue !== false,
     },
     saver: { after: int(saver.after, 0, 240, SAVER.after), style: pick(saver.style, ['cover', 'clock', 'visualizer'], SAVER.style) },
     sounds: { taps: sounds.taps === true, volume: int(sounds.volume, 0, 100, SOUNDS.volume) },
@@ -86,6 +86,7 @@ function clean(c) {
     update: { repo: typeof c.update?.repo === 'string' ? c.update.repo.trim() : UPDATE.repo, auto: c.update?.auto !== false },
     ha: { url: String(c.ha?.url || ''), weather: /^weather\.\w+$/.test(c.ha?.weather) ? c.ha.weather : '' },
     discord: { id: /^\d{15,22}$/.test(c.discord?.id) ? c.discord.id : '', notes: c.discord?.notes === true, words: c.discord?.words !== false },
+    spotify: { id: /^[0-9a-f]{32}$/i.test(c.spotify?.id) ? c.spotify.id : '' },
     chase: { spots: chaseSpots(c.chase?.spots) },
     flight: { simbrief: typeof c.flight?.simbrief === 'string' && /^[\w.@ -]{1,60}$/.test(c.flight.simbrief.trim()) ? c.flight.simbrief.trim() : '' },
     mood: { on: c.mood?.on === true, lights: [...new Set((Array.isArray(c.mood?.lights) ? c.mood.lights : []).filter((l) => /^light\.~?\w+$/.test(l) && !lost(l)))], level: int(c.mood?.level, 10, 100, MOOD.level), flash: c.mood?.flash !== false },

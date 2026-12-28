@@ -56,6 +56,7 @@ function buildPage(page) {
   head.innerHTML = HEADERS[page.header] + editButton();
   if (page.hidden) { head.classList.add('folder'); head.insertAdjacentHTML('afterbegin', `<button class="back" aria-label="Back">${svg('chevron-left')}</button>`); }
   el.append(head, buildGrid(page, status));
+  if (page.header === 'media') el.append(buildQueue());
   paintHeader(el, page);
   return el;
 }
@@ -75,7 +76,7 @@ function paintHeader(el, page) {
   }
   if (page.header === 'media') {
     const m = status.media;
-    paintProgress(el);
+    paintProgress(el); paintQueue(el);
     text($('.title', el), m?.title || 'Nothing playing');
     text($('.artist', el), (m?.artist || '').split(' — ')[0]); // Apple Music adds the album after a dash
     const art = $('.art', el);
@@ -501,7 +502,7 @@ stage.addEventListener('pointerdown', (e) => {
   if (e.target.closest('.edit')) { t.edit = true; return; }
   if (e.target.closest('.track') && status.media?.canSeek) { t.seek = true; seekFrom(e); return; }
   t.go = e.target.closest('.back') ? () => show('~back') : e.target.closest('[data-song]') ? () => api.act({ type: 'media', key: e.target.closest('[data-song]').dataset.song })
-    : e.target.closest('.art') ? openLyrics : e.target.closest('.now, .strip') ? openForecast : null;
+    : e.target.closest('.upnext') ? tapQueue : e.target.closest('.art') ? openLyrics : e.target.closest('.now, .strip') ? openForecast : null;
   const el = e.target.closest('.key');
   if (!el) return;
   t.el = el; t.slot = el.dataset.slot;

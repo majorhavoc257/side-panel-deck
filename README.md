@@ -55,6 +55,14 @@ A button can do a second thing when you press and hold it. A page can be a folde
 program starts: pick the page and look under its options.
 Everything else is under Settings, with a search box. Backups are made by themselves; restore one under Settings > Backups.
 
+PLAYLIST AND QUEUE
+The Media page shows which playlist is playing and the next songs. Tap it for the whole list.
+Spotify: open Settings, then Spotify, and follow the four steps. You create your own free entry on Spotify's developer page, because
+Spotify only answers registered apps, and you need Premium. The deck can only look, and Spotify asks you to sign in again every
+six months. Spotify does not tell anyone the names of its own mixes, so those show as "A Spotify mix".
+Apple Music: Apple offers no way to ask, so the deck reads the list out of the Apple Music window. That works while Playing Next is
+open there. An Apple Music update can break it. Turn all of this off under Settings > Music.
+
 DISCORD
 In the deck editor open Settings, then Discord, and follow the four steps. You create your own free application on
 Discord's developer page, because Discord only lets unapproved applications control their owner's account. After that
