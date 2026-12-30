@@ -1,10 +1,15 @@
-// The A320 page on the deck: keeps the drawing in step with the aircraft and turns touches into cockpit actions.
-let cockpitSub = 'ap', checkList = 0;
-const ticks = new Set(); // checklist items ticked by hand
+// The A320 and 737 pages on the deck: keeps the drawing in step with the aircraft and turns touches into cockpit actions.
+// For each aircraft: its boards, where its values are, how to send to it, the knob that sets the night glow, and where the pilot left off.
+// ticks: checklist items ticked by hand
+const CRAFT = {
+  a320: { board: A320, link: (status) => status.fenix, send: (a) => api.fenix(a), glow: (S) => S('A_OH_LIGHTING_OVD'), sub: 'ap', list: 0, ticks: new Set() },
+  b737: { board: B737, link: (status) => status.b737, send: (a) => api.b737(a), glow: (S) => S('LTS_OvereadPanelKnob') / 150, sub: 'ap', list: 0, ticks: new Set() },
+};
 
 function buildCockpit(page, status) {
+  const craft = CRAFT[page.header], { board: Boards, ticks } = craft;
   const el = document.createElement('section');
-  el.className = 'page cockpit-page';
+  el.className = `page cockpit-page ${page.header}`;
   el.dataset.id = page.id;
   const box = '<svg viewBox="0 0 720 1920" preserveAspectRatio="xMidYMid meet"></svg>';
   el.innerHTML = box + box + '<div class="hold"></div>';
@@ -12,7 +17,7 @@ function buildCockpit(page, status) {
   let board, shown = '', parts = [], last = [], test = false, dragged = null;
 
   const S = () => {
-    const read = A320.reader(status.fenix, test, status.ecam, ticks);
+    const read = Boards.reader(craft.link(status), test, status.ecam, ticks);
     if (!dragged) return read;
     return Object.assign((name) => (name === dragged.name ? dragged.value : read(name)), read); // a control being dragged follows the finger
   };
@@ -20,11 +25,11 @@ function buildCockpit(page, status) {
 
   function paint() {
     const read = S();
-    const glow = Math.round(Math.min(1, Math.max(0, read('A_OH_LIGHTING_OVD'))) * 12) / 12;
-    const key = JSON.stringify([cockpitSub, glow, tabs(), cockpitSub === 'chk' && checkList]);
+    const glow = Math.round(Math.min(1, Math.max(0, craft.glow(read))) * 12) / 12;
+    const { setup } = craft.link(status), key = JSON.stringify([craft.sub, glow, tabs(), craft.sub === 'chk' && craft.list, setup]);
     if (key !== shown) {
       shown = key;
-      board = A320.board(cockpitSub, glow, { tabs: tabs(), version, list: checkList });
+      board = Boards.board(craft.sub, glow, { tabs: tabs(), version, list: craft.list, setup });
       still.innerHTML = board.still;
       live.innerHTML = board.live.map(() => '<g></g>').join('');
       parts = [...live.children]; last = []; places.clear();
@@ -58,7 +63,7 @@ function buildCockpit(page, status) {
 
   const fingers = new Map();
   const spot = (e) => { const r = still.getBoundingClientRect(), k = Math.min(r.width / 720, r.height / 1920); return { x: (e.clientX - r.left - (r.width - 720 * k) / 2) / k, y: (e.clientY - r.top - (r.height - 1920 * k) / 2) / k }; };
-  const send = (action) => api.fenix(action);
+  const { send } = craft;
   const inside = (h, p) => p.x >= h.x && p.x <= h.x + h.w && p.y >= h.y && p.y <= h.y + h.h;
   const KNOB_CLICK = 13; // drag distance for one click
 
@@ -76,11 +81,11 @@ function buildCockpit(page, status) {
   const act = (h) => { const { x, y, w, h: _, hold: _h, momentary, latch, ...action } = h; send(action); };
   // Which way a switch moves for a touch at this point.
   function choose(h, p) {
-    const at = A320.nearest(h.values, S()(h.name));
+    const at = Boards.nearest(h.values, S()(h.name));
     const next = at + (p[h.axis] < h.mid ? -1 : 1);
     return next < 0 || next >= h.values.length ? null : h.values[next];
   }
-  const leverAt = (h, p) => h.stops[A320.nearest(h.stops.map((s) => s[0]), p.y)][1];
+  const leverAt = (h, p) => h.stops[Boards.nearest(h.stops.map((s) => s[0]), p.y)][1];
 
   el.addEventListener('pointerdown', (e) => {
     e.stopPropagation();
@@ -90,7 +95,7 @@ function buildCockpit(page, status) {
     el.setPointerCapture(e.pointerId);
     if (!h) return;
     if (h.hold) {
-      if (h.do === 'lever') { const v = leverAt(h, p); if (v !== h.stops[A320.nearest(h.stops.map((s) => s[1]), S()(h.name))][1]) hold(t, p, () => send({ do: 'set', name: h.name, value: v })); } else hold(t, p, () => act(h));
+      if (h.do === 'lever') { const v = leverAt(h, p); if (v !== h.stops[Boards.nearest(h.stops.map((s) => s[1]), S()(h.name))][1]) hold(t, p, () => send({ do: 'set', name: h.name, value: v })); } else hold(t, p, () => act(h));
     } else if (h.momentary) { t.down = true; flash(h); send({ do: 'down', name: h.name }); }
     else if (h.do === 'spring') { t.down = true; flash(h); send({ do: 'set', name: h.name, value: h.value }); }
     else if (h.do === 'dial') t.start = S()(h.name);
@@ -103,7 +108,7 @@ function buildCockpit(page, status) {
     const p = spot(e), dx = p.x - t.from.x, dy = p.y - t.from.y, h = t.h;
     if (Math.hypot(dx, dy) > 26) { t.moved = true; if (t.timer && !t.done) { clearTimeout(t.timer); ring.classList.remove('on'); t.done = true; } }
     if (h?.do === 'turn') {
-      const clicks = Math.trunc((dx - dy) / KNOB_CLICK), by = clicks - t.sent; // right or up is more
+      const clicks = Math.trunc((h.wheel ? dy : dx - dy) / KNOB_CLICK), by = clicks - t.sent; // right or up is more
       if (by) { t.sent = clicks; t.turned = true; send({ do: 'step', name: h.name, by }); }
     }
     if (h?.do === 'dial' && (t.turned || Math.hypot(dx, dy) > 10)) {
@@ -124,21 +129,22 @@ function buildCockpit(page, status) {
     if (dragged && h?.name === dragged.name) { const d = dragged; setTimeout(() => { if (dragged === d) { dragged = null; paint(); } }, 600); }
     if (cancelled || t.done || t.turned) return;
     if (t.moved) { // a sideways swipe turns the page
-      const dx = p.x - t.from.x, i = A320.SUBS.findIndex(([id]) => id === cockpitSub) + (dx < 0 ? 1 : -1);
+      const dx = p.x - t.from.x, i = Boards.SUBS.findIndex(([id]) => id === craft.sub) + (dx < 0 ? 1 : -1);
       if (h?.do === 'lever' && !h.hold) return send({ do: 'set', name: h.name, value: leverAt(h, p) });
-      if (Math.abs(dx) > 110 && Math.abs(dx) > 1.6 * Math.abs(p.y - t.from.y) && A320.SUBS[i]) go(A320.SUBS[i][0]);
+      if (Math.abs(dx) > 110 && Math.abs(dx) > 1.6 * Math.abs(p.y - t.from.y) && Boards.SUBS[i]) go(Boards.SUBS[i][0]);
       return;
     }
     if (!h) return;
     if (h.hold) { notice('Press and hold to move this one.'); return; }
     flash(h);
     if (h.do === 'sub') go(h.sub);
-    else if (h.do === 'list') { checkList = h.list; paint(); }
+    else if (h.do === 'list') { craft.list = h.list; paint(); }
     else if (h.do === 'tick') { if (!ticks.delete(h.id)) ticks.add(h.id); paint(); }
-    else if (h.do === 'untick') { for (const id of [...ticks]) if (id.startsWith(`${checkList}:`)) ticks.delete(id); paint(); }
+    else if (h.do === 'untick') { for (const id of [...ticks]) if (id.startsWith(`${craft.list}:`)) ticks.delete(id); paint(); }
     else if (h.do === 'page') show(tabPage(h.page));
     else if (h.do === 'edit') api.edit(page.id, null);
-    else if (h.do === 'turn') send({ do: 'step', name: h.name, by: p.x < h.x + h.w / 2 ? -1 : 1 });
+    else if (h.do === 'turn') send({ do: 'step', name: h.name, by: (h.wheel ? p.y > h.y + h.h / 2 : p.x >= h.x + h.w / 2) ? 1 : -1 });
+    else if (h.do === 'none') notice('This one ticks itself from the aircraft.');
     else if (h.do === 'dial') { if (h.latch) send({ do: 'flip', name: h.latch }); }
     else if (h.do === 'select') { const value = choose(h, p); if (value !== null) send({ do: 'set', name: h.name, value }); }
     else if (h.do === 'lever') send({ do: 'set', name: h.name, value: leverAt(h, p) });
@@ -148,15 +154,15 @@ function buildCockpit(page, status) {
   el.addEventListener('pointercancel', (e) => lift(e, true));
 
   function go(sub) {
-    if (sub === cockpitSub) return;
-    cockpitSub = sub; paint(); watch();
+    if (sub === craft.sub) return;
+    craft.sub = sub; paint(); watch();
     if (motion() !== 'off') live.animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: 160 });
   }
   // The ECAM feed is only read while its page is on screen, so keep saying that it is.
-  function watch() { api.ecam(cockpitSub === 'ecam' && (el.isConnected || !beat) && !document.hidden); }
+  function watch() { if (page.header === 'a320') api.ecam(craft.sub === 'ecam' && (el.isConnected || !beat) && !document.hidden); }
   let beat = null;
   watch();
-  beat = setInterval(() => { if (!el.isConnected) return clearInterval(beat); if (cockpitSub === 'ecam') watch(); }, 2500);
+  beat = setInterval(() => { if (!el.isConnected) return clearInterval(beat); if (craft.sub === 'ecam') watch(); }, 2500);
 
   // Let go of anything still held when the page leaves the screen.
   function release() {

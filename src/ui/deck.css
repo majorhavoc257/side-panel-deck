@@ -106,7 +106,7 @@ header.sim { height: 27vw; flex-direction: column; align-items: stretch; justify
   .glass header.media + .grid .key svg, .glass header.media + .grid .key img { width: 10vw; height: 10vw; }
 }
 
-/* Fenix A320 */
+/* Fenix A320 and PMDG 737 */
 @font-face { font-family: Engraved; src: url(fonts/routed-gothic.ttf); }
 @font-face { font-family: Segments; src: url(fonts/DSEG7Classic-Regular.woff2); }
 @font-face { font-family: 'B612 Mono'; src: url(fonts/b612-mono-latin-400-normal.woff2); }
@@ -118,6 +118,9 @@ body.cockpit #notice { bottom: 14vw; z-index: 4; }
 .cockpit-page text { font-family: Engraved, sans-serif; text-anchor: middle; }
 .cockpit-page .seg { font-family: Segments; }
 .cockpit-page .mono text { font-family: 'B612 Mono', monospace; }
+.cockpit-page.b737 text { font-family: Jost, Engraved, sans-serif; font-weight: 600; }
+.cockpit-page.b737 .seg { font-family: Segments; font-weight: 400; }
+.cockpit-page.b737 .mono text { font-family: 'B612 Mono', monospace; font-weight: 400; }
 .cockpit-page .mv { transform-box: view-box; transform-origin: 0 0; }
 .cockpit-page .flash { animation: ecam-flash 1s steps(2, jump-none) infinite; }
 @keyframes ecam-flash { from { opacity: 1; } to { opacity: .25; } }

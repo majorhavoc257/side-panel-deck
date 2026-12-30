@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('api', {
   volume: (level) => ipcRenderer.send('volume', level),
   ecam: (on) => ipcRenderer.send('ecam', on),
   fenix: (action) => ipcRenderer.send('fenix', action),
+  b737: (action) => ipcRenderer.send('b737', action),
   mixer: (change) => ipcRenderer.send('mixer', change),
   programIcon: (id) => ipcRenderer.invoke('program-icon', id),
   discord: (what, value) => ipcRenderer.invoke('discord', { what, value }),

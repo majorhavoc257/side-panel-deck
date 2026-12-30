@@ -65,8 +65,9 @@ function defaults() {
     ],
   };
 }
-// The Fenix A320 pages draw themselves, so there are no buttons to lay out.
+// The Fenix A320 and PMDG 737 pages draw themselves, so there are no buttons to lay out.
 const A320_PAGE = { id: 'a320', name: 'A320', icon: 'plane', header: 'a320', columns: 3, rows: 6, fader: { type: 'volume' }, keys: {} };
+const B737_PAGE = { id: 'b737', name: '737', icon: 'plane', header: 'b737', columns: 3, rows: 6, fader: { type: 'volume' }, keys: {} };
 
 
 const system = (label, icon, act) => key(label, icon, { type: 'system', act });
@@ -94,4 +95,4 @@ const PC_PAGE = { id: 'pc', name: 'PC', icon: 'monitor', header: 'clock', hidden
   system('Restart', 'refresh-cw', 'restart'), system('Shut down', 'power', 'shutdown'), key('Back', 'corner-up-left', { type: 'page', page: '~back' }),
 ]) };
 
-module.exports = { A320_PAGE, HOME_PAGE, MIXER_PAGE, MAP_PAGE, DISCORD_PAGE, BOARD_PAGE, CAMERAS_PAGE, CHASE_PAGE, PC_PAGE, defaults, MOOD, BOARD, DOOR, TODAY, THEME, VISUAL, LOOK, SAVER, SOUNDS, UPDATE, APP_PICKS };
+module.exports = { A320_PAGE, B737_PAGE, HOME_PAGE, MIXER_PAGE, MAP_PAGE, DISCORD_PAGE, BOARD_PAGE, CAMERAS_PAGE, CHASE_PAGE, PC_PAGE, defaults, MOOD, BOARD, DOOR, TODAY, THEME, VISUAL, LOOK, SAVER, SOUNDS, UPDATE, APP_PICKS };

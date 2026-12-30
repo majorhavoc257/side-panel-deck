@@ -12,6 +12,7 @@ const { House } = require('./lib/house-link');
 const { HomeAssistant } = require('./lib/homeassistant');
 const { Sim } = require('./lib/sim');
 const { Fenix } = require('./lib/fenix');
+const { Pmdg737 } = require('./lib/pmdg737');
 const { Ecam } = require('./lib/ecam');
 const { Landings } = require('./lib/landings');
 const { Flight, fetchPlan } = require('./lib/flight');
@@ -69,6 +70,7 @@ const upNext = new UpNext({ spotify, apple: appleQueue, skip: () => music.say('n
 const ha = new HomeAssistant();
 const sim = new Sim();
 const fenix = new Fenix();
+const pmdg = new Pmdg737();
 const ecam = new Ecam();
 const pc = new Pc();
 const landings = new Landings(app.getPath('userData'));
@@ -80,7 +82,7 @@ let config, deck, editor, tray, music, quitting = false;
 const updater = new Updater({ dir: app.getPath('userData'), version, electron: process.versions.electron });
 let lastTouch = Date.now();
 const plugins = new Plugins({ dir: app.getPath('userData'), version, link: (url) => apps.open(url).catch((e) => fail('plugin link', e)), windows: pluginWindows({ root: path.join(app.getPath('userData'), 'plugins'), open: (url) => apps.open(url).catch(() => {}), over: () => editor }) });
-const status = { update: updater.state, audio: null, mic: null, media: null, queue: null, spotify: spotify.state, ha: { status: 'off', message: '' }, entities: {}, sim: { connected: false, values: {} }, fenix: { ready: false, values: {}, mcdu: null }, ecam: null, page: null,
+const status = { update: updater.state, audio: null, mic: null, media: null, queue: null, spotify: spotify.state, ha: { status: 'off', message: '' }, entities: {}, sim: { connected: false, values: {} }, fenix: { ready: false, values: {}, mcdu: null }, b737: { loaded: false, ready: false, values: {}, cdu: null, setup: null }, ecam: null, page: null,
   pc: { apps: [], outputs: [], stats: null, gpu: null, front: null }, discord: discord.state, rooms: [], weather: null, readings: {}, landing: landings.list.at(-1) || null, flight: flight.state, route: null, chase: chase.state, day: house.day, plugins: plugins.list(), faces: {} };
 
 /* ---- Windows ---- */
@@ -188,7 +190,7 @@ function pollAudio() {
   if (JSON.stringify(next) !== JSON.stringify({ audio: status.audio, mic: status.mic })) push(next);
 }
 
-let running = new Set(), returnTo = null, beforeFenix = null;
+let running = new Set(), returnTo = null, beforeCockpit = null;
 function pollPrograms() {
   const names = os.runningPrograms();
   for (const p of config.pages) {
@@ -200,12 +202,34 @@ function pollPrograms() {
   running = names;
   plugins.setPrograms(names);
 }
-// The A320 page opens when the Fenix is loaded and makes way again when it is gone.
+// A cockpit page opens when its aircraft is loaded and makes way again when it is gone.
+function openCockpit(header, on) {
+  const page = config.pages.find((p) => p.header === header);
+  if (!page) return;
+  if (on) { if (status.page !== page.id) beforeCockpit = status.page; goTo(page.id); } else if (status.page === page.id && beforeCockpit) goTo(beforeCockpit);
+}
 function onFenix(ready) {
   push({ fenix: { ready, values: { ...fenix.values }, mcdu: fenix.mcdu } });
-  const page = config.pages.find((p) => p.header === 'a320');
-  if (!page) return;
-  if (ready) { if (status.page !== page.id) beforeFenix = status.page; goTo(page.id); } else if (status.page === page.id && beforeFenix) goTo(beforeFenix);
+  openCockpit('a320', ready);
+}
+// The PMDG 737 only talks once its options file allows it. If it is loaded but stays silent, the page says how to change that.
+let sharedNow = false, silent = [];
+function on737() {
+  const { loaded, ready } = pmdg, was = status.b737.loaded;
+  push({ b737: { loaded, ready, values: { ...pmdg.values }, cdu: pmdg.cdu, setup: loaded && !ready ? status.b737.setup : null } });
+  if (loaded !== was) {
+    openCockpit('b737', loaded);
+    silent.forEach(clearTimeout); silent = [];
+    if (loaded) silent = [15000, 90000].map((ms) => setTimeout(() => check737(ms > 20000), ms));
+  }
+}
+function check737(late) {
+  if (!pmdg.loaded || pmdg.ready) return;
+  const files = pmdg.sharing(), off = files.some((f) => !f.on);
+  if (off || sharedNow || (late && !files.length)) push({ b737: { ...status.b737, setup: { files: files.length, done: sharedNow && !off } } });
+}
+function share737() {
+  try { pmdg.share(); sharedNow = true; console.log('Turned on data sharing in the PMDG 737 options file'); check737(true); } catch (e) { fail('PMDG 737 options file', e); }
 }
 // A page can belong to a program: it shows while that program is in front, then the deck goes back.
 let followed = null;
@@ -380,6 +404,12 @@ function onFenixTouch(action) {
   lastTouch = Date.now();
   if (!action || typeof action !== 'object') return;
   fenix.act(action).catch((e) => fail(`A320 ${action.name}`, e));
+}
+function on737Touch(action) {
+  lastTouch = Date.now();
+  if (!action || typeof action !== 'object') return;
+  if (action.do === 'share') return share737();
+  pmdg.act(action).catch((e) => fail(`737 ${action.name}`, e));
 }
 
 const held = new Map();
@@ -660,7 +690,7 @@ const linkMethods = {
     pc: { ...status.pc, watching: pc.watching }, weather: status.weather && { name: status.weather.name, sky: status.weather.sky, temp: status.weather.temp, days: status.weather.daily.length, hours: status.weather.hourly.length }, sensors: Object.keys(status.readings).length, landings: landings.list.length, backups: store.list().length,
     upNext: upNext.report(),
     plugins: status.plugins.map((p) => ({ id: p.id, version: p.version, state: p.state, note: p.note, buttons: p.actions.length })),
-    update: status.update, sim: status.sim, chaseplane: { ...status.chase, views: status.chase.views.map((v) => [v.name, v.mode, v.theme, v.pos]) }, flight: { ...status.flight, lat: undefined, lon: undefined, route: status.route && { from: status.route.points[0].id, to: status.route.points.at(-1).id, source: status.route.source, points: status.route.points.length } }, flightLights: { on: config.mood.on, lights: config.mood.lights.length, running: mood.running }, fenix: fenix.report(), ecam: ecam.report(), startsWithWindows: app.getLoginItemSettings().openAtLogin,
+    update: status.update, sim: status.sim, chaseplane: { ...status.chase, views: status.chase.views.map((v) => [v.name, v.mode, v.theme, v.pos]) }, flight: { ...status.flight, lat: undefined, lon: undefined, route: status.route && { from: status.route.points[0].id, to: status.route.points.at(-1).id, source: status.route.source, points: status.route.points.length } }, flightLights: { on: config.mood.on, lights: config.mood.lights.length, running: mood.running }, fenix: fenix.report(), b737: { ...pmdg.report(), setup: status.b737.setup }, ecam: ecam.report(), startsWithWindows: app.getLoginItemSettings().openAtLogin,
     settings: { motion: config.motion, theme: config.theme, visual: config.visual, look: config.look, saver: config.saver, sounds: config.sounds, onTop: config.onTop, keepMouseOut: config.keepMouseOut, display: config.display },
   }),
   logs: ({ count = 100 }) => log.lines.slice(-Math.min(400, count)),
@@ -781,6 +811,7 @@ function wire() {
   ipcMain.handle('startup', (_e, on) => app.setLoginItemSettings({ openAtLogin: !!on }));
   ipcMain.on('key', (_e, k) => onKey(k));
   ipcMain.on('fenix', (_e, a) => onFenixTouch(a));
+  ipcMain.on('b737', (_e, a) => on737Touch(a));
   ipcMain.on('ecam', (_e, on) => ecam.watch(on === true && fenix.ready));
   ipcMain.on('fader', (_e, f) => onFader(f));
   ipcMain.on('volume', (_e, v) => { lastTouch = Date.now(); if (Number.isFinite(v)) setVolume(Math.round(Math.min(100, Math.max(0, v)))); });
@@ -905,9 +936,12 @@ app.whenReady().then(() => {
   startPlugins();
 
   startFlight();
-  sim.on('attached', (handle) => { fenix.attach(handle); landings.attach(handle); flight.attach(handle); });
+  sim.on('attached', (handle) => { fenix.attach(handle); pmdg.attach(handle); landings.attach(handle); flight.attach(handle); });
   landings.on('landing', (landing) => { push({ landing }); deck.webContents.send('landed', landing); mood.landed().catch(() => {}); });
   fenix.on('ready', onFenix);
+  pmdg.on('state', on737);
+  pmdg.on('values', (v) => { Object.assign(status.b737.values, v); broadcast('status', { b737Values: v }); });
+  pmdg.on('cdu', (cdu) => push({ b737: { ...status.b737, cdu } }));
   fenix.on('values', (v) => { Object.assign(status.fenix.values, v); broadcast('status', { fenixValues: v }); });
   fenix.on('ready', (ready) => { if (!ready) ecam.watch(false); });
   ecam.on('change', (now) => push({ ecam: now }));
@@ -915,7 +949,7 @@ app.whenReady().then(() => {
   chase.on('change', (state) => push({ chase: state }));
   sim.on('connected', (connected) => {
     chase.want('sim', connected);
-    if (!connected) { fenix.detach(); landings.detach(); flight.detach(); } push({ sim: { connected, values: {} } }); if (connected) deck.webContents.send('power-up'); });
+    if (!connected) { fenix.detach(); pmdg.detach(); landings.detach(); flight.detach(); } push({ sim: { connected, values: {} } }); if (connected) deck.webContents.send('power-up'); });
   sim.on('value', (v) => { Object.assign(status.sim.values, v); broadcast('status', { simValues: v }); });
   sim.start();
 
@@ -947,5 +981,5 @@ app.on('before-quit', (e) => {
     Promise.race([mood.stop(), new Promise((r) => setTimeout(r, 3000))]).catch(() => {}).then(() => app.quit());
     return;
   }
-  quitting = true; plugins.close(); house.stop(); releaseAll(); music?.stop(); pc.stop(); upNext.stop(); discord.stop(); chase.close(); ha.disconnect(); fenix.detach(); ecam.watch(false); sim.stop(); link.stop();
+  quitting = true; plugins.close(); house.stop(); releaseAll(); music?.stop(); pc.stop(); upNext.stop(); discord.stop(); chase.close(); ha.disconnect(); fenix.detach(); pmdg.detach(); ecam.watch(false); sim.stop(); link.stop();
 });

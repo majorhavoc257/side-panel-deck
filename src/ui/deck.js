@@ -40,7 +40,7 @@ const HEADERS = {
 
 const editButton = () => `<button class="edit" aria-label="Edit buttons">${svg('settings')}<small>${version}</small></button>`;
 function buildPage(page) {
-  if (page.header === 'a320') { const cockpit = buildCockpit(page, status); cockpit.cockpit.paint(); return cockpit; }
+  if (COCKPITS.includes(page.header)) { const cockpit = buildCockpit(page, status); cockpit.cockpit.paint(); return cockpit; }
   if (page.header === 'mixer') return buildMixer(page);
   if (page.header === 'discord') return buildDiscord(page);
   if (page.header === 'map') return buildMap(page);
@@ -231,7 +231,7 @@ window.listen = async () => {
 const spectrumCanvas = () => {
   const v = config.visual, header = pageOf(current)?.header;
   if (saving()) return saverStyle !== 'clock' ? $('canvas', saverEl) : null;
-  if (v.style === 'off' || header === 'a320' || (v.place !== 'all' && header !== 'media')) return null;
+  if (v.style === 'off' || COCKPITS.includes(header) || (v.place !== 'all' && header !== 'media')) return null;
   return v.place === 'panel' ? $('header.media canvas', view) : $('#backdrop');
 };
 const wantsSpectrum = () => analyser && motion() === 'full' && (!calm() || config.visual.sim) && spectrumCanvas();
@@ -332,7 +332,7 @@ function paint() {
   const page = pageOf(current);
   if (!page || !view) return;
   document.body.dataset.header = page.header;
-  document.body.classList.toggle('cockpit', page.header === 'a320');
+  document.body.classList.toggle('cockpit', COCKPITS.includes(page.header));
   paintSaver();
   if (view.cockpit) { view.cockpit.paint(); return; }
   document.body.classList.toggle('desked', !!view.mixer && pageOf(current).fader.type === 'volume'); // the desk's own knob takes the slider's place
@@ -606,7 +606,7 @@ function notice(m) { const n = $('#notice'); n.textContent = m; n.classList.add(
 api.onNotice(notice);
 let queuedPaint = 0, shownPages = '';
 api.onStatus((patch) => {
-  const boarded = patch.fenix?.ready && !status.fenix.ready;
+  const boarded = (patch.fenix?.ready && !status.fenix.ready) || (patch.b737?.ready && !status.b737.ready);
   applyStatus(status, patch);
   if (patch.plugins) applyLook(config);
   if (boarded) setTimeout(() => { if (motion() !== 'off') view?.cockpit?.lightTest(); }, 700); // after the page has opened

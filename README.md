@@ -127,6 +127,14 @@ The ECAM page shows both ECAM screens, redrawn from the Fenix's own display feed
 only while that page is open. A Fenix update can change it; the page says so when it meets a version nobody has checked.
 Thanks to the MSFS Blind Assist project for publishing how the feed is laid out. The panel lighting follows the OVHD INTEG LT knob in the aircraft. This is not made or supported by Fenix.
 
+PMDG 737
+When a PMDG 737 is loaded, the deck opens its 737 page: MCP and EFIS, three overhead pages, main panel, pedestal, radios,
+the captain's CDU and checklists that tick themselves. It works like the A320 page. PMDG only shares the switches with other apps when its options file says so:
+if nothing arrives, the page offers to turn that on. It adds three lines under [SDK] in 737_Options.ini, keeps a copy of
+the old file next to it, and you restart the sim once. The panel lighting follows the overhead panel light knob.
+Not possible from outside the aircraft: the gear lever's OFF position and the transponder's STBY.
+Thanks to the MSFS Blind Assist project for its notes on PMDG's data. This is not made or supported by PMDG or Boeing.
+
 UPDATES
 The deck checks its GitHub releases every half hour. A new version is downloaded,
 checked against its fingerprint and started once the deck has been untouched for a

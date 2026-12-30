@@ -1,10 +1,10 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { defaults, THEME, VISUAL, LOOK, SAVER, SOUNDS, UPDATE, MOOD, BOARD, DOOR, TODAY, A320_PAGE, HOME_PAGE, MIXER_PAGE, MAP_PAGE, DISCORD_PAGE, BOARD_PAGE, CAMERAS_PAGE, CHASE_PAGE, PC_PAGE } = require('./defaults');
+const { defaults, THEME, VISUAL, LOOK, SAVER, SOUNDS, UPDATE, MOOD, BOARD, DOOR, TODAY, A320_PAGE, B737_PAGE, HOME_PAGE, MIXER_PAGE, MAP_PAGE, DISCORD_PAGE, BOARD_PAGE, CAMERAS_PAGE, CHASE_PAGE, PC_PAGE } = require('./defaults');
 const { cleanPackages, isCamera } = require('./house');
 
-const HEADERS = ['home', 'media', 'clock', 'sim', 'a320', 'mixer', 'discord', 'map', 'board', 'cameras', 'chase', 'plugin'];
+const HEADERS = ['home', 'media', 'clock', 'sim', 'a320', 'b737', 'mixer', 'discord', 'map', 'board', 'cameras', 'chase', 'plugin'];
 // Settings that belong to this PC or this person. They stay out of layout files, and neither those nor Claude can change them.
 const PRIVATE = ['link', 'ha', 'discord', 'spotify', 'update', 'flight', 'mood', 'board', 'door', 'today', 'packages', 'cameras', 'keepMouseOut', 'display'];
 const SKINS = ['glass', 'midnight', 'neon', 'imperial', 'airbus', 'lightgrid', 'hifi', 'race', 'blueprint', 'pocket', 'paper',
@@ -170,11 +170,12 @@ function withDoor(c, found) {
   }
   return next;
 }
+const FLYING = ['sim', 'map', 'a320', 'b737'];
 // The flight pages share one tab, so the row at the bottom stays roomy.
 function groupFlight(c) {
   if (c.added.includes('flight-tab')) return;
   c.added.push('flight-tab');
-  const flying = c.pages.filter((p) => ['sim', 'map', 'a320'].includes(p.header) && !p.hidden && !p.group);
+  const flying = c.pages.filter((p) => FLYING.includes(p.header) && !p.hidden && !p.group);
   if (flying.length > 1) for (const p of flying) p.group = 'Flight';
 }
 // Where views were dragged to on the plan, for each aircraft.
@@ -186,10 +187,10 @@ function chaseSpots(all) {
   }
   return out;
 }
-// The camera page for ChasePlane goes in with the other flight pages.
-function addChase(c) {
-  const flying = c.pages.filter((p) => ['sim', 'map', 'a320'].includes(p.header) && !p.hidden), group = flying.find((p) => p.group)?.group;
-  join(c, { ...CHASE_PAGE, ...(group ? { group } : {}) }, flying.length ? c.pages.indexOf(flying.at(-1)) + 1 : c.pages.length);
+// Later flight pages go in with the ones that are there. ChasePlane's page comes last.
+function addFlying(c, page, behind = FLYING) {
+  const flying = c.pages.filter((p) => FLYING.includes(p.header) && !p.hidden), group = flying.find((p) => p.group)?.group, last = flying.filter((p) => behind.includes(p.header)).at(-1) || flying.at(-1);
+  join(c, { ...page, ...(group ? { group } : {}) }, last ? c.pages.indexOf(last) + 1 : c.pages.length);
 }
 // Pages that came with a later release.
 function addNewPages(c) {
@@ -205,7 +206,8 @@ function addNewPages(c) {
   addPet(c);
   addToday(c);
   groupFlight(c);
-  addChase(c);
+  addFlying(c, B737_PAGE, ['a320']);
+  addFlying(c, CHASE_PAGE);
   return c.added.length === before ? c : clean(c);
 }
 

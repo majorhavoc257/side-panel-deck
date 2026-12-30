@@ -12,14 +12,16 @@ function h(tag, props = {}, ...kids) {
 }
 const rgb = (c) => `rgb(${c.join(' ')})`;
 
+const COCKPITS = ['a320', 'b737']; // pages that draw a whole cockpit
 function applyStatus(status, patch) {
-  const { changed, simValues, fenixValues, facesChanged, ...rest } = patch;
+  const { changed, simValues, fenixValues, b737Values, facesChanged, ...rest } = patch;
   Object.assign(status, rest);
   if (changed) for (const [id, s] of Object.entries(changed)) { if (s) status.entities[id] = s; else delete status.entities[id]; }
   if (facesChanged) for (const [id, f] of Object.entries(facesChanged)) { if (f) status.faces[id] = f; else delete status.faces[id]; }
   if (rest.plugins) takeThemes(rest.plugins);
   if (simValues) Object.assign(status.sim.values, simValues);
   if (fenixValues) Object.assign(status.fenix.values, fenixValues);
+  if (b737Values) Object.assign(status.b737.values, b737Values);
 }
 // Each theme has its own colors. fg is there for the ones that write dark on light. They stand in for any color still at its default.
 const STOCK = { bg: '#06080b', active: '#38a8ff', sim: '#35e08a', light: '#ffb224' };

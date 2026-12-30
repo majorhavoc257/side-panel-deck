@@ -257,11 +257,11 @@ test('An existing deck gets each new page once', () => {
   const old = require('../src/lib/defaults').defaults();
   fs.writeFileSync(store.file, JSON.stringify(old));
   const c = store.load();
-  assert.deepStrictEqual(c.pages.map((p) => p.id), ['home', 'media', 'mixer', 'lights', 'flight', 'map', 'a320', 'chase', 'pc', 'board', 'cameras']);
+  assert.deepStrictEqual(c.pages.map((p) => p.id), ['home', 'media', 'mixer', 'lights', 'flight', 'map', 'a320', 'b737', 'chase', 'pc', 'board', 'cameras']);
   assert.strictEqual(Object.keys(c.pages[4].keys).length, Object.keys(old.pages[2].keys).length);
   assert.deepStrictEqual(store.list().map((b) => b.why), ['before-update']);
   c.pages = c.pages.filter((p) => !['a320', 'home'].includes(p.id)); store.save(c);
-  assert.deepStrictEqual(store.load().pages.map((p) => p.id), ['media', 'mixer', 'lights', 'flight', 'map', 'chase', 'pc', 'board', 'cameras']);
+  assert.deepStrictEqual(store.load().pages.map((p) => p.id), ['media', 'mixer', 'lights', 'flight', 'map', 'b737', 'chase', 'pc', 'board', 'cameras']);
 });
 test('The mixer desk follows the theme unless one is picked', () => {
   const src = fs.readFileSync(path.join(__dirname, '../src/ui/shared.js'), 'utf8'), css = ['desks.css', 'desks-more.css', 'desks-fun.css', 'desks-clean.css'].map((f) => fs.readFileSync(path.join(__dirname, '../src/ui', f), 'utf8')).join('');
