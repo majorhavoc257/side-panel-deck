@@ -96,14 +96,15 @@ class Flight extends EventEmitter {
     }
     this.away = 0;
     const last = this.trail.at(-1);
-    if (last && this.state.here && distance({ lat: last[0], lon: last[1] }, s) > 30) { this.trail = []; this.guess = null; } // moved to another place on the map
+    if (last && this.state.here && distance({ lat: last[0], lon: last[1] }, s) > 30) { this.trail = []; this.guess = null; this.state.phase = 'ground'; this.emit('moved'); } // moved to another place on the map
     const end = this.trail.at(-1);
     if (!end || distance({ lat: end[0], lon: end[1] }, s) > (s.agl > 5000 ? 0.6 : 0.08)) {
       this.trail.push([Math.round(s.lat * 1e5) / 1e5, Math.round(s.lon * 1e5) / 1e5, Math.round(s.alt)]);
       if (this.trail.length > KEEP) this.trail = this.trail.filter((_p, i) => i % 2 === 0 || i > KEEP - 500);
     }
     const round = (v, n) => Math.round(v * n) / n;
-    const me = { here: true, lat: round(s.lat, 1e5), lon: round(s.lon, 1e5), alt: Math.round(s.alt), agl: Math.round(s.agl), gs: Math.round(s.gs), track: round(s.gs > 3 ? s.track : s.hdg, 10), hdg: round(s.hdg, 10), vs: Math.round(s.vs), ground: s.ground > 0.5,
+    const me = { here: true, lat: round(s.lat, 1e5), lon: round(s.lon, 1e5), alt: Math.round(s.alt), agl: Math.round(s.agl), gs: Math.round(s.gs), track: round(s.gs > 3 ? s.track : s.hdg, 10), hdg: round(s.hdg, 10), vs: Math.round(s.vs), ground: s.ground > 0.5 || (s.gs < 30 && s.agl < 60 && Math.abs(s.vs) < 200), // while a flight loads, the aircraft hangs just above the ground
+     
       sun: round(sunHeight(s.lat, s.lon, s.day || 80, s.zulu || 0), 10), span: s.span > 3 && s.span < 120 ? round(s.span, 10) : null };
     const fresh = !this.state.here;
     me.phase = this.phase(me, now);

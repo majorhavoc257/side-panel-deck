@@ -612,6 +612,7 @@ function notice(m) { const n = $('#notice'); n.textContent = m; n.classList.add(
 api.onNotice(notice);
 let queuedPaint = 0, shownPages = '';
 api.onStatus((patch) => {
+  if (!status) return; // everything comes with the first load
   const boarded = (patch.fenix?.ready && !status.fenix.ready) || (patch.b737?.ready && !status.b737.ready);
   applyStatus(status, patch);
   if (patch.plugins) applyLook(config);
@@ -633,7 +634,7 @@ api.onLanded((l) => { if (sheet?.kind !== 'landing') openLandings(l); });
 api.onPowerUp(powerUp);
 api.onConfig((c) => {
   config = c;
-  applyLook(c);
+  applyLook(c); tunesChanged(); duck();
   if (JSON.stringify(c.pages) === shownPages && view) { paint(); return; } // only the look changed
   shownPages = JSON.stringify(c.pages);
   letGo();

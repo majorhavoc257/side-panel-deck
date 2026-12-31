@@ -64,3 +64,10 @@ test('night is dimmer than day and the cruise is amber', () => {
   assert.ok(look({ sun: -20 }).level < look({ sun: 2 }).level && look({ sun: 2 }).level < look({ sun: 40 }).level);
   const c = look({ sun: 40, phase: 'cruise' }).color; assert.ok(c[0] > 240 && c[2] < 80);
 });
+test('An aircraft that hangs just above its stand while loading is on the ground', () => {
+  const { Flight } = require('../src/lib/flight'); let t = 1e9; const f = new Flight({}, () => t), moved = []; f.on('moved', () => moved.push(1));
+  const go = (s, n = 60) => { for (let i = 0; i < n; i++) { t += 1000; f.sample({ lat: 37.6, lon: -122.4, alt: 130, agl: 10, gs: 0, vs: 0, hdg: 0, track: 0, ground: 0, zulu: 0, day: 1, span: 34, ...s }); } return f.state; };
+  assert.deepStrictEqual([go({}).ground, f.state.phase], [true, 'ground']);
+  assert.strictEqual(go({ alt: 30000, agl: 30000, gs: 450 }, 120).phase, 'cruise'); assert.strictEqual(moved.length, 0);
+  assert.strictEqual(go({ lat: 47.4, lon: -122.3 }).phase, 'ground'); assert.strictEqual(moved.length, 1);
+});

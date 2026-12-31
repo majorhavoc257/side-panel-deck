@@ -78,16 +78,35 @@ async function boardingMusic(on) {
   Cabin.wanted = on;
   if (on && !Cabin.music) {
     ears ||= new AudioContext();
-    const a = new Audio('cabin/boarding.ogg'), gain = ears.createGain(), soft = ears.createBiquadFilter();
-    a.loop = true; gain.gain.value = 0; soft.type = 'lowpass'; soft.frequency.value = 6500;
+    const a = new Audio(), gain = ears.createGain(), soft = ears.createBiquadFilter();
+    gain.gain.value = 0; soft.type = 'lowpass';
     ears.createMediaElementSource(a).connect(soft).connect(gain).connect(ears.destination);
-    Cabin.music = { a, gain };
+    Cabin.music = { a, gain, soft, song: null, at: -1, bad: new Set(), turn: 0 };
+    a.onended = () => nextTune();
+    a.onerror = () => { if (Cabin.music.song) { Cabin.music.bad.add(Cabin.music.song.id); nextTune(); } };
   }
-  if (!Cabin.music) return;
-  if (on) Cabin.music.a.play().catch((e) => console.warn('crew:', e.message));
+  const m = Cabin.music; if (!m) return;
+  if (on) { m.bad.clear(); if (!m.a.src || !tuneFits()) await nextTune(); else m.a.play().catch((e) => console.warn('crew:', e.message)); }
   duck();
-  if (!on) setTimeout(() => { if (!Cabin.wanted) Cabin.music.a.pause(); }, 2500);
+  if (!on) setTimeout(() => { if (!Cabin.wanted) m.a.pause(); }, 2500);
 }
+// Whether what is loaded is still on the list: one of your songs, or the deck's own music when there are none.
+const tuneFits = () => { const { song } = Cabin.music, mine = config.crew.songs; return song ? mine.some((s) => s.id === song.id) : !mine.length; };
+// The next of your songs. One that cannot be played is passed over, and without any that work the deck's own music plays.
+async function nextTune() {
+  const m = Cabin.music, turn = ++m.turn, list = config.crew.songs.filter((s) => !m.bad.has(s.id)), old = m.url;
+  const load = (src, song, wide) => { if (turn !== m.turn) return; m.song = song; m.url = song ? src : null; m.a.loop = !song; m.soft.frequency.value = wide ? 14000 : 6500; m.a.src = src; if (old) URL.revokeObjectURL(old); if (Cabin.wanted) m.a.play().catch((e) => { if (e.name !== 'AbortError' && e.name !== 'NotSupportedError') console.warn('crew:', e.message); }); duck(); view?.crew?.paint(); };
+  if (!list.length) { if (config.crew.songs.length) notice('None of your boarding songs could be played'); return load('cabin/boarding.ogg', null, false); }
+  const at = m.song ? list.findIndex((s) => s.id === m.song.id) : -1, others = list.filter((s) => s.id !== m.song?.id);
+  const song = config.crew.shuffle ? (others.length ? others[Math.floor(Math.random() * others.length)] : list[0]) : at >= 0 ? list[(at + 1) % list.length] : list.find((s) => config.crew.songs.indexOf(s) > m.at) || list[0];
+  m.at = config.crew.songs.findIndex((s) => s.id === song.id);
+  const r = await api.crew('song', song.id).catch(() => null);
+  if (turn !== m.turn) return;
+  if (!r?.data) { m.bad.add(song.id); return nextTune(); }
+  load(URL.createObjectURL(new Blob([r.data])), song, true);
+}
+// After the list was changed in Settings.
+function tunesChanged() { if (Cabin.music && !tuneFits()) { if (Cabin.wanted) nextTune(); else { Cabin.music.a.removeAttribute('src'); Cabin.music.song = null; } } }
 async function hearCrew({ say, music, asked, ready, clap }) {
   if (window.PREVIEW) return;
   if (say) crewSay(say);
@@ -136,7 +155,8 @@ function buildCrew(page) {
   };
   const v1 = speed('v1', 'V1'), vr = speed('vr', 'VR'), from = h('p', { class: 'cap' });
   const rows = CREW_STEPS.map(([id, label]) => h('button', { class: 'cue', 'data-step': id, onclick: () => play_(id) }, h('i'), h('span', {}, label), icon('volume-2')));
-  const extra = h('div', { class: 'picks' }, ...CREW_EXTRA.map(([id, label]) => h('button', { class: 'chip', onclick: () => play_(id) }, label)), h('button', { class: 'chip tune', onclick: () => api.crew('board') }));
+  const extra = h('div', { class: 'picks' }, ...CREW_EXTRA.map(([id, label]) => h('button', { class: 'chip', onclick: () => play_(id) }, label)), h('button', { class: 'chip tune', onclick: () => api.crew('board') }), h('button', { class: 'chip', onclick: () => nextTune() }, 'Next song'), h('button', { class: 'chip', onclick: () => api.crew('setup') }, 'Your own music'));
+  const [tune, skip] = [extra.children[CREW_EXTRA.length], extra.children[CREW_EXTRA.length + 1]];
   const list = scroller(h('p', { class: 'cap' }, 'Tap one to hear it now'), h('div', { class: 'cues' }, ...rows), extra), top = h('div', { class: 'doing' }, ...toggles), speeds = h('div', { class: 'speeds' }, from, v1.el, vr.el);
   const back = h('button', { class: 'back', 'aria-label': 'Back' }); back.innerHTML = svg('chevron-left'); back.hidden = !page.hidden;
   el.append(h('div', { class: 'boardhead' }, back, h('div', { class: 'callhead' }, name, note)), top, speeds, list);
@@ -151,7 +171,8 @@ function buildCrew(page) {
     const s = c.speeds, plane = s.from === 'plane';
     put(from, plane ? 'Takeoff speeds, from the aircraft' : 'Takeoff speeds, set them before you go'); put(v1.v, s.v1 ? String(s.v1) : 'Off'); put(vr.v, s.vr ? String(s.vr) : 'Off');
     for (const b of [...v1.buttons, ...vr.buttons]) b.hidden = plane;
-    put(extra.lastChild, c.music ? 'Stop the music' : 'Play boarding music');
+    put(tune, c.music ? 'Stop the music' : 'Play boarding music'); skip.hidden = !c.music || !Cabin.music || config.crew.songs.length < 2;
+    if (c.music && Cabin.music?.song) put(toggles[1].lastChild, Cabin.music.song.name);
   }
   el.crew = { paint };
   return el;
