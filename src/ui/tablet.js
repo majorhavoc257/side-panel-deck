@@ -62,7 +62,7 @@ buildCockpit = (page, status_) => {
     const panels = boxesOf('rect, path').filter((r) => r.w >= 300 && r.h >= 40 && r.h < 1800), words = boxesOf('text');
     const through = (list, y) => list.filter((r) => r.y < y && r.y + r.h > y).length;
     let best = Infinity;
-    for (let y = 620; y <= 1100; y += 2) { const cost = through(hits, y) * 100 + through(words, y) * 20 + through(panels, y) * 10 + Math.abs(y - 861) / 40; if (cost < best) { best = cost; cut = y; } }
+    for (let y = 520; y <= 1200; y += 2) { const cost = through(hits, y) * 100 + through(words, y) * 20 + through(panels, y) * 10 + Math.abs(y - 861) / 40; if (cost < best) { best = cost; cut = y; } }
   }
   let fitted = '';
   function fitBoards() {
