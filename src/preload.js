@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('api', {
   openQueue: () => ipcRenderer.send('open-queue'),
   playQueued: (index, title) => ipcRenderer.invoke('play-queued', { index, title }),
   board: (what, value) => ipcRenderer.invoke('board', { what, value }),
+  crew: (what, value) => ipcRenderer.invoke('crew', { what, value }),
   flight: (what, value) => ipcRenderer.invoke('flight', { what, value }),
   chaseSpot: (change) => ipcRenderer.send('chase-spot', change),
   house: (what, value) => ipcRenderer.invoke('house', { what, value }),
@@ -48,5 +49,5 @@ contextBridge.exposeInMainWorld('api', {
   updatePage: () => ipcRenderer.invoke('update-page'),
   showDeck: () => ipcRenderer.send('show-deck'),
   onConfig: on('config'), onChanged: on('changed'), onStatus: on('status'), onPage: on('page'), onLight: on('light'), onSelect: on('select'), onNotice: on('notice'), onPowerUp: on('power-up'),
-  onPeaks: on('peaks'), onSound: on('sound'), onLanded: on('landed'), onSaver: on('saver'), onNote: on('note'), onScene: on('scene'), onStream: on('stream'), onDoor: on('door'), onMorning: on('morning'), onPluginPage: on('plugin-page'),
+  onPeaks: on('peaks'), onSound: on('sound'), onLanded: on('landed'), onSaver: on('saver'), onNote: on('note'), onScene: on('scene'), onCrew: on('crew'), onStream: on('stream'), onDoor: on('door'), onMorning: on('morning'), onPluginPage: on('plugin-page'),
 });

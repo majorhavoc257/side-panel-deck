@@ -441,9 +441,10 @@
           const y = 366 + i * step;
           dyn((S) => { const c = checked(now, S)[i], col = c ? C.green : todo; const s = `<rect x="36" y="${y - 20}" width="40" height="40" rx="4" fill="#0b0c0d" stroke="${col}" stroke-width="2.4"/>${c ? `<path d="M45 ${y}l9 10l16-20" fill="none" stroke="${col}" stroke-width="5"/>` : ''}<g style="text-anchor:start">${word(96, y + 8, what, 24, col, 0.88, ' style="text-anchor:start"')}</g>${word(684, y + 8, say, 24, col, 0.88, ' style="text-anchor:end"')}`; return s; });
           add(`<path d="M96 ${y + step / 2}H684" stroke="${C.edge}" stroke-width="1" opacity=".5"/>`); if (test) T(56, y + 34, 'AUTO', 10);
-          hit(20, y - step / 2, 680, step, test ? { do: 'none' } : { do: 'tick', id: `${now}:${i}` });
+          hit(20, y - step / 2, 680, step, test ? { do: 'none', id: i } : { do: 'tick', id: `${now}:${i}` });
         });
-        btn(180, 1640, 300, 62, 'CLEAR MY TICKS', { do: 'untick' }, { z: 19 }); btn(540, 1640, 300, 62, now + 1 < CHECKLISTS.length ? `NEXT: ${CHECKLISTS[now + 1][0].toUpperCase()}` : 'BACK TO THE FIRST', { do: 'list', list: (now + 1) % CHECKLISTS.length }, { z: 19 });
+        dyn((S) => (S.at >= 0 ? `<rect x="22" y="${366 + S.at * step - step / 2 + 3}" width="676" height="${step - 6}" rx="6" fill="none" stroke="${C.amber || '#ffb000'}" stroke-width="4"/>` : ''));
+        btn(126, 1640, 200, 62, 'CLEAR MY TICKS', { do: 'untick' }, { z: 17 }); btn(336, 1640, 190, 62, 'READ TO ME', { do: 'read' }, { z: 17, bar: (S) => S.at >= 0 }); btn(574, 1640, 256, 62, now + 1 < CHECKLISTS.length ? `NEXT: ${CHECKLISTS[now + 1][0].toUpperCase()}` : 'BACK TO THE FIRST', { do: 'list', list: (now + 1) % CHECKLISTS.length }, { z: 17 });
       },
     };
     // Springs up again after a moment: up is off, down is on.

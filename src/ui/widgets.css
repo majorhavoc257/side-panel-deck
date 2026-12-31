@@ -237,3 +237,18 @@ header.media:has(.prog) { flex-wrap: wrap; } .media .prog { width: 100%; padding
 #sheet.songs .song-row b { font-size: 4.8vw; align-self: end; } #sheet.songs .song-row small { font-size: 3.8vw; align-self: start; }
 #sheet.songs .song-row { width: 100%; text-align: left; border-radius: 1.8vw; } #sheet.songs .song-row:active, #sheet.songs .going { background: color-mix(in srgb, var(--fg) 14%, transparent); } .going i { animation: going .7s ease-in-out infinite alternate; } @keyframes going { to { opacity: .35; } }
 @media (max-aspect-ratio: 45/100) { .queued header.media { height: 62vw; } .glass .queued header.media { height: 88vw; } .glass .queued .media .art { width: 44vw; height: 44vw; } }
+
+/* Cabin crew and copilot */
+.crew-page .doing { flex: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 2vw; }
+.crew-page .do { min-height: 24vw; height: auto; padding: 3vw 1vw; font-size: 3.6vw; align-content: center; } .crew-page .do i svg { width: 8vw; height: 8vw; display: block; } .crew-page .do small { font-size: 3.2vw; opacity: .75; }
+.crew-page .do.on { background: var(--active); color: var(--on-active, #10181c); }
+.speeds { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 2vw; } .speeds[hidden] { display: none; } .crew-page .cap { grid-column: 1 / -1; font-size: 3.6vw; color: var(--dim); padding: 1vw 1.5vw 0; }
+.vspeed { display: grid; grid-template-columns: auto 11vw 1fr 11vw; align-items: center; gap: 1vw; min-height: 14vw; padding: 1vw 1.5vw 1vw 3vw; border-radius: calc(var(--round, 1.8) * 1.1vw); background: var(--panel); font-size: 4vw; }
+.vspeed b { font-size: 6vw; text-align: center; font-variant-numeric: tabular-nums; grid-column: 3; } .vspeed button { width: 11vw; height: 11vw; display: grid; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--fg) 11%, transparent); } .vspeed button[hidden] { display: none; } .vspeed button svg { width: 5vw; height: 5vw; }
+.cues { position: relative; display: grid; padding: 1vw 0 3vw; }
+.cue { position: relative; display: grid; grid-template-columns: 7vw 1fr 6vw; align-items: center; gap: 3.5vw; min-height: 13.4vw; padding: 0 3vw; text-align: left; font-size: 4.5vw; line-height: 1.15; }
+.cue > i:first-child { position: relative; z-index: 1; width: 6vw; height: 6vw; justify-self: center; display: grid; place-items: center; border-radius: 50%; border: .6vw solid color-mix(in srgb, var(--fg) 45%, transparent); background: var(--bg); } .cue > i:first-child svg { width: 3.8vw; height: 3.8vw; }
+.cue:not(:last-child)::before { content: ''; position: absolute; left: 6.2vw; top: calc(50% + 3vw); height: calc(100% - 6vw); width: .6vw; background: color-mix(in srgb, var(--fg) 25%, transparent); }
+.cue > i:last-child { color: var(--dim); } .cue > i:last-child svg { width: 5.4vw; height: 5.4vw; display: block; }
+.cue.done { color: var(--dim); } .cue.done > i:first-child { background: color-mix(in srgb, var(--fg) 45%, var(--bg)); border-color: transparent; color: var(--bg); }
+.cue.next { font-weight: 700; } .cue.next > i:first-child { border-color: var(--active); background: var(--active); } .cue:active { background: color-mix(in srgb, var(--fg) 9%, transparent); border-radius: 3vw; }

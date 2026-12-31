@@ -4,6 +4,7 @@ const { names, mcduScreen } = require('../ui/a320');
 const FIRST_ID = 5000; // clear of the ids sim.js uses
 const TYPE = 'N_CONFIG_AIRCRAFT_TYPE'; // 1 A318, 2 A319, 3 A320, 4 A321, 0 when no Fenix is loaded
 const GATEWAY = '127.0.0.1:8083'; // the Fenix app's own data service on this PC
+const SPEEDS = ['N_MISC_PERF_TO_V1', 'N_MISC_PERF_TO_VR']; // the takeoff speeds from the MCDU, for the copilot
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Reads and moves the Fenix A320's cockpit controls. Each one is a sim variable ("L:" name).
@@ -14,7 +15,7 @@ class Fenix extends EventEmitter {
   constructor({ sc = require('node-simconnect'), WebSocketImpl = globalThis.WebSocket, fetchImpl = globalThis.fetch } = {}) {
     super();
     Object.assign(this, { sc, WebSocket: WebSocketImpl, fetch: fetchImpl }, names());
-    this.reads = [TYPE, ...this.reads.filter((n) => n !== TYPE)];
+    this.reads = [TYPE, ...new Set([...this.reads, ...SPEEDS])].filter((n, i) => !i || n !== TYPE);
     this.ids = new Map(this.reads.map((n, i) => [n, FIRST_ID + i]));
     this.reset();
   }

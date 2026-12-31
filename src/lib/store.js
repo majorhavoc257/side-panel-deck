@@ -1,12 +1,12 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { defaults, THEME, VISUAL, LOOK, SAVER, SOUNDS, UPDATE, MOOD, BOARD, DOOR, TODAY, A320_PAGE, B737_PAGE, HOME_PAGE, MIXER_PAGE, MAP_PAGE, DISCORD_PAGE, BOARD_PAGE, CAMERAS_PAGE, CHASE_PAGE, PC_PAGE } = require('./defaults');
+const { defaults, THEME, VISUAL, LOOK, SAVER, SOUNDS, UPDATE, CREW, MOOD, BOARD, DOOR, TODAY, A320_PAGE, B737_PAGE, HOME_PAGE, MIXER_PAGE, MAP_PAGE, DISCORD_PAGE, BOARD_PAGE, CAMERAS_PAGE, CHASE_PAGE, CREW_PAGE, PC_PAGE } = require('./defaults');
 const { cleanPackages, isCamera } = require('./house');
 
-const HEADERS = ['home', 'media', 'clock', 'sim', 'a320', 'b737', 'mixer', 'discord', 'map', 'board', 'cameras', 'chase', 'plugin'];
+const HEADERS = ['home', 'media', 'clock', 'sim', 'a320', 'b737', 'mixer', 'discord', 'map', 'board', 'cameras', 'chase', 'crew', 'plugin'];
 // Settings that belong to this PC or this person. They stay out of layout files, and neither those nor Claude can change them.
-const PRIVATE = ['link', 'ha', 'discord', 'spotify', 'update', 'flight', 'mood', 'board', 'door', 'today', 'packages', 'cameras', 'keepMouseOut', 'display'];
+const PRIVATE = ['link', 'ha', 'discord', 'spotify', 'update', 'flight', 'mood', 'board', 'door', 'today', 'packages', 'cameras', 'crew', 'keepMouseOut', 'display'];
 const SKINS = ['glass', 'midnight', 'neon', 'imperial', 'airbus', 'lightgrid', 'hifi', 'race', 'blueprint', 'pocket', 'paper',
   'starship', 'departures', 'magma', 'comic', 'bricks',
   'cupertino', 'redmond', 'ereader', 'porcelain', 'skylight', 'ecar', 'launch'];
@@ -88,6 +88,7 @@ function clean(c) {
     discord: { id: /^\d{15,22}$/.test(c.discord?.id) ? c.discord.id : '', notes: c.discord?.notes === true, words: c.discord?.words !== false },
     spotify: { id: /^[0-9a-f]{32}$/i.test(c.spotify?.id) ? c.spotify.id : '' },
     chase: { spots: chaseSpots(c.chase?.spots) },
+    crew: cleanCrew(c.crew),
     flight: { simbrief: typeof c.flight?.simbrief === 'string' && /^[\w.@ -]{1,60}$/.test(c.flight.simbrief.trim()) ? c.flight.simbrief.trim() : '' },
     mood: { on: c.mood?.on === true, lights: [...new Set((Array.isArray(c.mood?.lights) ? c.mood.lights : []).filter((l) => /^light\.~?\w+$/.test(l) && !lost(l)))], level: int(c.mood?.level, 10, 100, MOOD.level), flash: c.mood?.flash !== false },
     door: { on: door.on === true, camera: isCamera(door.camera) ? door.camera : '', ring: entity(door.ring, 'event|binary_sensor'), person: entity(door.person, 'binary_sensor'), sound: door.sound !== false },
@@ -170,6 +171,12 @@ function withDoor(c, found) {
   }
   return next;
 }
+function cleanCrew(c) {
+  const v = { ...CREW, ...(c && typeof c === 'object' ? c : {}) }, int = (x, lo, hi, d) => (Number.isInteger(x) ? Math.min(hi, Math.max(lo, x)) : d), speed = (x) => (Number.isInteger(x) && x >= 60 && x <= 220 ? x : 0);
+  const id = (x) => (/^[A-Za-z0-9]{10,40}$/.test(x) ? x : ''), name = (x) => (typeof x === 'string' ? x.slice(0, 80) : '');
+  return { cabin: v.cabin !== false, music: v.music !== false, copilot: v.copilot !== false, level: int(v.level, 0, 100, CREW.level), tune: int(v.tune, 0, 100, CREW.tune), v1: speed(v.v1), vr: speed(v.vr),
+    engine: v.engine === 'eleven' ? 'eleven' : 'windows', model: v.model === 'eleven_multilingual_v2' ? v.model : CREW.model, voices: { cabin: id(v.voices?.cabin), pilot: id(v.voices?.pilot), winCabin: name(v.voices?.winCabin), winPilot: name(v.voices?.winPilot) } };
+}
 const FLYING = ['sim', 'map', 'a320', 'b737'];
 // The flight pages share one tab, so the row at the bottom stays roomy.
 function groupFlight(c) {
@@ -208,6 +215,7 @@ function addNewPages(c) {
   groupFlight(c);
   addFlying(c, B737_PAGE, ['a320']);
   addFlying(c, CHASE_PAGE);
+  addFlying(c, CREW_PAGE);
   return c.added.length === before ? c : clean(c);
 }
 

@@ -32,7 +32,7 @@ function lightList(g, all, none = 'Pick at least one light. An empty group is no
 const SETTINGS = [
   ['Appearance', [['look', 'Theme', 'palette', lookSettings], ['music', 'Music', 'eighth-notes', musicSettings], ['idle', 'Screensaver and touch', 'moon', idleSettings]]],
   ['Connections', [['home', 'Home Assistant', 'house', homeSettings], ['spotify', 'Spotify', 'list-music', spotifySettings], ['discord', 'Discord', 'headset', discordSettings], ['claude', 'Claude', 'link', claudeSettings], ['plugins', 'Plugins', 'puzzle', pluginSettings]]],
-  ['Features', [['groups', 'Light groups', 'lightbulb', groupsPanel], ['cameras', 'Cameras and doorbell', 'cctv', cameraSettings], ['today', 'Today', 'calendar', todaySettings], ['board', 'Soundboard', 'megaphone', boardSettings], ['flight', 'Flight', 'plane', flightSettings]]],
+  ['Features', [['groups', 'Light groups', 'lightbulb', groupsPanel], ['cameras', 'Cameras and doorbell', 'cctv', cameraSettings], ['today', 'Today', 'calendar', todaySettings], ['board', 'Soundboard', 'megaphone', boardSettings], ['flight', 'Flight', 'plane', flightSettings], ['crew', 'Crew and copilot', 'users', crewSettings]]],
   ['This app', [['screen', 'Screen and startup', 'monitor', screenSettings], ['app', 'Updates', 'refresh-cw', appSettings], ['backups', 'Backups', 'archive', backupsPanel]]],
 ];
 let settingsTab = 'look', seek = '';
@@ -171,6 +171,33 @@ function flightSettings() {
         slider('Brightest', m, 'level', 10, 100, '%'), check('Pulse the lights when I land', m.flash, (on) => { m.flash = on; }), say('Three slow pulses, about one a second.'),
         lightList(box, all, 'Pick at least one light.'),
         h('div', { class: 'row' }, btn('Try it now', async () => { await saveNow(); note('Day, sunset, night, cruise, then a landing. About 20 seconds.', true); const r = await api.flight('demo'); note(r?.error || 'Done. Your lights are back to how they were.', !r?.error); }, 'main', 'play')), h('p', { class: 'msg', id: 'note' })])),
+  ];
+}
+// The voices are read when the page is first opened, because Windows takes a second to list them.
+let voices = null, voicesAsked = false;
+function readVoices() { if (voicesAsked) return; voicesAsked = true; api.crew('voices').then((r) => { voicesAsked = false; voices = r?.windows ? r : { windows: [], eleven: [], key: false, error: '' }; if (settingsTab === 'crew') draw(); }); }
+function crewSettings() {
+  if (!voices) readVoices();
+  const c = config.crew, v = c.voices, all = voices || { windows: [], eleven: [], key: false, error: '' }, eleven = c.engine === 'eleven';
+  const key = h('input', { type: 'password', autocomplete: 'off', placeholder: all.key ? 'Saved. Paste a new one to replace it' : 'Paste the key here' });
+  const lines = { cabin: 'Ladies and gentlemen, welcome on board.', pilot: '80 knots.' };
+  const hear = (who) => btn('Hear it', async () => { await saveNow(); note('One moment…', true); const r = await api.crew('sound', { who, text: lines[who] }); if (!r?.data) return note(r?.error || 'That voice did not work.', false); note(r.problem || 'Playing.', !r.problem); const url = URL.createObjectURL(new Blob([r.data])), a = new Audio(url); a.onended = () => URL.revokeObjectURL(url); a.volume = c.level / 100; a.play(); }, '', 'play');
+  const pick = (label, who, slot, list, first) => field(label, h('div', { class: 'join' }, select([['', first], ...(v[slot] && !list.some((x) => x.id === v[slot]) ? [[v[slot], 'The one you picked']] : []), ...list.map((x) => [x.id, [x.name, x.gender, x.about].filter(Boolean).join(', ')])], v[slot], (id) => { v[slot] = id; }), hear(who)));
+  return [
+    section('Cabin crew', check('Make announcements during my flights', c.cabin, (on) => { c.cabin = on; }, true), c.cabin ? check('Play boarding music at the gate', c.music, (on) => { c.music = on; }) : null,
+      say('They welcome your passengers, close the doors, brief them, react to the seat belt sign and say goodbye. With a route on the map they name your destination. The music stays off while your own is playing.')),
+    section('Copilot', check('Call out speeds, gear and flaps', c.copilot, (on) => { c.copilot = on; }), say('The Fenix A320 and PMDG 737 give the takeoff speeds by themselves once they are entered in the aircraft. For others, set V1 and VR on the Crew page. The copilot can also read the checklists: tap Read to me on a checklist page.')),
+    section('Loudness', slider('Voices', c, 'level', 0, 100, '%'), slider('Boarding music', c, 'tune', 0, 100, '%')),
+    section('Voices', field('Made by', select([['windows', 'Windows (free)'], ['eleven', 'ElevenLabs (your own account)']], c.engine, (x) => { c.engine = x; draw(); })),
+      ...(!voices ? [say('Reading the voices…')] : !eleven ? [pick('Cabin crew', 'cabin', 'winCabin', all.windows, 'Automatic'), pick('Copilot', 'pilot', 'winPilot', all.windows, 'Automatic')] : [
+        field('ElevenLabs API key', h('div', { class: 'join' }, key, btn(all.key ? 'Replace' : 'Connect', async () => { note('Checking the key…', true); const r = await api.crew('key', key.value); key.value = ''; if (r?.error) return note(r.error, false); voices = null; draw(); }, all.key ? '' : 'main'))),
+        say('Create one on ElevenLabs\' website. It only needs access to Text to Speech, and Read access to Voices. It is stored encrypted for your Windows account and is only ever sent to ElevenLabs.'),
+        h('div', { class: 'row' }, btn('Open the page', () => api.crew('portal'), '', 'globe'), all.key ? btn('Remove the key', async () => { await api.crew('forget'); c.engine = 'windows'; voices = null; draw(); }) : null),
+        all.error ? say(all.error, 'bad') : null,
+        ...(all.key && !all.error ? [pick('Cabin crew', 'cabin', 'cabin', all.eleven, 'Windows voice'), pick('Copilot', 'pilot', 'pilot', all.eleven, 'Windows voice'),
+          field('Quality', select([['eleven_flash_v2_5', 'Quick, uses fewer credits'], ['eleven_multilingual_v2', 'Best sound, uses more credits']], c.model, (x) => { c.model = x; })),
+          say('This uses your ElevenLabs credits. Every line is saved on this PC, so it is only paid for once. Lines that change with the flight, such as the destination and time, are made anew.')] : [])]),
+      h('p', { class: 'msg', id: 'note' })),
   ];
 }
 function discordSettings() {

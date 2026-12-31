@@ -18,6 +18,7 @@ function buildCockpit(page, status) {
 
   const S = () => {
     const read = Boards.reader(craft.link(status), test, status.ecam, ticks);
+    read.at = Reading.craft === craft && Reading.list === craft.list ? Reading.item : -1;
     if (!dragged) return read;
     return Object.assign((name) => (name === dragged.name ? dragged.value : read(name)), read); // a control being dragged follows the finger
   };
@@ -144,6 +145,8 @@ function buildCockpit(page, status) {
     else if (h.do === 'page') show(tabPage(h.page));
     else if (h.do === 'edit') api.edit(page.id, null);
     else if (h.do === 'turn') send({ do: 'step', name: h.name, by: (h.wheel ? p.y > h.y + h.h / 2 : p.x >= h.x + h.w / 2) ? 1 : -1 });
+    else if (h.do === 'read') readAloud(craft, () => { if (el.isConnected) paint(); });
+    else if (h.do === 'none' && Reading.craft === craft && Reading.item === h.id) Reading.skip = true;
     else if (h.do === 'none') notice('This one ticks itself from the aircraft.');
     else if (h.do === 'dial') { if (h.latch) send({ do: 'flip', name: h.latch }); }
     else if (h.do === 'select') { const value = choose(h, p); if (value !== null) send({ do: 'set', name: h.name, value }); }

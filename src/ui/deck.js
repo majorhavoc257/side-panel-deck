@@ -47,6 +47,7 @@ function buildPage(page) {
   if (page.header === 'board') return buildBoard(page);
   if (page.header === 'cameras') return buildWall(page);
   if (page.header === 'chase') return buildChase(page);
+  if (page.header === 'crew') return buildCrew(page);
   if (page.header === 'plugin') return buildPluginPage(page);
   const el = document.createElement('section');
   el.className = 'page';
@@ -342,6 +343,7 @@ function paint() {
   if (view.wall) view.wall.paint();
   if (view.map) view.map.paint();
   if (view.chase) view.chase.paint();
+  if (view.crew) view.crew.paint();
   if (view.plugin) view.plugin.paint();
   document.body.classList.toggle('playing', !!status.media?.playing);
   document.body.classList.toggle('tinted', config.look.albumTint);
@@ -621,6 +623,7 @@ api.onDoor(onDoor);
 api.onPluginPage((m) => view?.plugin?.hear(m));
 api.onMorning(() => { if (sheet && sheet.kind !== 'day') return; wake(); closeCard(); openDay(true); });
 api.onScene(showScene);
+api.onCrew(hearCrew);
 api.onLanded((l) => { if (sheet?.kind !== 'landing') openLandings(l); });
 api.onPowerUp(powerUp);
 api.onConfig((c) => {

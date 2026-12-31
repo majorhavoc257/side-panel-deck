@@ -25,6 +25,8 @@ const BOARD = { dir: '', starters: true, discord: true, level: 70, call: 70 };
 const DOOR = { on: false, camera: '', ring: '', person: '', sound: true };
 // The morning screen. todo is a list in Home Assistant, skip holds calendars that stay out of it.
 const TODAY = { on: true, todo: '', skip: [] };
+// The cabin crew and the copilot. v1 and vr are typed in on the deck, for aircraft that don't tell. The voices are ids at ElevenLabs or names in Windows.
+const CREW = { cabin: true, music: true, copilot: true, level: 70, tune: 35, v1: 0, vr: 0, engine: 'windows', model: 'eleven_flash_v2_5', voices: { cabin: '', pilot: '', winCabin: '', winPilot: '' } };
 const UPDATE = { repo: require('../../package.json').updateFrom || '', auto: true };
 
 // First of these found in the Start menu fill the bottom of the Media page.
@@ -81,6 +83,7 @@ const HOME_PAGE = { id: 'home', name: 'Home', icon: 'house', header: 'home', col
 ]) };
 const MIXER_PAGE = { id: 'mixer', name: 'Mixer', icon: 'sliders-vertical', header: 'mixer', columns: 3, rows: 6, fader: { type: 'volume' }, keys: {} };
 const MAP_PAGE = { id: 'map', name: 'Map', icon: 'map', header: 'map', columns: 3, rows: 6, fader: { type: 'volume' }, keys: {} };
+const CREW_PAGE = { id: 'crew', name: 'Crew', icon: 'users', header: 'crew', columns: 3, rows: 6, fader: { type: 'volume' }, keys: {} };
 const CHASE_PAGE = { id: 'chase', name: 'Views', icon: 'video', header: 'chase', columns: 3, rows: 6, fader: { type: 'volume' }, keys: {} };
 // Opened from the Discord and Mixer pages, so it takes no tab.
 const CAMERAS_PAGE = { id: 'cameras', name: 'Cameras', icon: 'cctv', header: 'cameras', hidden: true, columns: 3, rows: 6, fader: { type: 'volume' }, keys: {} };
@@ -95,4 +98,4 @@ const PC_PAGE = { id: 'pc', name: 'PC', icon: 'monitor', header: 'clock', hidden
   system('Restart', 'refresh-cw', 'restart'), system('Shut down', 'power', 'shutdown'), key('Back', 'corner-up-left', { type: 'page', page: '~back' }),
 ]) };
 
-module.exports = { A320_PAGE, B737_PAGE, HOME_PAGE, MIXER_PAGE, MAP_PAGE, DISCORD_PAGE, BOARD_PAGE, CAMERAS_PAGE, CHASE_PAGE, PC_PAGE, defaults, MOOD, BOARD, DOOR, TODAY, THEME, VISUAL, LOOK, SAVER, SOUNDS, UPDATE, APP_PICKS };
+module.exports = { A320_PAGE, B737_PAGE, HOME_PAGE, MIXER_PAGE, MAP_PAGE, DISCORD_PAGE, BOARD_PAGE, CAMERAS_PAGE, CHASE_PAGE, CREW_PAGE, PC_PAGE, defaults, MOOD, BOARD, DOOR, TODAY, CREW, THEME, VISUAL, LOOK, SAVER, SOUNDS, UPDATE, APP_PICKS };

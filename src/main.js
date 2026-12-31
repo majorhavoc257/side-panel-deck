@@ -17,6 +17,8 @@ const { Ecam } = require('./lib/ecam');
 const { Landings } = require('./lib/landings');
 const { Flight, fetchPlan } = require('./lib/flight');
 const { ChasePlane } = require('./lib/chaseplane');
+const { Crew, early } = require('./lib/crew');
+const { Voice } = require('./lib/voice');
 const { Mood } = require('./lib/mood');
 const { play } = require('./lib/music');
 const { Pc } = require('./lib/pc');
@@ -77,13 +79,16 @@ const landings = new Landings(app.getPath('userData'));
 const flight = new Flight();
 const chase = new ChasePlane();
 const mood = new Mood(ha);
+const voiceFile = path.join(app.getPath('userData'), 'elevenlabs-key.bin');
+const voice = new Voice({ dir: app.getPath('userData') });
+const crew = new Crew({ craft: flown });
 const house = new House(ha, app.getPath('userData'));
 let config, deck, editor, tray, music, quitting = false;
 const updater = new Updater({ dir: app.getPath('userData'), version, electron: process.versions.electron });
 let lastTouch = Date.now();
 const plugins = new Plugins({ dir: app.getPath('userData'), version, link: (url) => apps.open(url).catch((e) => fail('plugin link', e)), windows: pluginWindows({ root: path.join(app.getPath('userData'), 'plugins'), open: (url) => apps.open(url).catch(() => {}), over: () => editor }) });
 const status = { update: updater.state, audio: null, mic: null, media: null, queue: null, spotify: spotify.state, ha: { status: 'off', message: '' }, entities: {}, sim: { connected: false, values: {} }, fenix: { ready: false, values: {}, mcdu: null }, b737: { loaded: false, ready: false, values: {}, cdu: null, setup: null }, ecam: null, page: null,
-  pc: { apps: [], outputs: [], stats: null, gpu: null, front: null }, discord: discord.state, rooms: [], weather: null, readings: {}, landing: landings.list.at(-1) || null, flight: flight.state, route: null, chase: chase.state, day: house.day, plugins: plugins.list(), faces: {} };
+  pc: { apps: [], outputs: [], stats: null, gpu: null, front: null }, discord: discord.state, rooms: [], weather: null, readings: {}, landing: landings.list.at(-1) || null, flight: flight.state, route: null, crew: crew.state(), chase: chase.state, day: house.day, plugins: plugins.list(), faces: {} };
 
 /* ---- Windows ---- */
 
@@ -503,6 +508,68 @@ function startFlight() {
   flight.on('boarded', () => { if (config.flight.simbrief && !flight.route) flightMap.plan(true).catch((e) => console.warn('flight:', e.message)); });
 }
 
+/* ---- The cabin crew and the copilot ---- */
+
+// What the Fenix and PMDG aircraft say about their own switches. Undefined where the sim's own reading has to do.
+function flown() {
+  if (fenix.ready) {
+    const v = fenix.values, at = (n) => Number(v[n]) || 0, flaps = Math.round(at('S_FC_FLAPS'));
+    return { airbus: true, eng: at('S_ENG_MASTER_1') > 0.5 || at('S_ENG_MASTER_2') > 0.5, belts: at('S_OH_SIGNS') > 0.5, beacon: at('S_OH_EXT_LT_BEACON') > 0.5, strobe: at('S_OH_EXT_LT_STROBE') > 1.5 || at('S_OH_EXT_LT_LANDING_L') > 1.5, gear: at('S_MIP_GEAR') > 0.5, flaps: flaps === 4 ? 'full' : flaps, v1: at('N_MISC_PERF_TO_V1'), vr: at('N_MISC_PERF_TO_VR') };
+  }
+  if (pmdg.ready) {
+    const v = pmdg.values, at = (n) => Number(v[n]) || 0, belts = at('COMM_FastenBeltsSelector');
+    return { airbus: false, eng: at('ENG_StartLever_0') > 0.5 || at('ENG_StartLever_1') > 0.5, belts: belts === 1 ? undefined : belts > 1, beacon: at('LTS_AntiCollisionSw') > 0.5, strobe: at('LTS_PositionSw') > 1.5, gear: at('MAIN_GearLever') > 1.5, flaps: at('FLAPS'), v1: at('FMC_V1'), vr: at('FMC_VR') };
+  }
+  return null;
+}
+const crewLines = { ready: '' };
+// The copilot's calls are made before the takeoff, so none of them comes late.
+async function rehearse() {
+  if (!config.crew.copilot || !flight.state.here) return;
+  const lines = early(!!flown()?.airbus), key = JSON.stringify([lines, config.crew.engine, config.crew.model, config.crew.voices]);
+  if (key === crewLines.ready) return;
+  crewLines.ready = key;
+  try { await voice.prepare('pilot', lines); deck.webContents.send('crew', { ready: lines }); } catch (e) { crewLines.ready = ''; console.warn('voice:', e.message); }
+}
+function useCrew() {
+  crew.configure(config.crew);
+  voice.configure({ engine: config.crew.engine, model: config.crew.model, ...config.crew.voices });
+  rehearse();
+}
+function startCrew() {
+  try { voice.setKey(safeStorage.decryptString(fs.readFileSync(voiceFile))); } catch { /* no key saved */ }
+  crew.on('say', (line) => deck.webContents.send('crew', { say: line }));
+  crew.on('music', (on) => deck.webContents.send('crew', { music: on }));
+  crew.on('clap', () => deck.webContents.send('crew', { clap: true }));
+  crew.on('state', (state) => push({ crew: state }));
+  flight.on('change', (state) => { crew.flight = state; if (state.here && !crew.met) { crew.met = true; setTimeout(rehearse, 8000); } if (!state.here) crew.met = false; });
+  flight.on('route', (route) => crew.setRoute(route));
+  fenix.on('ready', () => rehearse()); pmdg.on('state', () => rehearse());
+  useCrew(); voice.tidy();
+}
+const crewSetup = {
+  sound: async ({ who, text }) => ({ data: await voice.say(who, text), problem: voice.problem }),
+  play: (id) => { lastTouch = Date.now(); crew.play(String(id), true); },
+  board: () => { lastTouch = Date.now(); if (crew.playing) crew.music(false); else { crew.start(); deck.webContents.send('crew', { music: true, asked: true }); } },
+  set: (some) => { lastTouch = Date.now(); saveConfig({ ...config, crew: { ...config.crew, ...some } }); editor?.webContents.send('changed', config); },
+  voices: async () => {
+    const out = { windows: [], eleven: [], key: !!voice.key, error: '' };
+    if (os.windows) out.windows = await voice.windowsVoices().catch((e) => { console.warn('voice:', e.message); return []; });
+    if (voice.key) try { out.eleven = await voice.elevenVoices(); } catch (e) { out.error = e.message; }
+    return out;
+  },
+  // The key is tried before it is kept. It never goes back to a window.
+  key: async (key) => {
+    key = String(key || '').trim();
+    if (!/^[\w-]{20,200}$/.test(key)) throw new Error('That does not look like an ElevenLabs key.');
+    if (!safeStorage.isEncryptionAvailable()) throw new Error('Windows cannot store the key safely right now.');
+    await voice.elevenVoices(key);
+    voice.setKey(key); fs.writeFileSync(voiceFile, safeStorage.encryptString(key));
+  },
+  forget: () => { voice.setKey(''); fs.rmSync(voiceFile, { force: true }); saveConfig({ ...config, crew: { ...config.crew, engine: 'windows' } }); },
+  portal: () => apps.open('https://elevenlabs.io/app/settings/api-keys'),
+};
+
 /* ---- Plugins ---- */
 
 const elgatoDir = path.join(app.getPath('appData'), 'Elgato', 'StreamDeck', 'Plugins');
@@ -639,7 +706,7 @@ function saveConfig(next) {
   store.save(config);
   link.set(config.link);
   ha.setGroups(config.groups);
-  mood.configure(config.mood);
+  mood.configure(config.mood); useCrew();
   house.configure(config.door, config.today);
   watchHome(); watchPc(); watchQueue();
   plugins.setButtons(config.pages); showPlugins(status.page);
@@ -690,6 +757,7 @@ const linkMethods = {
     pc: { ...status.pc, watching: pc.watching }, weather: status.weather && { name: status.weather.name, sky: status.weather.sky, temp: status.weather.temp, days: status.weather.daily.length, hours: status.weather.hourly.length }, sensors: Object.keys(status.readings).length, landings: landings.list.length, backups: store.list().length,
     upNext: upNext.report(),
     plugins: status.plugins.map((p) => ({ id: p.id, version: p.version, state: p.state, note: p.note, buttons: p.actions.length })),
+    crew: { ...status.crew, voice: config.crew.engine, keySaved: fs.existsSync(voiceFile), problem: voice.problem },
     update: status.update, sim: status.sim, chaseplane: { ...status.chase, views: status.chase.views.map((v) => [v.name, v.mode, v.theme, v.pos]) }, flight: { ...status.flight, lat: undefined, lon: undefined, route: status.route && { from: status.route.points[0].id, to: status.route.points.at(-1).id, source: status.route.source, points: status.route.points.length } }, flightLights: { on: config.mood.on, lights: config.mood.lights.length, running: mood.running }, fenix: fenix.report(), b737: { ...pmdg.report(), setup: status.b737.setup }, ecam: ecam.report(), startsWithWindows: app.getLoginItemSettings().openAtLogin,
     settings: { motion: config.motion, theme: config.theme, visual: config.visual, look: config.look, saver: config.saver, sounds: config.sounds, onTop: config.onTop, keepMouseOut: config.keepMouseOut, display: config.display },
   }),
@@ -831,6 +899,10 @@ function wire() {
     if (!Object.hasOwn(spotifySetup, what)) return {};
     try { await spotifySetup[what](value); return {}; } catch (e) { console.warn('spotify:', e.message); return { error: e.message }; }
   });
+  ipcMain.handle('crew', async (_e, { what, value }) => {
+    if (!Object.hasOwn(crewSetup, what)) return {};
+    try { return (await crewSetup[what](value)) || {}; } catch (e) { console.warn('crew:', e.message); return { error: e.message }; }
+  });
   ipcMain.on('open-queue', () => appleQueue.open());
   ipcMain.handle('play-queued', (_e, { index, title }) => { lastTouch = Date.now(); return upNext.play(Number(index), String(title)); });
   ipcMain.handle('board', async (_e, { what, value }) => {
@@ -935,9 +1007,9 @@ app.whenReady().then(() => {
   startSpotify();
   startPlugins();
 
-  startFlight();
-  sim.on('attached', (handle) => { fenix.attach(handle); pmdg.attach(handle); landings.attach(handle); flight.attach(handle); });
-  landings.on('landing', (landing) => { push({ landing }); deck.webContents.send('landed', landing); mood.landed().catch(() => {}); });
+  startFlight(); startCrew();
+  sim.on('attached', (handle) => { fenix.attach(handle); pmdg.attach(handle); landings.attach(handle); flight.attach(handle); crew.attach(handle); });
+  landings.on('landing', (landing) => { push({ landing }); deck.webContents.send('landed', landing); mood.landed().catch(() => {}); crew.landed(landing); });
   fenix.on('ready', onFenix);
   pmdg.on('state', on737);
   pmdg.on('values', (v) => { Object.assign(status.b737.values, v); broadcast('status', { b737Values: v }); });
@@ -949,7 +1021,7 @@ app.whenReady().then(() => {
   chase.on('change', (state) => push({ chase: state }));
   sim.on('connected', (connected) => {
     chase.want('sim', connected);
-    if (!connected) { fenix.detach(); pmdg.detach(); landings.detach(); flight.detach(); } push({ sim: { connected, values: {} } }); if (connected) deck.webContents.send('power-up'); });
+    if (!connected) { fenix.detach(); pmdg.detach(); landings.detach(); flight.detach(); crew.detach(); } push({ sim: { connected, values: {} } }); if (connected) deck.webContents.send('power-up'); });
   sim.on('value', (v) => { Object.assign(status.sim.values, v); broadcast('status', { simValues: v }); });
   sim.start();
 

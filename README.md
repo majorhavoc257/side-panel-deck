@@ -141,6 +141,9 @@ the old file next to it, and you restart the sim once. The panel lighting follow
 Not possible from outside the aircraft: the gear lever's OFF position and the transponder's STBY.
 Thanks to the MSFS Blind Assist project for its notes on PMDG's data. This is not made or supported by PMDG or Boeing.
 
+CABIN CREW AND COPILOT
+During a flight the cabin crew welcomes passengers, briefs them, reacts to the seat belt sign and says goodbye. The copilot calls speeds, gear and flaps, and reads the Fenix A320 and PMDG 737 checklists aloud. The Crew page, behind the Flight tab, shows what comes next and plays any announcement when you tap it. The voices come with Windows. With your own key you can use ElevenLabs instead, in Settings under Crew and copilot.
+
 UPDATES
 The deck checks its GitHub releases every half hour. A new version is downloaded,
 checked against its fingerprint and started once the deck has been untouched for a

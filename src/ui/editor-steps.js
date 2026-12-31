@@ -61,7 +61,7 @@ function buttonStep() {
   const program = (name, prop) => field(name, input(p[prop], (v) => { if (v.trim()) p[prop] = v.trim(); else delete p[prop]; }, { list: 'programs', placeholder: 'program.exe' }));
   if (!programs) api.programs().then((l) => { programs = l; $('#programs')?.replaceChildren(...l.map((x) => h('option', { value: x }))); });
   const plugged = pluginPages(status).find((x) => x[2]().plugin === p.plugin);
-  const heads = [...(p.header === 'plugin' ? [['plugin', `${plugged?.[0] || 'From a plugin'} (whole page)`]] : []), ['home', 'Big clock and weather'], ['clock', 'Clock'], ['media', 'Now playing'], ['sim', 'Flight data'], ['discord', 'Discord call'], ['board', 'Soundboard (whole page)'], ['mixer', 'Mixer (whole page)'], ['map', 'Flight map (whole page)'], ['cameras', 'Camera wall (whole page)'], ['a320', 'Fenix A320 cockpit (whole page)'], ['b737', 'PMDG 737 cockpit (whole page)'], ['chase', 'ChasePlane cameras (whole page)']];
+  const heads = [...(p.header === 'plugin' ? [['plugin', `${plugged?.[0] || 'From a plugin'} (whole page)`]] : []), ['home', 'Big clock and weather'], ['clock', 'Clock'], ['media', 'Now playing'], ['sim', 'Flight data'], ['discord', 'Discord call'], ['board', 'Soundboard (whole page)'], ['mixer', 'Mixer (whole page)'], ['map', 'Flight map (whole page)'], ['cameras', 'Camera wall (whole page)'], ['a320', 'Fenix A320 cockpit (whole page)'], ['b737', 'PMDG 737 cockpit (whole page)'], ['chase', 'ChasePlane cameras (whole page)'], ['crew', 'Cabin crew and copilot (whole page)']];
   const groups = [...new Set(config.pages.map((x) => x.group).filter(Boolean))];
   return [
     ready ? title(p.name, ready) : title('Which button?', `Click one on the ${p.name} page in the picture. Drag buttons there to move them.`),

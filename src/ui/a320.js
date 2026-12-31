@@ -249,12 +249,14 @@
             const tick = how ? `<path d="M36 ${mid}l6 7l11 -14" fill="none" stroke="${c}" stroke-width="4"/>` : '';
             return `<g fill="${c}">${box}${tick}<text x="74" y="${mid + z * 0.35}" font-size="${z}" style="text-anchor:start">${what}</text>${dots}<text x="680" y="${mid + z * 0.35}" font-size="${z}" style="text-anchor:end">${want}</text></g>`;
           });
-          if (!test) hit(16, y, 688, step, { do: 'tick', id: `${now}:${i}` });
+          hit(16, y, 688, step, test ? { do: 'none', id: i } : { do: 'tick', id: `${now}:${i}` });
         });
         ln(40, 1520, 680, 1520);
         dyn((S) => { const c = checked(now, S), left = c.filter((x) => !x).length; return left ? `<text x="360" y="1562" font-size="24" fill="${todo}">${left} ITEM${left > 1 ? 'S' : ''} LEFT</text>` : glow(done, `<text x="360" y="1564" font-size="30" fill="${done}">${title.toUpperCase()} CHECKLIST COMPLETE</text>`); });
-        btn(140, 1596, 200, 84, 'START OVER', { do: 'untick' }, { z: 20 });
-        btn(460, 1596, 400, 84, now < CHECKLISTS.length - 1 ? `NEXT: ${CHECKLISTS[now + 1][0].toUpperCase()}` : 'BACK TO THE FIRST LIST', { do: 'list', list: (now + 1) % CHECKLISTS.length }, { z: 22, lamp: (S) => checked(now, S).every(Boolean) });
+        dyn((S) => (S.at >= 0 ? `<rect x="18" y="${368 + S.at * step}" width="684" height="${step - 4}" rx="6" fill="none" stroke="${C.amber}" stroke-width="4"/>` : ''));
+        btn(110, 1596, 170, 84, 'START OVER', { do: 'untick' }, { z: 18 });
+        btn(294, 1596, 180, 84, 'READ TO ME', { do: 'read' }, { z: 18, lamp: (S) => S.at >= 0 });
+        btn(546, 1596, 308, 84, now < CHECKLISTS.length - 1 ? `NEXT: ${CHECKLISTS[now + 1][0].toUpperCase()}` : 'BACK TO THE FIRST LIST', { do: 'list', list: (now + 1) % CHECKLISTS.length }, { z: 18, lamp: (S) => checked(now, S).every(Boolean) });
         T(360, 1708, 'ROUND ITEMS TICK THEMSELVES. TAP THE SQUARE ONES. FOR SIMULATOR USE ONLY', 14);
       },
       ap() {
