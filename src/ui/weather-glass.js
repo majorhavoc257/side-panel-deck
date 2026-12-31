@@ -30,7 +30,7 @@ float ridge(float x, float s) { return noise(vec2(x * 2.2 + s, s)) * .06 + noise
 void main() {
   vec2 uv = gl_FragCoord.xy / res; float asp = res.x / res.y; vec2 p = vec2(uv.x * asp, uv.y);
   vec3 col = uv.y > .5 ? mix(c2, c1, (uv.y - .5) * 2.) : mix(c3, c2, uv.y * 2.);
-  vec3 grayTop = mix(vec3(.075, .09, .135), vec3(.36, .44, .53), day), grayLow = mix(vec3(.21, .20, .23), vec3(.69, .75, .80), day);
+  vec3 grayTop = mix(vec3(.075, .09, .135), vec3(.31, .39, .48), day), grayLow = mix(vec3(.21, .20, .23), vec3(.55, .61, .67), day);
   vec3 gray = mix(grayLow, grayTop, smoothstep(.05, .95, uv.y)) * (1. - dark * .62);
   col = mix(col, gray, smoothstep(.45, .95, cloud));
   float open = 1. - smoothstep(.5, .95, cloud);
@@ -75,7 +75,7 @@ void main() {
   }
   // Fog drifts in banks, thickest near the ground
   float bank = fbm(vec2(p.x * 2.4 + drift * .7 + t * .012, uv.y * 5.)) * .8 + fbm(vec2(p.x * 1.1 - t * .009, uv.y * 3. + 9.)) * .6;
-  col = mix(col, mix(vec3(.15, .17, .22), vec3(.80, .84, .87), day) * (1. - dark * .5), clamp(fog * (bank * 1.1 - .1) * mix(1.15, .5, smoothstep(.1, .95, uv.y)), 0., .96));
+  col = mix(col, mix(vec3(.15, .17, .22), vec3(.60, .65, .69), day) * (1. - dark * .5), clamp(fog * (bank * 1.1 - .1) * mix(1.15, .5, smoothstep(.1, .95, uv.y)), 0., .96));
   o = vec4(col, 1);
 }`;
 
@@ -107,7 +107,7 @@ vec3 bokeh(vec2 px, float hz) {
   vec3 c = vec3(0); for (int l = 0; l < 2; l++) { float cell = (l == 0 ? 58. : 92.) * unit; vec2 id = floor(px / cell); for (int i = 0; i < 9; i++) { vec2 g = id + vec2(i % 3 - 1, i / 3 - 1); float h = hash(g + float(l) * 50.), y = g.y * cell / unit; if (h < .34 + y * .0022) continue; vec2 at = (g + .5 + .8 * (vec2(hash(g + 3.), hash(g + 5.)) - .5)) * cell; float r = (l == 0 ? 15. : 24.) * unit * (.6 + .6 * hash(g + 8.)), d = distance(px, at), k = hash(g + 21.); vec3 lamp = k > .88 ? vec3(1., .30, .24) : k > .72 ? vec3(.55, .76, 1.) : k > .66 ? vec3(.35, 1., .7) : vec3(1., .62, .27); c += lamp * smoothstep(r, r - 3. * unit, d) * (.55 + .45 * smoothstep(r * .5, r, d)) * (.16 + .40 * hash(g + 13.)) * smoothstep(400., 120., y); } }
   return c * hz * (1. - day);
 }
-float solid(vec2 px) { vec2 u = px / res; vec4 w = texture(words, vec2(u.x, 1. - u.y) - slide); vec2 q = px - vec2(slide.x, -slide.y) * res; bool in_ = card.z > 0. && q.x > card.x && q.x < card.x + card.z && q.y < res.y - card.y && q.y > res.y - card.y - card.w; return max(smoothstep(.86, .97, w.r), in_ ? 1. : 0.); }
+float solid(vec2 px) { vec2 u = px / res; vec4 w = texture(words, vec2(u.x, 1. - u.y) - slide); vec2 q = px - vec2(slide.x, -slide.y) * res; bool in_ = card.z > 0. && q.x > card.x && q.x < card.x + card.z && q.y < res.y - card.y && q.y > res.y - card.y - card.w; return max(smoothstep(.955, .995, w.r), in_ ? 1. : 0.); }
 void main() {
   vec2 px = gl_FragCoord.xy, uv = px / res; vec4 D = texture(drops, uv), B = texture(beads, uv);
   float ad = smoothstep(.40, .52, D.a), ab = smoothstep(.40, .56, B.a), wet = max(ad, ab); vec4 W = ad > .02 ? D : B; vec2 n = wet > 0. ? (W.rg / max(W.a, .01) * 2. - 1.) / .69 : vec2(0); float size = W.b / max(W.a, .01) * 40.;
@@ -119,7 +119,7 @@ void main() {
   vec3 white = mix(vec3(.74, .80, .92), vec3(1), day);
   if (snow > .01) bg = mix(bg, white, min(1., flakes(px, 30. * unit, 2.6 * unit, 42. * fall, 1., .2) * .55 + flakes(px, 52. * unit, 4.2 * unit, 66. * fall, 2., .25) * .75 + flakes(px, 84. * unit, 6.5 * unit, 92. * fall, 3., .3) * .9) * min(1., snow * 1.6));
   // The forecast card is a second, frosted pane
-  vec2 q = vec2(px.x, res.y - px.y) - vec2(slide.x, slide.y) * res; if (card.z > 0.) { vec2 h = card.zw * .5, e = abs(q - card.xy - h) - h + 26. * unit; float edge = length(max(e, 0.)) + min(max(e.x, e.y), 0.) - 26. * unit; float in_ = smoothstep(.8, -.8, edge); bg = mix(bg, blurred(uv, 2., 56. * unit) * .86 + mix(.03, .09, day), in_ * .82); bg += in_ * smoothstep(-2.2 * unit, 0., edge) * .16; }
+  vec2 q = vec2(px.x, res.y - px.y) - vec2(slide.x, slide.y) * res; if (card.z > 0.) { vec2 h = card.zw * .5, e = abs(q - card.xy - h) - h + 26. * unit; float edge = length(max(e, 0.)) + min(max(e.x, e.y), 0.) - 26. * unit; float in_ = smoothstep(.8, -.8, edge); bg = mix(bg, blurred(uv, 2., 56. * unit) * mix(.86, .60, day) + mix(.03, .02, day), in_ * .86); bg += in_ * smoothstep(-2.2 * unit, 0., edge) * .16; }
   // A drop is a small lens: it shows the scene upside down, bends the words and has a dark rim
   vec2 bend = -n * wet; vec3 lens = wet > .01 ? textureLod(sky, clamp(uv - n * vec2(.17, .13), .002, .998), 2.).rgb : bg; float len = length(n);
   lens *= mix(.62, 1.3, smoothstep(-.75, .8, -n.y)) * (1. - .62 * smoothstep(.62, 1.02, len)); lens = min(lens, 1.6); lens += mix(.05, .10, day) * smoothstep(.2, .9, -n.y) * (1. - smoothstep(.8, 1., len));

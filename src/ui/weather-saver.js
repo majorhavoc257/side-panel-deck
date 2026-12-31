@@ -30,20 +30,20 @@ const saverGlass = (() => {
     shown = key;
     const { width: W, height: H, unit: u } = glass, c = Object.assign(document.createElement('canvas'), { width: W, height: H }), g = c.getContext('2d');
     // Only pure white is solid to the snow and the rain, so everything but the clock is a little see-through.
-    const write = (text, x, y, size, { weight = 400, alpha = 0.82, color = '255,255,255', wide = W - 80 * u } = {}) => { g.font = `${weight} ${size * u}px ${FONT}`; g.fillStyle = `rgba(${color},${alpha})`; g.fillText(text, x, y, wide); };
-    g.textAlign = 'center'; g.shadowColor = 'rgba(0,0,0,.34)'; g.shadowBlur = 26 * u;
+    const write = (text, x, y, size, { weight = 400, alpha = 0.92, color = '255,255,255', wide = W - 80 * u } = {}) => { g.font = `${weight} ${size * u}px ${FONT}`; g.fillStyle = `rgba(${color},${alpha})`; g.fillText(text, x, y, wide); };
+    g.textAlign = 'center'; g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 26 * u;
     const top = H * 0.17;
-    write(model.day, W / 2, top, 34); write(model.time, W / 2, top + 196 * u, 216, { alpha: 1 }); write(model.line, W / 2, top + 278 * u, 50); write(model.range, W / 2, top + 330 * u, 29, { alpha: 0.7 });
+    write(model.day, W / 2, top, 34); write(model.time, W / 2, top + 196 * u, 216, { alpha: 1 }); write(model.line, W / 2, top + 278 * u, 50); write(model.range, W / 2, top + 330 * u, 29, { alpha: 0.86 });
     let box = null;
     if (model.hours.length) {
       const bw = W - 84 * u, bh = 236 * u, x0 = 42 * u, y0 = H - bh - 112 * u, step = (bw - 28 * u) / model.hours.length; box = [x0, y0, bw, bh]; g.shadowBlur = 12 * u;
       model.hours.forEach((f, i) => {
         const x = x0 + 14 * u + step * (i + 0.5), img = pictures.get(f.icon);
-        write(f.name, x, y0 + 52 * u, 25, { alpha: 0.72, wide: step }); if (img) { g.globalAlpha = 0.84; g.drawImage(img, x - 26 * u, y0 + 74 * u, 52 * u, 52 * u); g.globalAlpha = 1; }
-        if (f.rain) write(f.rain, x, y0 + 156 * u, 22, { weight: 700, color: '150,212,255' }); write(f.temp, x, y0 + 204 * u, 34, { weight: 700 });
+        write(f.name, x, y0 + 52 * u, 25, { alpha: 0.86, wide: step }); if (img) { g.globalAlpha = 0.92; g.drawImage(img, x - 26 * u, y0 + 74 * u, 52 * u, 52 * u); g.globalAlpha = 1; }
+        if (f.rain) write(f.rain, x, y0 + 156 * u, 22, { weight: 700, color: '166,220,255' }); write(f.temp, x, y0 + 204 * u, 34, { weight: 700 });
       });
     }
-    if (model.song) write(model.song, W / 2, (box ? box[1] : H - 110 * u) - 42 * u, 27, { alpha: 0.72 });
+    if (model.song) write(model.song, W / 2, (box ? box[1] : H - 110 * u) - 42 * u, 27, { alpha: 0.86 });
     glass.say(c, box);
     if (motion() === 'off') glass.frame(0);
   }
