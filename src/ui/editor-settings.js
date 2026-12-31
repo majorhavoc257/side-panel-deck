@@ -180,6 +180,39 @@ function flightSettings() {
 // The voices are read when the page is first opened, because Windows takes a second to list them.
 let voices = null, voicesAsked = false;
 function readVoices() { if (voicesAsked) return; voicesAsked = true; api.crew('voices').then((r) => { voicesAsked = false; voices = r?.windows ? r : { windows: [], eleven: [], key: false, error: '' }; if (settingsTab === 'crew') draw(); }); }
+// Your own boarding music.
+let trySong = null; // { id, a }
+function stopSong() { if (!trySong) return; trySong.a.pause(); URL.revokeObjectURL(trySong.a.src); trySong = null; }
+// Loads a song far enough to know that it can be played.
+async function openSong(id) {
+  const r = await api.crew('song', id); if (!r?.data) throw new Error(r?.error || 'That song is gone');
+  const a = new Audio(URL.createObjectURL(new Blob([r.data])));
+  await new Promise((ok, no) => { a.onloadedmetadata = ok; a.onerror = no; setTimeout(no, 15000); }).catch(() => { URL.revokeObjectURL(a.src); throw new Error('cannot be played'); });
+  return a;
+}
+function boardingSettings(c) {
+  const said = h('p', { class: 'msg', id: 'songs' }), tell = (text, good) => { const el = $('#songs'); if (el) { el.textContent = text; el.className = `msg ${good ? 'good' : 'bad'}`; } };
+  const add = async () => {
+    const r = await api.crew('add-songs'); if (!r || r.error) return tell(r?.error || 'That did not work.', false);
+    if (!r.songs.length && !r.problems.length) return;
+    tell('Checking the songs…', true);
+    const good = []; for (const s of r.songs) try { const a = await openSong(s.id); URL.revokeObjectURL(a.src); good.push(s); } catch { r.problems.push(`${s.name} cannot be played. It may be copy-protected.`); }
+    if (good.length) { config.crew.songs.push(...good); changed(true); await saveNow(); }
+    tell([good.length ? `Added ${good.length} ${good.length === 1 ? 'song' : 'songs'}.` : '', ...r.problems].filter(Boolean).join(' '), !r.problems.length);
+  };
+  const row = (s, i) => {
+    const on = trySong?.id === s.id, move = (by) => () => { c.songs.splice(i, 1); c.songs.splice(i + by, 0, s); changed(true); };
+    return h('div', { class: 'song' }, h('span', { title: s.name }, s.name),
+      h('button', { type: 'button', class: 'b', 'aria-label': `${on ? 'Stop' : 'Play'} ${s.name}`, onclick: async () => { stopSong(); if (!on) try { const a = await openSong(s.id); a.volume = Math.max(0.05, c.tune / 100); a.onended = () => { stopSong(); draw(); }; trySong = { id: s.id, a }; a.play(); } catch (e) { tell(`${s.name}: ${e.message}`, false); return; } draw(); } }, icon(on ? 'square' : 'play')),
+      h('button', { type: 'button', class: 'b', 'aria-label': `Move ${s.name} up`, disabled: i === 0, onclick: move(-1) }, icon('arrow-up')), h('button', { type: 'button', class: 'b', 'aria-label': `Move ${s.name} down`, disabled: i === c.songs.length - 1, onclick: move(1) }, icon('arrow-down')),
+      h('button', { type: 'button', class: 'b', 'aria-label': `Remove ${s.name}`, onclick: () => { if (on) stopSong(); c.songs.splice(i, 1); changed(true); toast(`Removed ${s.name}`, true); } }, icon('trash')));
+  };
+  return section('Boarding music', check('Play music at the gate and after landing', c.music, (on) => { c.music = on; }, true), ...(!c.music ? [] : [
+    c.songs.length ? h('div', { class: 'songs' }, ...c.songs.map(row)) : say('The deck plays its own music. Add yours to use that instead.'),
+    h('div', { class: 'row' }, btn('Add songs', add, c.songs.length ? '' : 'main', 'plus')), said,
+    c.songs.length > 1 ? check('Shuffle', c.shuffle, (on) => { c.shuffle = on; }) : null, slider('Loudness', c, 'tune', 0, 100, '%'),
+    say('You can pick several files at once: MP3, WAV, OGG, M4A, FLAC, AAC, OPUS or WEBM. The deck keeps its own copy. It stays quiet while other music is playing.')]));
+}
 function crewSettings() {
   if (!voices) readVoices();
   const c = config.crew, v = c.voices, all = voices || { windows: [], eleven: [], key: false, error: '' }, eleven = c.engine === 'eleven';
@@ -188,10 +221,11 @@ function crewSettings() {
   const hear = (who) => btn('Hear it', async () => { await saveNow(); note('One moment…', true); const r = await api.crew('sound', { who, text: lines[who] }); if (!r?.data) return note(r?.error || 'That voice did not work.', false); note(r.problem || 'Playing.', !r.problem); const url = URL.createObjectURL(new Blob([r.data])), a = new Audio(url); a.onended = () => URL.revokeObjectURL(url); a.volume = c.level / 100; a.play(); }, '', 'play');
   const pick = (label, who, slot, list, first) => field(label, h('div', { class: 'join' }, select([['', first], ...(v[slot] && !list.some((x) => x.id === v[slot]) ? [[v[slot], 'The one you picked']] : []), ...list.map((x) => [x.id, [x.name, x.gender, x.about].filter(Boolean).join(', ')])], v[slot], (id) => { v[slot] = id; }), hear(who)));
   return [
-    section('Cabin crew', check('Make announcements during my flights', c.cabin, (on) => { c.cabin = on; }, true), c.cabin ? check('Play boarding music at the gate', c.music, (on) => { c.music = on; }) : null,
-      say('They welcome your passengers, close the doors, brief them, react to the seat belt sign and say goodbye. With a route on the map they name your destination. The music stays off while your own is playing.')),
+    section('Cabin crew', check('Make announcements during my flights', c.cabin, (on) => { c.cabin = on; }, true),
+      say('They welcome your passengers, close the doors, brief them, react to the seat belt sign and say goodbye. With a route on the map they name your destination.')),
+    c.cabin ? boardingSettings(c) : null,
     section('Copilot', check('Call out speeds, gear and flaps', c.copilot, (on) => { c.copilot = on; }), say('The Fenix A320 and PMDG 737 give the takeoff speeds by themselves once they are entered in the aircraft. For others, set V1 and VR on the Crew page. The copilot can also read the checklists: tap Read to me on a checklist page.')),
-    section('Loudness', slider('Voices', c, 'level', 0, 100, '%'), slider('Boarding music', c, 'tune', 0, 100, '%')),
+    section('Loudness', slider('Voices', c, 'level', 0, 100, '%'), null),
     section('Voices', field('Made by', select([['windows', 'Windows (free)'], ['eleven', 'ElevenLabs (your own account)']], c.engine, (x) => { c.engine = x; draw(); })),
       ...(!voices ? [say('Reading the voices…')] : !eleven ? [pick('Cabin crew', 'cabin', 'winCabin', all.windows, 'Automatic'), pick('Copilot', 'pilot', 'winPilot', all.windows, 'Automatic')] : [
         field('ElevenLabs API key', h('div', { class: 'join' }, key, btn(all.key ? 'Replace' : 'Connect', async () => { note('Checking the key…', true); const r = await api.crew('key', key.value); key.value = ''; if (r?.error) return note(r.error, false); voices = null; draw(); }, all.key ? '' : 'main'))),

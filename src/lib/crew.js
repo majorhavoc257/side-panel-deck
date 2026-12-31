@@ -92,6 +92,8 @@ class Crew extends EventEmitter {
   }
   detach() { const was = this.begun || this.playing; this.music(false); this.reset(); if (was) this.tell(); }
 
+  // Another flight was loaded without leaving the sim.
+  moved() { if (!this.begun) return; this.music(false); this.fresh(); this.last = undefined; this.tell(); }
   setRoute(route) { this.route = route; }
   landed(l) { this.fpm = l.fpm; if (this.config.cabin && l.fpm < 120 && !l.bounces) this.emit('clap'); }
 
@@ -107,6 +109,7 @@ class Crew extends EventEmitter {
     const f = this.flight;
     if (!f?.here) return;
     const s = this.s = this.read(raw), now = this.now(), ground = f.ground, still = f.gs < 1;
+    if (!this.begun && !ground && f.gs < 40) return; // still loading
     if (!this.begun) { // the deck can join at any point of a flight, and what is already behind it stays unsaid
       this.begun = true; this.belts = s.belts;
       const skip = !ground ? ORDER.indexOf(f.phase === 'cruise' ? 'cruise' : ['descent', 'approach'].includes(f.phase) ? 'descent' : s.msl > 10000 ? 'cruise' : 'climb') : s.eng ? ORDER.indexOf('takeoff') : 0;
@@ -114,7 +117,7 @@ class Crew extends EventEmitter {
       if (!ground) { this.flown = true; this.airborne = now; }
       this.tell();
     }
-    if (!ground) { if (!this.airborne) this.airborne = now; if (now - this.airborne > 20000) this.flown = true; } else if (!this.flown) this.airborne = 0;
+    if (!ground && (this.flown || f.gs >= 40)) { if (!this.airborne) this.airborne = now; if (now - this.airborne > 20000) this.flown = true; } else if (!this.flown) this.airborne = 0;
     this.levers(s, ground);
     this.dark ||= !s.beacon; // some aircraft are parked with the beacon on, which then says nothing about leaving
     const beacon = s.beacon && this.dark;

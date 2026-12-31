@@ -16,6 +16,7 @@ const { Pmdg737 } = require('./lib/pmdg737');
 const { Ecam } = require('./lib/ecam');
 const { Landings } = require('./lib/landings');
 const { Flight, fetchPlan } = require('./lib/flight');
+const { Tunes } = require('./lib/tunes');
 const { WindowWeather } = require('./lib/window-weather');
 const { Reports } = require('./lib/reports');
 const { ChasePlane } = require('./lib/chaseplane');
@@ -42,6 +43,7 @@ const pluginPages = require('./lib/plugin-pages');
 const { version } = require('../package.json'); // the running copy's, which can be newer than the exe's
 if (!takeOver()) app.exit(0);
 app.setAppUserModelId('local.sidepaneldeck');
+app.commandLine.appendSwitch('disable-features', 'HardwareMediaKeyHandling'); // the deck's own sounds are not a player for Windows, or for the Media page
 protocol.registerSchemesAsPrivileged([pluginPages.SCHEME]);
 
 // Only one deck runs at a time. A copy opened from another folder replaces the one that is running.
@@ -82,6 +84,7 @@ const flight = new Flight();
 const chase = new ChasePlane();
 const mood = new Mood(ha);
 const voiceFile = path.join(app.getPath('userData'), 'elevenlabs-key.bin');
+const tunes = new Tunes(app.getPath('userData'));
 const voice = new Voice({ dir: app.getPath('userData') });
 const crew = new Crew({ craft: flown });
 const house = new House(ha, app.getPath('userData'));
@@ -551,9 +554,9 @@ function startCrew() {
   crew.on('clap', () => deck.webContents.send('crew', { clap: true }));
   crew.on('state', (state) => push({ crew: state }));
   flight.on('change', (state) => { crew.flight = state; if (state.here && !crew.met) { crew.met = true; setTimeout(rehearse, 8000); } if (!state.here) crew.met = false; });
-  flight.on('route', (route) => crew.setRoute(route));
+  flight.on('route', (route) => crew.setRoute(route)); flight.on('moved', () => crew.moved());
   fenix.on('ready', () => rehearse()); pmdg.on('state', () => rehearse());
-  useCrew(); voice.tidy();
+  useCrew(); voice.tidy(); tunes.tidy(config.crew.songs);
 }
 const crewSetup = {
   sound: async ({ who, text }) => ({ data: await voice.say(who, text), problem: voice.problem }),
@@ -575,6 +578,12 @@ const crewSetup = {
     voice.setKey(key); fs.writeFileSync(voiceFile, safeStorage.encryptString(key));
   },
   forget: () => { voice.setKey(''); fs.rmSync(voiceFile, { force: true }); saveConfig({ ...config, crew: { ...config.crew, engine: 'windows' } }); },
+  song: async (id) => ({ data: await tunes.read(String(id)) }),
+  'add-songs': async () => {
+    const r = await dialog.showOpenDialog(editor, { title: 'Pick your boarding music', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Music', extensions: ['mp3', 'wav', 'ogg', 'm4a', 'flac', 'aac', 'opus', 'webm'] }] });
+    return r.canceled ? { songs: [], problems: [] } : tunes.add(r.filePaths, config.crew.songs.length);
+  },
+  setup: () => openEditor({ page: null, slot: null, settings: 'crew' }),
   portal: () => apps.open('https://elevenlabs.io/app/settings/api-keys'),
 };
 
@@ -822,6 +831,7 @@ const link = new Link(app.getPath('userData'), linkMethods);
 
 const sameSong = (a, b) => a?.title === b?.title && a?.artist === b?.artist;
 function onSong(m) {
+  if (m?.app === 'local.sidepaneldeck') m = null;
   if (!m) { push({ media: null }); watchQueue(); return; }
   const had = sameSong(m, status.media) ? status.media : null;
   let { art } = m, artFrom = art ? 'player' : null, blank = false;

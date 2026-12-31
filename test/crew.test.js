@@ -94,3 +94,21 @@ test('Windows itself can speak', { skip: process.platform !== 'win32' }, async (
     assert.strictEqual(wav.toString('latin1', 0, 4), 'RIFF'); assert.ok(wav.length > 8000);
   }
 });
+
+test('A flight that is still loading is not a flight in the air', () => {
+  const x = fly();
+  x.go(90, {}, { ground: false, agl: 900, gs: 0, phase: 'cruise' }); assert.deepStrictEqual([x.new(), x.music], [[], []]);
+  x.go(60, {}, { ground: true, agl: 0, phase: 'ground' }); assert.deepStrictEqual(x.new(), ['welcome']); assert.deepStrictEqual(x.music, [true]);
+  const y = fly(); y.go(90, { eng1: 1, msl: 30000 }, { ground: false, agl: 30000, gs: 450, phase: 'cruise' }); assert.deepStrictEqual(y.new(), ['cruise']);
+  y.crew.moved(); y.go(60, { eng1: 0, msl: 100 }, { ground: true, agl: 0, gs: 0, phase: 'ground' }); assert.deepStrictEqual(y.new(), ['welcome']); // the next flight, loaded from the menu
+});
+test('Your own boarding songs are copied, checked and cleared out', async () => {
+  const { Tunes, cleanSongs } = require('../src/lib/tunes'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deck-')), put = (n, text = 'x') => { const f = path.join(dir, n); fs.writeFileSync(f, text); return f; };
+  const t = new Tunes(dir), r = await t.add([put('My Song.MP3', 'music'), put('list.txt'), put('empty.ogg', ''), path.join(dir, 'gone.wav')]);
+  assert.strictEqual(r.songs.length, 1); assert.strictEqual(r.songs[0].name, 'My Song'); assert.strictEqual(r.problems.length, 3); assert.ok(!r.problems.join().includes(dir));
+  fs.rmSync(path.join(dir, 'My Song.MP3')); assert.strictEqual(String(await t.read(r.songs[0].id)), 'music');
+  await assert.rejects(async () => t.read('../deck.json'), /gone/);
+  assert.strictEqual((await t.add([put('b.mp3')], 100)).songs.length, 0);
+  assert.deepStrictEqual(cleanSongs([...r.songs, ...r.songs, { id: '../x.mp3', name: 'x' }, null]), r.songs);
+  t.tidy(r.songs); await t.read(r.songs[0].id); t.tidy([]); await assert.rejects(() => t.read(r.songs[0].id), /gone/);
+});

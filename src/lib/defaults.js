@@ -26,7 +26,7 @@ const DOOR = { on: false, camera: '', ring: '', person: '', sound: true };
 // The morning screen. todo is a list in Home Assistant, skip holds calendars that stay out of it.
 const TODAY = { on: true, todo: '', skip: [] };
 // The cabin crew and the copilot. v1 and vr are typed in on the deck, for aircraft that don't tell. The voices are ids at ElevenLabs or names in Windows.
-const CREW = { cabin: true, music: true, copilot: true, level: 70, tune: 35, v1: 0, vr: 0, engine: 'windows', model: 'eleven_flash_v2_5', voices: { cabin: '', pilot: '', winCabin: '', winPilot: '' } };
+const CREW = { cabin: true, music: true, songs: [], shuffle: false, copilot: true, level: 70, tune: 35, v1: 0, vr: 0, engine: 'windows', model: 'eleven_flash_v2_5', voices: { cabin: '', pilot: '', winCabin: '', winPilot: '' } };
 const UPDATE = { repo: require('../../package.json').updateFrom || '', auto: true };
 
 // First of these found in the Start menu fill the bottom of the Media page.

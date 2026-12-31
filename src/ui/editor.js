@@ -248,6 +248,7 @@ panel.onsubmit = (e) => e.preventDefault();
 
 const readSensors = () => api.sensors().then((s) => { sensors = s; if (view === 'settings' || page()?.keys[slot]?.show?.type === 'sensor') draw(); });
 api.onStatus((patch) => {
+  if (!status) return;
   const was = status.discord.status, wasSpotify = JSON.stringify(status.spotify);
   applyStatus(status, patch); post('onStatus', patch);
   if (patch.plugins && (view === 'settings' ? ['plugins', 'look'].includes(settingsTab) : !document.activeElement?.closest?.('.form'))) draw();

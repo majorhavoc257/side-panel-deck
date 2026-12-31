@@ -1,3 +1,4 @@
+const { cleanSongs } = require('./tunes');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
@@ -192,7 +193,7 @@ function withDoor(c, found) {
 function cleanCrew(c) {
   const v = { ...CREW, ...(c && typeof c === 'object' ? c : {}) }, int = (x, lo, hi, d) => (Number.isInteger(x) ? Math.min(hi, Math.max(lo, x)) : d), speed = (x) => (Number.isInteger(x) && x >= 60 && x <= 220 ? x : 0);
   const id = (x) => (/^[A-Za-z0-9]{10,40}$/.test(x) ? x : ''), name = (x) => (typeof x === 'string' ? x.slice(0, 80) : '');
-  return { cabin: v.cabin !== false, music: v.music !== false, copilot: v.copilot !== false, level: int(v.level, 0, 100, CREW.level), tune: int(v.tune, 0, 100, CREW.tune), v1: speed(v.v1), vr: speed(v.vr),
+  return { cabin: v.cabin !== false, music: v.music !== false, songs: cleanSongs(v.songs), shuffle: v.shuffle === true, copilot: v.copilot !== false, level: int(v.level, 0, 100, CREW.level), tune: int(v.tune, 0, 100, CREW.tune), v1: speed(v.v1), vr: speed(v.vr),
     engine: v.engine === 'eleven' ? 'eleven' : 'windows', model: v.model === 'eleven_multilingual_v2' ? v.model : CREW.model, voices: { cabin: id(v.voices?.cabin), pilot: id(v.voices?.pilot), winCabin: name(v.voices?.winCabin), winPilot: name(v.voices?.winPilot) } };
 }
 const FLYING = ['sim', 'map', 'a320', 'b737'];
