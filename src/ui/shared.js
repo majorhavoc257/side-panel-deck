@@ -66,7 +66,7 @@ const deskOf = ({ skin, desk }) => (desk !== 'auto' ? desk : skin === 'glass' ? 
 const themeColor = (config, k) => (config.theme[k].toLowerCase() === STOCK[k] ? skinOf(config)[k] : config.theme[k]);
 
 // The kinds of weather the screensaver can be tried with.
-const SKIES_TO_TRY = [['', 'The weather now'], ['sunny', 'Sun'], ['clear-night', 'Clear night'], ['partlycloudy', 'Some clouds'], ['cloudy', 'Clouds'], ['fog', 'Fog'], ['rainy', 'Rain'], ['pouring', 'Heavy rain'], ['lightning-rainy', 'Thunderstorm'], ['snowy', 'Snow'], ['hail', 'Hail'], ['windy', 'Wind']];
+const SKIES_TO_TRY = [['', 'The weather now'], ['sunny', 'Sun'], ['clear-night', 'Clear night'], ['partlycloudy', 'Some clouds'], ['cloudy', 'Clouds'], ['fog', 'Fog'], ['rainy', 'Rain'], ['pouring', 'Heavy rain'], ['lightning-rainy', 'Thunderstorm'], ['snowy', 'Snow'], ['hail', 'Hail'], ['windy', 'Wind'], ['meteors', 'Meteor shower'], ['newyear', 'New Year\'s Eve']];
 
 // The sky behind Skylight: three colors from top to bottom, and where the sun or moon stands. Sunrise and sunset are worked out for 38 degrees north, close enough for a picture.
 function skyAt(date) {

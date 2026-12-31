@@ -307,3 +307,13 @@ test('the weather screensaver knows every kind of weather and keeps its settings
   assert.ok(Math.abs(glass.windShare(20, 'mph') - glass.windShare(32.2, 'km/h')) < 0.01);
   assert.strictEqual(glass.windShare(500, 'mph'), 1); assert.strictEqual(glass.windShare(null), 0);
 });
+
+test('the sky knows the moon, the meteor showers and New Year\'s Eve', () => {
+  const S = require('../src/ui/sky-events.js'), near = (iso, angle) => { const d = Math.abs(S.moonAngle(new Date(iso)) - angle); assert.ok(Math.min(d, 360 - d) < 1.5, iso); };
+  near('2024-04-08T18:21Z', 0); near('2025-03-14T06:55Z', 180); near('2026-08-12T17:37Z', 0); near('2026-12-24T01:28Z', 180); // two eclipses each way
+  assert.ok(S.lit(180) > 0.99 && S.lit(0) < 0.01);
+  assert.strictEqual(S.shower(new Date(2027, 7, 13, 2)).name, 'Perseids'); assert.ok(S.shower(new Date(2027, 7, 12, 23)).peak); // the night of the 12th runs into the 13th
+  assert.strictEqual(S.shower(new Date(2027, 2, 10, 22)), null);
+  assert.deepStrictEqual(S.newYear(new Date(2026, 11, 31, 23, 59, 50)), { left: 10, year: 2027 });
+  assert.strictEqual(S.newYear(new Date(2027, 0, 1, 0, 3)).left, 0); assert.strictEqual(S.newYear(new Date(2027, 0, 1, 0, 15)), null); assert.strictEqual(S.newYear(new Date(2026, 11, 31, 23, 58, 59)), null);
+});

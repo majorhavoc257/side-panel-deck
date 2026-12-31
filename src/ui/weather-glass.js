@@ -25,7 +25,7 @@ float fbm(vec2 p) { float v = 0., a = .5; for (int i = 0; i < 5; i++) { v += a *
 void main() { gl_Position = vec4(vec2((gl_VertexID << 1) & 2, gl_VertexID & 2) * 2. - 1., 0, 1); }`;
 
   const SKY = `${HEAD}
-uniform vec2 res; uniform float t, day, cloud, dark, fog, snow, drift, flash; uniform vec3 c1, c2, c3, bolt; uniform vec2 sun; out vec4 o;
+uniform vec2 res; uniform float t, day, cloud, dark, fog, snow, drift, flash; uniform vec3 c1, c2, c3, bolt; uniform vec2 sun; uniform vec4 moonAt; uniform float gap; uniform vec3 blast; out vec4 o;
 float ridge(float x, float s) { return noise(vec2(x * 2.2 + s, s)) * .06 + noise(vec2(x * 6. + s, s)) * .02 + noise(vec2(x * 19. + s, s)) * .005; }
 void main() {
   vec2 uv = gl_FragCoord.xy / res; float asp = res.x / res.y; vec2 p = vec2(uv.x * asp, uv.y);
@@ -41,11 +41,16 @@ void main() {
   vec3 warm = mix(vec3(1., .62, .34), vec3(1., .93, .78), smoothstep(.45, .8, sun.y));
   float rays = .75 + .25 * noise(vec2(atan(dv.y, dv.x) * 5., t * .12));
   col += day * open * warm * (smoothstep(.026, .017, d) * 1.7 + .5 * exp(-d * 9.) * rays + .28 * exp(-d * 3.));
-  float moon = smoothstep(.0255, .0240, d), sea = .56 + .42 * smoothstep(.3, .62, fbm(dv * 62. + 3.));
-  col = mix(col, vec3(.93, .95, 1.) * sea, (1. - day) * open * moon); col += (1. - day) * open * vec3(.50, .62, .95) * (.20 * exp(-d * 16.) + .08 * exp(-d * 4.));
+  dv = p - vec2(moonAt.x * asp, moonAt.y); d = length(dv); float up = moonAt.w, full = (1. - cos(moonAt.z)) * .5; vec2 b = dv / .0248; float bz = sqrt(max(0., 1. - dot(b, b)));
+  float shine = smoothstep(-.06, .16, dot(vec3(b.x * .94 + b.y * .34, b.y * .94 - b.x * .34, bz), vec3(sin(moonAt.z), 0., -cos(moonAt.z)))) * .97 + .03;
+  float moon = up * smoothstep(.0255, .0240, d), sea = .56 + .42 * smoothstep(.3, .62, fbm(dv * 62. + 3.));
+  col = mix(col, vec3(.93, .95, 1.) * sea * shine, (1. - day) * open * moon); col += up * full * (1. - day) * open * vec3(.50, .62, .95) * (.20 * exp(-d * 16.) + .08 * exp(-d * 4.));
   // A shooting star now and then
-  float n = floor(t / 17.), k = fract(t / 17.) * 17.; vec2 a = vec2(asp * (.2 + .7 * hash(vec2(n, 3))), .62 + .3 * hash(vec2(n, 5))), dir = normalize(vec2(-.8, -.45)), rel = p - a - dir * k * .5; float al = dot(rel, dir);
-  col += (1. - day) * open * step(k, 1.) * sin(k * 3.14) * smoothstep(.0022, 0., length(rel - dir * clamp(al, -.13, 0.))) * smoothstep(-.13, 0., al);
+  for (int i = 0; i < 3; i++) { // in a shower they all come from one point, high on the right
+    if (i > 0 && gap > 12.) break; float g1 = gap * (1. + float(i) * .37), tt = t + float(i) * 5.3, n = floor(tt / g1), k = fract(tt / g1) * g1 / (.7 + .5 * hash(vec2(n, 8 + i))); if (k > 1.) continue;
+    vec2 a = vec2(asp * (.05 + .9 * hash(vec2(n, 3 + i * 20))), .40 + .55 * hash(vec2(n, 5 + i * 20))), dir = normalize(a - vec2(asp * 1.05, 1.12)), rel = p - a - dir * k * .34; float al = dot(rel, dir), big = .6 + .7 * hash(vec2(n, 7 + i));
+    col += (1. - day) * open * sin(k * 3.14) * big * mix(vec3(.75, .88, 1.), vec3(.8, 1., .85), step(.7, hash(vec2(n, 9)))) * 1.4 * smoothstep(.0021 * big, 0., length(rel - dir * clamp(al, -.17, 0.))) * smoothstep(-.17, 0., al);
+  }
   // Clouds: two layers, lit from the sun's side
   vec3 lit = mix(vec3(.20, .23, .32), mix(vec3(1.), warm, .35 * (1. - smoothstep(.45, .8, sun.y))), day), shade = mix(vec3(.05, .06, .10), vec3(.47, .54, .64), day);
   lit *= 1. - dark * .62; shade *= 1. - dark * .72; vec2 to = (sp - p) / (length(sp - p) + .25) * .055;
@@ -57,7 +62,7 @@ void main() {
     c += flash * vec3(.62, .70, 1.) * exp(-3.5 * distance(p, vec2(bolt.x * asp, .72))) * (.4 + n1) * 1.5;
     col = mix(col, c, body * (i == 0 ? .85 : .9));
   }
-  col += flash * vec3(.10, .12, .18);
+  col += flash * vec3(.10, .12, .18) + min(blast, vec3(1.6)) * (.012 + .030 * smoothstep(.9, .2, uv.y)) * (.5 + .7 * cloud);
   // Lightning
   float bx = bolt.x * asp, by = uv.y, wob = (noise(vec2(by * 9., bolt.y)) - .5) * .16 + (noise(vec2(by * 34., bolt.y)) - .5) * .045 + (noise(vec2(by * 110., bolt.y)) - .5) * .012;
   float bd = abs(p.x - bx - wob * smoothstep(.86, .6, by)), br = abs(p.x - bx - wob - (.5 - by) * .45 - (noise(vec2(by * 50., bolt.y + 7.)) - .5) * .05);
@@ -91,6 +96,10 @@ void main() {
   o = vec4((p * vec2(.5, -.5) + .5) * a, clamp(size / 40., 0., 1.) * a, a);
 }`;
 
+  // Fireworks are soft points of light, added to the sky before the glass bends and blurs it.
+  const FIRE_F = `#version 300 es
+precision highp float; in vec2 p; in vec3 m; in float size; uniform float soft; out vec4 o; void main() { float r = dot(p, p); o = vec4(m * (exp(-r * 7.) + .8 * exp(-r * 60.)) * smoothstep(1., .7, r), 0.); }`;
+
   const GLASS = `${HEAD}
 uniform sampler2D sky, drops, beads, haze, words; uniform vec2 res, shift, slide; uniform vec4 card; uniform float t, unit, day, rain, snow, fall, mist, frost, slant, pile, flash; out vec4 o;
 float streaks(vec2 px, float w, float l, float speed, float seed, float many) {
@@ -111,9 +120,9 @@ float solid(vec2 px) { vec2 u = px / res; vec4 w = texture(words, vec2(u.x, 1. -
 void main() {
   vec2 px = gl_FragCoord.xy, uv = px / res; vec4 D = texture(drops, uv), B = texture(beads, uv);
   float ad = smoothstep(.40, .52, D.a), ab = smoothstep(.40, .56, B.a), wet = max(ad, ab); vec4 W = ad > .02 ? D : B; vec2 n = wet > 0. ? (W.rg / max(W.a, .01) * 2. - 1.) / .69 : vec2(0); float size = W.b / max(W.a, .01) * 40.;
-  float hz = texture(haze, uv).r * mist;
+  float dull = texture(haze, uv).r, hz = dull * mist;
   // Behind the glass: sky and falling rain, blurred where the glass is misted over
-  vec3 clear = textureLod(sky, uv, 0.).rgb, bg = hz > .01 ? mix(clear, blurred(uv, 1.6, 40. * unit) * .93 + mix(.012, .05, day), hz) : clear;
+  vec3 clear = textureLod(sky, uv, 0.).rgb, bg = hz > .01 ? mix(clear, blurred(uv, 1.6, 40. * unit) * mix(.95, .80, day) + mix(vec3(.030, .034, .042), vec3(.17, .18, .19), day), hz) : clear;
   if (day < .99 && hz > .01 && px.y < 420. * unit) bg += bokeh(px, hz);
   if (rain > .01) { float r = streaks(px, 13. * unit, 330. * unit, 3.4, 1., .10 + .34 * rain) * .30 + streaks(px + 71., 24. * unit, 520. * unit, 3.1, 2., .06 + .30 * rain) * .42 + streaks(px + 37., 47. * unit, 860. * unit, 2.7, 3., .03 + .24 * rain) * .5; bg += r * mix(vec3(.42, .47, .58), vec3(.62, .67, .72), day) * (1. - hz * .45) * (.55 + .6 * rain + flash); }
   vec3 white = mix(vec3(.74, .80, .92), vec3(1), day);
@@ -133,7 +142,7 @@ void main() {
   if (rain > .01 && card.z > 0.) { vec2 k = vec2(q.x, card.y - q.y); float c = 11. * unit; for (int i = -1; i <= 1; i++) for (int l = 0; l < 2; l++) { float id = floor(k.x / c) + float(i) + float(l) * 300., tt = t * (1.5 + hash(vec2(id, 1.))) + hash(vec2(id, 2.)) * 9., ph = fract(tt), r1 = hash(vec2(id, floor(tt))), r2 = hash(vec2(id + 77., floor(tt))); vec2 at = vec2((id - float(l) * 300. + .5 + (r1 - .5) * ph * 3.) * c, (ph - ph * ph) * (14. + 46. * r2) * unit); if (at.x > card.x + 20. * unit && at.x < card.x + card.z - 20. * unit) col += step(r2, .2 + .75 * rain) * smoothstep(1.9 * unit, .5 * unit, distance(k, at)) * (1. - ph) * .6 * white; } }
   if (snow > .01) col = mix(col, white, min(1., flakes(px, 170. * unit, 11. * unit, 128. * fall, 4., .15) * .55 + flakes(px, 330. * unit, 26. * unit, 175. * fall, 5., 0.) * .32) * snow);
   // Frost creeps in from the edges
-  if (frost > .01) { vec2 e = min(px, res - px) / unit; float d = min(e.x, e.y * .8) + 12., v = 0., am = 1.; vec2 k = px / unit * .022; for (int i = 0; i < 4; i++) { v += am * (1. - abs(noise(k + vec2(noise(k * 1.7), noise(k * 1.7 + 4.)) * 1.3) * 2. - 1.)); k = mat2(1.5, 1.3, -1.3, 1.5) * k; am *= .6; } float ice = smoothstep(.0, .9, frost * (.30 + v * .62) - d / 74.); col = mix(col, white * (.72 + .22 * v), ice * .82); }
+  if (frost > .01) { vec2 e = min(px, res - px) / unit; float d = min(e.x, e.y * .8) + 12., v = 0., am = 1.; vec2 k = px / unit * .022; for (int i = 0; i < 4; i++) { v += am * (1. - abs(noise(k + vec2(noise(k * 1.7), noise(k * 1.7 + 4.)) * 1.3) * 2. - 1.)); k = mat2(1.5, 1.3, -1.3, 1.5) * k; am *= .6; } float ice = smoothstep(.0, .9, frost * (.30 + v * .62) - d / 74.); col = mix(col, white * (.72 + .22 * v), ice * .82 * smoothstep(.05, .5, dull)); }
   vec2 vv = uv - .5; col *= 1. - dot(vv, vv) * .34; col += (hash(px + fract(t) * 61.) - .5) / 200.; o = vec4(col, 1);
 }`;
 
@@ -147,7 +156,7 @@ void main() {
       gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
       const at = {}; return { p, u: (name) => (at[name] ??= gl.getUniformLocation(p, name)) };
     };
-    const skyP = program(FULL, SKY), dropP = program(DROP_V, DROP_F), glassP = program(FULL, GLASS);
+    const skyP = program(FULL, SKY), dropP = program(DROP_V, DROP_F), fireP = program(DROP_V, FIRE_F), glassP = program(FULL, GLASS);
     const W = canvas.width, H = canvas.height, unit = Math.min(W / 720, H / 1280);
     const target = (w, h, fine, mips) => {
       const tex = gl.createTexture(), fb = gl.createFramebuffer(); gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -166,14 +175,15 @@ void main() {
 
     // What is drawn now moves toward what is asked for, so a change in the weather comes gradually.
     let want = lookOf('sunny'), now = null, tint = { colors: ['#164f9c', '#2b6fba', '#4f8fca'], sun: true, x: 50, y: 20 }, wind = 0, amount = 0.6, day = 1;
-    let time = 40, drift = 0, pile = 0, hazeDebt = 0, skyDue = 0, bolt = { x: 0.5, seed: 1, at: -9, next: 0 }, card = [0, 0, 0, 0], list = [], due = 0, fine = 0;
+    let moon = { x: 50, y: 20, angle: 180, up: true }, gapNow = 17, wiped = [];
+    let ridge = 0, time = 40, drift = 0, pile = 0, hazeDebt = 0, skyDue = 0, bolt = { x: 0.5, seed: 1, at: -9, next: 0 }, card = [0, 0, 0, 0], list = [], due = 0, fine = 0;
     const rnd = (a = 1, b) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a));
     const rgb = (c) => (c[0] === '#' ? [1, 3, 5].map((n) => parseInt(c.slice(n, n + 2), 16) / 255) : c.match(/[\d.]+/g).slice(0, 3).map((n) => n / 255));
 
-    function stamp(to, items, { soft = 0, erase = false } = {}) {
+    function stamp(to, items, { soft = 0, erase = false, p = dropP } = {}) {
       if (!items.length) return;
-      gl.bindFramebuffer(gl.FRAMEBUFFER, to.fb); gl.viewport(0, 0, to.w, to.h); gl.useProgram(dropP.p); gl.uniform2f(dropP.u('res'), W, H); gl.uniform1f(dropP.u('soft'), soft); gl.bindVertexArray(quads); gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-      gl.enable(gl.BLEND); gl.blendFunc(erase ? gl.ZERO : gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, to.fb); gl.viewport(0, 0, to.w, to.h); gl.useProgram(p.p); gl.uniform2f(p.u('res'), W, H); gl.uniform1f(p.u('soft'), soft); gl.bindVertexArray(quads); gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.enable(gl.BLEND); gl.blendFunc(erase ? gl.ZERO : gl.ONE, p === fireP ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
       for (let from = 0; from < items.length; from += MAX) { const part = items.slice(from, from + MAX); part.forEach((d, i) => data.set(d, i * 7)); gl.bufferSubData(gl.ARRAY_BUFFER, 0, data.subarray(0, part.length * 7)); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, part.length); }
       gl.disable(gl.BLEND);
     }
@@ -201,14 +211,62 @@ void main() {
         if (d.y > d.next) { const r = d.r * rnd(0.16, 0.36); add(d.x + rnd(-0.25, 0.25) * d.r, d.y - d.r * 1.7, r); d.r = Math.cbrt(Math.max(0, d.r ** 3 - r ** 3 * 1.7)); d.next = d.y + d.r * rnd(1.6, 6); }
         for (const e of list) if (e !== d && e.r && e.y > d.y - d.r && Math.abs(e.x - d.x) < d.r + e.r * 0.55 && Math.abs(e.y - d.y) < d.r * 1.1 + e.r * 0.5 && e.r <= d.r) { d.r = Math.min(26 * unit, Math.cbrt(d.r ** 3 + e.r ** 3)); e.r = 0; }
       }
+      const cleared = [];
+      for (const [x0, y0, x1, y1] of wiped) {
+        const far = Math.hypot(x1 - x0, y1 - y0), R = 36 * unit, n = Math.ceil(far / (R * 0.3)) || 1, ux = far ? (x1 - x0) / far : 0, uy = far ? (y1 - y0) / far : 0; let mass = 0;
+        for (let i = 0; i <= n; i++) cleared.push([x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, R * 1.1, R * 1.1, 0, 0, 1]);
+        for (const d of list) { const t = far ? Math.min(far, Math.max(0, (d.x - x0) * ux + (d.y - y0) * uy)) : 0; if (Math.hypot(d.x - x0 - ux * t, d.y - y0 - uy * t) < R + d.r * 0.3) { mass += d.r ** 3; d.r = 0; } }
+        // What was swept up gathers along the lower edge of the stroke, and now and then it is enough to run.
+        mass += far * R * unit * 0.55 * now.drops; ridge += mass;
+        while (ridge > (8 * unit) ** 3 && far) { const r = Math.min(rnd(5, 13) * unit, Math.cbrt(ridge)), side = ux >= 0 ? 1 : -1; ridge -= r ** 3 * 1.3; const k = Math.random(); add(x0 + (x1 - x0) * k - uy * side * R * 1.02, y0 + (y1 - y0) * k + Math.abs(ux) * R * 1.02 + r * 0.5, r); }
+      }
+      wiped = [];
+      if (cleared.length) { stamp(beads, cleared, { soft: 1, erase: true }); stamp(haze, cleared, { soft: 1, erase: true }); }
       list = list.filter((d) => d.r > 1.2 * unit && d.y < H + d.r * 3 && d.x > -40 && d.x < W + 40);
       stamp(beads, gone, { soft: 1, erase: true }); stamp(beads, wipes, { soft: 1, erase: true }); stamp(beads, fresh); stamp(haze, wipes, { soft: 1, erase: true });
       // A wiped path slowly mists over again
-      hazeDebt += dt / 0.075; if (hazeDebt >= 1) { const n = Math.min(255, Math.floor(hazeDebt)); hazeDebt -= n; gl.bindFramebuffer(gl.FRAMEBUFFER, haze.fb); gl.viewport(0, 0, haze.w, haze.h); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); stampAll(n / 255); gl.disable(gl.BLEND); }
+      hazeDebt += dt / 0.12; if (hazeDebt >= 1) { const n = Math.min(255, Math.floor(hazeDebt)); hazeDebt -= n; gl.bindFramebuffer(gl.FRAMEBUFFER, haze.fb); gl.viewport(0, 0, haze.w, haze.h); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); stampAll(n / 255); gl.disable(gl.BLEND); }
     }
     const fillP = program(FULL, `#version 300 es
 precision mediump float; uniform float v; out vec4 o; void main() { o = vec4(v); }`);
     function stampAll(v) { gl.useProgram(fillP.p); gl.uniform1f(fillP.u('v'), v); gl.bindVertexArray(empty); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+
+    /* Fireworks: rockets climb from the hills and burst. Every spark follows a formula, so its tail is the same formula a moment earlier. */
+    let shells = [], nextShell = 0, party = 0, began = 0, blast = [0, 0, 0];
+    const HUES = [[1, 0.28, 0.2], [1, 0.72, 0.25], [0.35, 1, 0.45], [0.3, 0.62, 1], [0.85, 0.4, 1], [1, 0.45, 0.75], [1, 0.95, 0.85]];
+    function launch(big = false) {
+      const x = rnd(0.14, 0.86) * W, y = rnd(0.10, 0.52) * H, kind = big ? 'willow' : ['peony', 'peony', 'double', 'ring', 'willow', 'crackle', 'palm'][Math.floor(rnd(7))], hue = kind === 'willow' ? HUES[1] : HUES[Math.floor(rnd(7))], other = HUES[Math.floor(rnd(7))];
+      const reach = rnd(150, 250) * unit * (big ? 1.35 : 1), sparks = [], count = { peony: 90, double: 110, ring: 46, willow: 80, crackle: 80, palm: 22 }[kind], turn = rnd(6.28), flat = rnd(0.35, 0.9);
+      for (let i = 0; i < count; i++) {
+        let a = rnd(6.28), z = rnd(-1, 1), r = Math.sqrt(1 - z * z), vx = Math.cos(a) * r, vy = z;
+        if (kind === 'ring') { a = (i / count) * 6.283; const cx = Math.cos(a), cy = Math.sin(a) * flat; vx = cx * Math.cos(turn) - cy * Math.sin(turn); vy = cx * Math.sin(turn) + cy * Math.cos(turn); }
+        const inner = kind === 'double' && i % 3 === 0, s = reach * (inner ? 0.5 : 1) * (kind === 'ring' ? 1 : rnd(0.88, 1.06));
+        sparks.push([vx * s, vy * s, inner ? other : hue, rnd(0.8, 1.15)]);
+      }
+      shells.push({ x, y, x0: x + rnd(-60, 60) * unit, at: time + rnd(0.9, 1.3), up: 0, kind, hue, sparks, life: { willow: 3.4, palm: 2.6, ring: 1.7 }[kind] || 2.1 }); shells.at(-1).up = shells.at(-1).at - time;
+    }
+    function fire(dt) {
+      if (party && !began) began = time; if (!party) began = 0;
+      const since = time - began, busy = party * (since < 25 ? 3.2 : since > 600 ? 0.5 : 1.3 + 0.9 * Math.sin(since * 0.21));
+      if (party) for (nextShell -= dt * busy; nextShell < 0; nextShell += rnd(0.6, 1.4)) { launch(since < 1 || Math.random() < 0.12); if (shells.length > 14) break; }
+      shells = shells.filter((s) => time - s.at < s.life);
+    }
+    function sparkle() {
+      const out = []; blast = [0, 0, 0];
+      const point = (x, y, r, c, k) => out.push([x, y, r, r, c[0] * k, c[1] * k, c[2] * k]);
+      for (const s of shells) {
+        const a = time - s.at;
+        if (a < 0) { const k = 1 + a / s.up; for (let i = 0; i < 7; i++) { const q = Math.max(0, k - i * 0.018), e = 1 - (1 - q) ** 2; point(s.x0 + (s.x - s.x0) * e + Math.sin(q * 30 + i) * unit, H * 0.88 + (s.y - H * 0.88) * e, (4.2 - i * 0.4) * unit, [1, 0.75, 0.45], (1 - i / 7) * 0.9 * (1.15 - k)); } continue; }
+        const glow = Math.exp(-a * 4.5); for (let i = 0; i < 3; i++) blast[i] += s.hue[i] * glow * 1.1; if (glow > 0.02) { point(s.x, s.y, 190 * unit, s.hue, glow * 0.26); point(s.x, s.y, 60 * unit, [1, 1, 1], glow * glow * 0.9); }
+        const drag = s.kind === 'willow' ? 1.5 : 2.3, fall = (s.kind === 'willow' || s.kind === 'palm' ? 62 : 40) * unit, tail = s.kind === 'willow' ? 9 : s.kind === 'palm' ? 8 : 5, gapT = s.kind === 'willow' ? 0.075 : 0.045;
+        for (const [vx, vy, hue, long] of s.sparks) {
+          const k = a / (s.life * long * 0.92); if (k >= 1) continue;
+          const fade = (1 - k) ** 1.4 * (s.kind === 'crackle' && k > 0.45 ? (Math.random() < 0.35 ? 2.6 : 0.15) : 1), white = Math.max(0, 1 - a * 3.2);
+          for (let i = 0; i < tail; i++) { const q = a - i * gapT * (0.4 + k); if (q < 0) break; const e = 1 - Math.exp(-drag * q); point(s.x + vx * e, s.y + vy * e + fall * q * q * 0.5, (i ? 3 - i * 0.18 : 4.4) * unit * (s.kind === 'palm' ? 1.4 : 1), [hue[0] + white, hue[1] + white, hue[2] + white], fade * (i ? 0.46 * (1 - i / tail) : 1.6)); }
+        }
+      }
+      return out;
+    }
 
     function settle(dt) {
       const k = now ? 1 - Math.exp(-dt / 2.5) : 1; now ||= {};
@@ -224,11 +282,11 @@ precision mediump float; uniform float v; out vec4 o; void main() { o = vec4(v);
     const heightOf = (low) => { const k = Math.min(1, Math.max(0, (low - 0.18) / 0.27)); return 0.94 - 0.44 * k * k * (3 - 2 * k) - 0.3 * Math.max(0, (low - 0.45) / 0.55); };
     function draw() {
       const flash = flashNow(), full = (p, to, w, h) => { gl.bindFramebuffer(gl.FRAMEBUFFER, to); gl.viewport(0, 0, w, h); gl.useProgram(p.p); gl.bindVertexArray(empty); };
-      if (flash || time >= skyDue) { // the sky moves slowly, so half the frames can reuse it
-        skyDue = time + 0.03; full(skyP, sky.fb, sky.w, sky.h); const u = skyP.u, [a, b, c] = tint.colors.map(rgb);
+      if (flash || shells.length || time >= skyDue) { // the sky moves slowly, so half the frames can reuse it
+        skyDue = time + 0.03; const sparks = sparkle(); full(skyP, sky.fb, sky.w, sky.h); const u = skyP.u, [a, b, c] = tint.colors.map(rgb);
         gl.uniform2f(u('res'), sky.w, sky.h); for (const [k, v] of [['t', time], ['day', day], ['cloud', now.cloud], ['dark', now.dark], ['fog', now.fog], ['snow', now.snow * (now.fall < 3 ? 1 : 0)], ['drift', drift], ['flash', flash]]) gl.uniform1f(u(k), v);
-        gl.uniform3f(u('c1'), ...a); gl.uniform3f(u('c2'), ...b); gl.uniform3f(u('c3'), ...c); gl.uniform3f(u('bolt'), bolt.x, bolt.seed, time - bolt.at < 0.34 ? flash : 0); gl.uniform2f(u('sun'), tint.x / 100, heightOf((tint.y - 8) / 44));
-        gl.drawArrays(gl.TRIANGLES, 0, 3); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, sky.tex); gl.generateMipmap(gl.TEXTURE_2D);
+        gl.uniform3f(u('c1'), ...a); gl.uniform3f(u('c2'), ...b); gl.uniform3f(u('c3'), ...c); gl.uniform3f(u('bolt'), bolt.x, bolt.seed, time - bolt.at < 0.34 ? flash : 0); gl.uniform2f(u('sun'), tint.x / 100, heightOf((tint.y - 8) / 44)); gl.uniform4f(u('moonAt'), moon.x / 100, heightOf((moon.y - 8) / 44), moon.angle * Math.PI / 180, moon.up ? 1 : 0); gl.uniform1f(u('gap'), gapNow); gl.uniform3f(u('blast'), ...blast);
+        gl.drawArrays(gl.TRIANGLES, 0, 3); stamp(sky, sparks, { p: fireP }); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, sky.tex); gl.generateMipmap(gl.TEXTURE_2D);
       }
       gl.bindFramebuffer(gl.FRAMEBUFFER, drops.fb); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); stamp(drops, list.map(quad));
       full(glassP, null, W, H); const u = glassP.u;
@@ -238,17 +296,22 @@ precision mediump float; uniform float v; out vec4 o; void main() { o = vec4(v);
       gl.uniform2f(u('res'), W, H); gl.uniform4f(u('card'), ...card); for (const [k, v] of [['t', time % 3600], ['unit', unit], ['day', day], ['rain', now.rain], ['snow', now.snow], ['fall', now.fall], ['mist', now.mist * Math.min(1, amount * 2)], ['frost', now.frost], ['slant', now.slant], ['pile', pile], ['flash', flash]]) gl.uniform1f(u(k), v);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
-    const step = (dt) => { settle(dt); water(dt); };
+    const step = (dt) => { settle(dt); fire(dt); water(dt); };
     return {
       width: W, height: H, unit,
       // sky: Home Assistant's word for the weather. tint: skyAt()'s colors. water: how much of it stays on the glass, 0 to 1.
-      set({ sky: s, tint: c, wind: w = 0, water: a = 0.6 }) { want = lookOf(s); tint = c; wind = w; amount = a; if (!now) { day = c.sun ? 1 : 0; settle(0); } },
+      // moon: moonAt()'s answer. meteors: how many an hour in tonight's shower. fireworks: 0 or 1.
+      set({ sky: s, tint: c, wind: w = 0, water: a = 0.6, moon: m, meteors = 0, fireworks = 0 }) { want = lookOf(s); if (fireworks) want = { ...want, cloud: Math.min(want.cloud, 0.7), dark: Math.min(want.dark, 0.4), mist: Math.min(want.mist, 0.55), fog: want.fog * 0.3, bolt: 0 }; party = fireworks; if (m) moon = m; gapNow = meteors ? Math.max(1.6, 220 / meteors) : 17; tint = c; wind = w; amount = a; if (!now) { day = c.sun ? 1 : 0; settle(0); } },
       say(source, box) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, words); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source); card = box || [0, 0, 0, 0]; },
       // Starts with a pane that has been in this weather for a while.
       age(seconds) { stampHaze(); for (let i = 0; i < seconds * 20; i++) step(0.05); if (want.snow > 0.3 && want.fall < 3) pile = Math.max(pile, 0.6); },
       frame(dt) { if (gl.isContextLost()) return false; step(Math.min(0.05, dt)); draw(); return true; },
+      // A finger on the glass, from one point to the next. It clears the mist and the frost and pushes the water along.
+      wipe(x0, y0, x1, y1) { wiped.push([x0, y0, x1, y1]); },
+      // Is there anything on the glass to wipe away?
+      get wet() { return !!now && (now.mist > 0.05 || now.drops > 0.02 || now.frost > 0.05); },
       strike() { bolt.next = 0; },
-      drops: () => list.length,
+      drops: () => list.length, shells: () => shells.length,
       end() { gl.getExtension('WEBGL_lose_context')?.loseContext(); },
     };
     function stampHaze() { gl.bindFramebuffer(gl.FRAMEBUFFER, haze.fb); gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT); }

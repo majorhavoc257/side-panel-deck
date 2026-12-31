@@ -80,7 +80,7 @@ function clean(c) {
       skin: PLUGIN_SKIN.test(k.skin) ? k.skin : pick(k.skin, SKINS, LOOK.skin), desk: pick(k.desk, DESKS, LOOK.desk), blur: int(k.blur, 10, 100, LOOK.blur), shade: int(k.shade, 0, 90, LOOK.shade), frost: int(k.frost, 0, 40, LOOK.frost),
       round: int(k.round, 0, 60, LOOK.round), glow: int(k.glow, 0, 150, LOOK.glow), albumTint: k.albumTint !== false, clock24: k.clock24 === true, findCovers: k.findCovers !== false, lyrics: k.lyrics !== false, queue: k.queue !== false,
     },
-    saver: { after: int(saver.after, 0, 240, SAVER.after), style: pick(saver.style, ['cover', 'clock', 'visualizer', 'weather'], SAVER.style), water: int(saver.water, 0, 100, SAVER.water), forecast: saver.forecast !== false, seconds: saver.seconds !== false },
+    saver: { after: int(saver.after, 0, 240, SAVER.after), style: pick(saver.style, ['cover', 'clock', 'visualizer', 'weather'], SAVER.style), water: int(saver.water, 0, 100, SAVER.water), forecast: saver.forecast !== false, seconds: saver.seconds !== false, events: saver.events !== false },
     sounds: { taps: sounds.taps === true, volume: int(sounds.volume, 0, 100, SOUNDS.volume) },
     board: { dir: typeof board.dir === 'string' ? board.dir : '', starters: board.starters !== false, discord: board.discord !== false, level: int(board.level, 0, 100, BOARD.level), call: int(board.call, 0, 100, BOARD.call) },
     update: { repo: typeof c.update?.repo === 'string' ? c.update.repo.trim() : UPDATE.repo, auto: c.update?.auto !== false },

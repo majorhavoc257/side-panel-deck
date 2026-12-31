@@ -13,16 +13,19 @@ const saverGlass = (() => {
     }
     return pictures.get(name);
   }
-  const daylight = () => (trial === 'clear-night' ? new Date(new Date().setHours(23, 30)) : trial === 'sunny' && !skyAt(new Date()).sun ? new Date(new Date().setHours(10, 0)) : new Date());
+  let shift = 0; // New Year's Eve can be tried out early, on a clock that is ahead
+  const clockNow = () => new Date(Date.now() + shift);
+  const daylight = () => (['clear-night', 'meteors'].includes(trial) ? new Date(new Date().setHours(23, 30)) : trial === 'sunny' && !skyAt(new Date()).sun ? new Date(new Date().setHours(10, 0)) : clockNow());
 
   function words() {
     if (!glass) return;
-    const w = status.weather, m = status.media?.playing ? status.media : null, tint = skyAt(daylight()), now = trial || w?.sky || (tint.sun ? 'sunny' : 'clear-night');
+    const w = status.weather, m = status.media?.playing ? status.media : null, at = daylight(), tint = skyAt(at), events = config.saver.events || ['meteors', 'newyear'].includes(trial), party = events && SkyEvents.newYear(clockNow()), rain = trial === 'meteors' ? { name: 'Perseids', rate: 110, peak: true } : events && !trial && !tint.sun ? SkyEvents.shower(at) : null;
+    const moon = events ? SkyEvents.moonAt(at) : { x: tint.x, y: tint.y, angle: 160, up: true }, now = (trial === 'meteors' ? 'clear-night' : trial === 'newyear' ? '' : trial) || w?.sky || (tint.sun ? 'sunny' : 'clear-night');
     const real = now === 'sunny' && !tint.sun ? 'clear-night' : now === 'clear-night' && tint.sun ? 'sunny' : now; // the look follows the sun, not the wording
-    glass.set({ sky: real, tint, wind: WeatherGlass.windShare(w?.wind, w?.windUnit), water: config.saver.water / 100 });
+    glass.set({ sky: real, tint, wind: WeatherGlass.windShare(w?.wind, w?.windUnit), water: config.saver.water / 100, moon: trial === 'clear-night' ? { ...moon, up: true, x: 42, y: 12 } : moon, meteors: rain ? rain.rate : 0, fireworks: party && !party.left ? 1 : 0 });
     const today = w?.daily?.[0], hours = config.saver.forecast && w ? (w.hourly.length ? w.hourly.filter((f) => Date.parse(f.at) > Date.now() - 1800000).filter((_f, i) => i % 2 === 0) : w.daily).slice(0, 6) : [];
     const model = {
-      time: clockText(undefined, undefined, config.saver.seconds), day: new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }), line: w || trial ? [w && degrees(w.temp), sky(real)[1]].filter(Boolean).join('  ') : '',
+      time: party && party.left && party.left <= 10 ? String(party.left) : clockText(undefined, undefined, config.saver.seconds, clockNow()), day: clockNow().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }), event: party ? '' : rain ? `${rain.name} meteor shower${rain.peak ? ' peaks' : ''} tonight` : !tint.sun && events && ['sunny', 'clear-night', 'partlycloudy'].includes(real) ? SkyEvents.moonName(moon.angle) : '', party: party && !party.left ? `Happy New Year ${party.year}` : '', line: w || trial ? [w && degrees(w.temp), sky(real)[1]].filter(Boolean).join('  ') : '',
       range: today && today.low !== null ? `High ${degrees(today.temp)}   Low ${degrees(today.low)}` : '', song: m ? [m.title, (m.artist || '').split(' — ')[0]].filter(Boolean).join('  ·  ') : '',
       hours: hours.map((f) => ({ name: w.hourly.length ? new Date(f.at).toLocaleTimeString([], { hour: 'numeric', hourCycle: config.look.clock24 ? 'h23' : 'h12' }) : new Date(f.at).toLocaleDateString([], { weekday: 'short' }), icon: sky(f.sky)[0], rain: f.rain >= 20 ? `${Math.round(f.rain)}%` : '', temp: degrees(f.temp) })),
     };
@@ -34,6 +37,7 @@ const saverGlass = (() => {
     const write = (text, x, y, size, { weight = 400, alpha = 0.92, color = '255,255,255', wide = W - 80 * u } = {}) => { g.font = `${weight} ${size * u}px ${FONT}`; g.fillStyle = `rgba(${color},${alpha})`; g.fillText(text, x, y, wide); };
     // With seconds, every digit keeps its own place, so the clock doesn't shake as they change.
     const clock = (text, y) => {
+      if (text.length < 3) { write(text, W / 2, y + 60 * u, 340, { alpha: 1 }); return; } // the last ten seconds of the year
       if (!config.saver.seconds) { write(text, W / 2, y, 216, { alpha: 1 }); return; }
       const size = 162; g.font = `400 ${size * u}px ${FONT}`;
       const digit = Math.max(...[...'0123456789'].map((d) => g.measureText(d).width)), widths = [...text].map((c) => (/\d/.test(c) ? digit : g.measureText(c).width * 1.1)), all = widths.reduce((a, b) => a + b, 0), k = Math.min(1, (W - 64 * u) / all);
@@ -41,7 +45,7 @@ const saverGlass = (() => {
     };
     g.textAlign = 'center'; g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 26 * u;
     const top = H * 0.17;
-    write(model.day, W / 2, top, 34); clock(model.time, top + 196 * u); write(model.line, W / 2, top + 278 * u, 50); write(model.range, W / 2, top + 330 * u, 29, { alpha: 0.86 });
+    const counting = model.time.length < 3; if (!counting) write(model.day, W / 2, top, 34); clock(model.time, top + 196 * u); if (counting) { /* only the number */ } else if (model.party) write(model.party, W / 2, top + 284 * u, 58, { alpha: 1 }); else { write(model.line, W / 2, top + 278 * u, 50); write(model.range, W / 2, top + 330 * u, 29, { alpha: 0.86 }); write(model.event, W / 2, top + (model.range ? 376 : 330) * u, 29, { alpha: 0.86 }); }
     let box = null;
     if (model.hours.length) {
       const bw = W - 84 * u, bh = 236 * u, x0 = 42 * u, y0 = H - bh - 112 * u, step = (bw - 28 * u) / model.hours.length; box = [x0, y0, bw, bh]; g.shadowBlur = 12 * u;
@@ -69,7 +73,7 @@ const saverGlass = (() => {
     if (motion() !== 'off') ticking = requestAnimationFrame(tick);
   }
   function start(canvas, kind = '', size = devicePixelRatio) {
-    stop(); trial = kind; shown = '';
+    stop(); trial = kind; shown = ''; if (kind !== 'newyear') shift = 0; else if (!shift) { const eve = new Date(); eve.setMonth(11, 31); eve.setHours(23, 59, 46, 0); shift = eve - Date.now(); }
     canvas.width = Math.round(canvas.clientWidth * size); canvas.height = Math.round(canvas.clientHeight * size);
     try { glass = WeatherGlass.create(canvas); } catch (e) { console.warn('The weather screensaver could not be drawn:', e.message); }
     if (!glass) { broken = true; return false; }
@@ -79,5 +83,6 @@ const saverGlass = (() => {
     return true;
   }
   function stop() { cancelAnimationFrame(ticking); ticking = 0; glass?.end(); glass = null; }
-  return { start, stop, paint: words, on: () => !!glass, retry: () => { broken = false; }, get broken() { return broken; } };
+  const wipe = (...points) => { const k = glass.width / innerWidth; glass.wipe(...points.map((n) => n * k)); };
+  return { wipe, wet: () => !!glass?.wet, party: () => !!glass && !!SkyEvents.newYear(clockNow()), rest: () => { shift = 0; }, start, stop, paint: words, on: () => !!glass, retry: () => { broken = false; }, get broken() { return broken; } };
 })();

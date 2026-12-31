@@ -9,9 +9,9 @@ const sky = (c) => SKY[c] || ['cloud', c ? c.replace(/-/g, ' ') : ''];
 const degrees = (v) => (v === null || v === undefined ? '–' : `${Math.round(v)}°`);
 
 function put(el, value) { if (el && el.textContent !== value) el.textContent = value; }
-function clockText(zone, h24 = config.look.clock24, seconds = false) {
+function clockText(zone, h24 = config.look.clock24, seconds = false, at = new Date()) {
   const o = { hour: h24 ? '2-digit' : 'numeric', minute: '2-digit', ...(seconds ? { second: '2-digit' } : {}), hourCycle: h24 ? 'h23' : 'h12', ...(zone ? { timeZone: zone } : {}) };
-  try { return new Date().toLocaleTimeString([], o).replace(/\s?[AP]M$/i, ''); } catch { return '--:--'; } // a zone this PC does not know
+  try { return at.toLocaleTimeString([], o).replace(/\s?[AP]M$/i, ''); } catch { return '--:--'; } // a zone this PC does not know
 }
 const minutesText = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)), hrs = Math.floor(s / 3600), p = (n) => String(n).padStart(2, '0'); return hrs ? `${hrs}:${p(Math.floor((s % 3600) / 60))}:${p(s % 60)}` : `${Math.floor(s / 60)}:${p(s % 60)}`; };
 const songText = (s) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`;
