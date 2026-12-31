@@ -96,7 +96,10 @@ function buildCockpit(page, status) {
     el.setPointerCapture(e.pointerId);
     if (!h) return;
     if (h.hold) {
-      if (h.do === 'lever') { const v = leverAt(h, p); if (v !== h.stops[Boards.nearest(h.stops.map((s) => s[1]), S()(h.name))][1]) hold(t, p, () => send({ do: 'set', name: h.name, value: v })); } else hold(t, p, () => act(h));
+      if (h.do === 'lever') { const v = leverAt(h, p); if (v !== h.stops[Boards.nearest(h.stops.map((s) => s[1]), S()(h.name))][1]) hold(t, p, () => send({ do: 'set', name: h.name, value: v })); } else if (h.do === 'select') { // a covered switch moves to the side that was held; at the end of its travel it goes back
+        const at = Boards.nearest(h.values, S()(h.name)), v = choose(h, p) ?? h.values[at ? at - 1 : 1];
+        hold(t, p, () => send({ do: 'set', name: h.name, value: v }));
+      } else hold(t, p, () => act(h));
     } else if (h.momentary) { t.down = true; flash(h); send({ do: 'down', name: h.name }); }
     else if (h.do === 'spring') { t.down = true; flash(h); send({ do: 'set', name: h.name, value: h.value }); }
     else if (h.do === 'dial') t.start = S()(h.name);
