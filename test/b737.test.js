@@ -153,3 +153,15 @@ test('every 737 board has a gap to split it at, and no control hides another', (
     });
   }
 });
+
+test('in a normal flight every cover is shut and the gauges read in their own units', () => {
+  const flight = { ELEC_BatSelector: 1, ELEC_IDGDisconnectSw_0: 1, ELEC_IDGDisconnectSw_1: 1, ELEC_StandbyPowerSelector: 2, ELEC_BusTransSw_AUTO: 1, FCTL_FltControl_Sw_0: 2, FCTL_FltControl_Sw_1: 2, FCTL_Spoiler_Sw_0: 1, FCTL_Spoiler_Sw_1: 1, OXY_SwNormal: 1, LTS_EmerExitSelector: 1, MAIN_NoseWheelSteeringSwNORM: 1, TRIM_StabTrimMainElecSw_NORMAL: 1, TRIM_StabTrimAutoPilotSw_NORMAL: 1, AIR_CabinAltNeedle: 434, AIR_CabinVSNeedle: -17, AIR_TemperatureNeedle: 86 };
+  const draw = (values) => ['o1', 'o2', 'o3', 'fwd', 'ped'].map((sub) => B737.board(sub, 0, { tabs: [], version: '1' }).live.map((f) => f(Object.assign((n) => values[n] ?? 0, { text: () => '', ready: true, test: false, cdu: null }))).join(''));
+  const covers = (s) => (s.match(/class="open"/g) || []).length;
+  assert.strictEqual(covers(draw(flight).join('')), 0);
+  assert.strictEqual(covers(draw({ ...flight, ELEC_BatSelector: 0, GPWS_FlapInhibitSw_NORM: 1 }).join('')), 2);
+  const angle = (values, at) => Number(draw(values)[1].match(new RegExp(`data-at="${at} ([-0-9.]+)"`))[1]);
+  assert.ok(angle(flight, '138 129') !== undefined);
+  assert.ok(Math.abs(angle(flight, '84 88') - (-135 + 252 * 0.3)) < 1, '86 °F is 30 °C');
+  assert.ok(Math.abs(angle(flight, '140 322') - 270) < 14, 'a cabin that hardly sinks sits by 0');
+});
