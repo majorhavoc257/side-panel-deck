@@ -96,7 +96,7 @@ test('switches move the way PMDG wants it, and correct themselves', async () => 
   const n = plane.sent.length; await set('MCP_ATArmSw', 1); await set('MCP_ATArmSw', 1); assert.strictEqual(plane.sent.length, n + 1);
   await assert.rejects(set('ICE_WingAntiIceSw', 1), /did not move/); assert.ok(link.report().missed.ICE_WingAntiIceSw);
   await assert.rejects(set('XPDR_ModeSel', 0), /in the cockpit/); await assert.rejects(set('MAIN_GearLever', 1), /OFF/);
-  await assert.rejects(link.act({ do: 'press', name: 'OH_CVR_ERASE' }), /Unknown/); await assert.rejects(set('nope', 1), /Unknown/);
+  await assert.rejects(link.act({ do: 'press', name: 'OH_NO_SUCH_BUTTON' }), /Unknown/); await assert.rejects(set('nope', 1), /Unknown/);
   link.detach();
 });
 
@@ -140,4 +140,16 @@ test('the 737 checklists tick themselves from the aircraft', () => {
   const S = B737.reader({ ready: true, values: { FLAPS: 5, MAIN_annunLE_FLAPS_EXT: 1, XPDR_ModeSel: 4 } }, false, null, new Set(['3:1']));
   const at = B737.CHECKLISTS.findIndex(([n]) => n === 'Before takeoff'); assert.strictEqual(at, 3);
   assert.deepStrictEqual(B737.checked(3, S).slice(0, 4), ['auto', 'hand', 'auto', '']);
+});
+
+test('every 737 board has a gap to split it at, and no control hides another', () => {
+  for (const [sub] of B737.SUBS) {
+    const { hits } = B737.board(sub, 0, { tabs: [], version: '1', list: 0 });
+    assert.ok(Array.from({ length: 201 }, (_, i) => 850 + i).some((y) => !hits.some((h) => h.y < y && h.y + h.h > y)), `${sub} has no gap between 850 and 1050`);
+    hits.forEach((h, i) => {
+      let free = 0;
+      for (let a = 0.5; a < 12; a++) for (let b = 0.5; b < 12; b++) { const x = h.x + (h.w * a) / 12, y = h.y + (h.h * b) / 12; if (!hits.slice(i + 1).some((o) => x > o.x && x < o.x + o.w && y > o.y && y < o.y + o.h)) free++; }
+      assert.ok(free > 72, `${sub}: ${h.name || h.do} is ${Math.round((1 - free / 144) * 100)}% covered`);
+    });
+  }
 });

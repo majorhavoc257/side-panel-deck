@@ -486,7 +486,7 @@
     const tabs = extra.tabs || [], w = 632 / Math.max(1, tabs.length);
     tabs.forEach(({ id, name, icon, on }, i) => {
       const x = 8 + w * (i + 0.5), c = on ? C.leg : C.dim, z = Math.min(25, (w - 58) / (Math.max(1, name.length) * 0.62)), half = (name.length * z * 0.56 + 44) / 2;
-      const s = `<g transform="translate(${x - half} 1850) scale(1.5)" fill="none" stroke="${c}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${icon}</g><text x="${x - half + 44}" y="1876" font-size="${z}" fill="${c}" style="text-anchor:start">${esc(name.toUpperCase())}</text>`;
+      const s = tabs.length > 4 ? `<g transform="translate(${x - 17} 1838) scale(1.4)" fill="none" stroke="${c}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${icon}</g><text x="${x}" y="1897" font-size="${Math.min(17, (w - 8) / (name.length * 0.66)).toFixed(1)}" fill="${c}">${esc(name.toUpperCase())}</text>` : `<g transform="translate(${x - half} 1850) scale(1.5)" fill="none" stroke="${c}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${icon}</g><text x="${x - half + 44}" y="1876" font-size="${z}" fill="${c}" style="text-anchor:start">${esc(name.toUpperCase())}</text>`;
       if (on) bright.push(s); else add(s);
       hit(8 + w * i, 1822, w, 98, { do: 'page', page: id });
     });
