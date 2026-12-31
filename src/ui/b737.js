@@ -116,7 +116,7 @@
       const turn = across ? `rotate(-90 ${x} ${y})` : '', l = x - w / 2, t = y - h / 2;
       add(`<g transform="${turn}"><rect x="${l - 3}" y="${t - 3}" width="${w + 6}" height="${h + 6}" rx="6" fill="${C.shade}"/><rect x="${l - 1}" y="${t - 1}" width="${w + 2}" height="${h + 2}" rx="5" fill="${mix('#363c41', '#0a0b0c', n)}"/></g>${nut(x, y, 12, false)}`);
       const lid = (hh, open) => `<path d="M${l + 1} ${t + 8}q0-7 7-7h${w - 16}q7 0 7 7V${t + hh - 7}q0 7-7 7H${l + 8}q-7 0-7-7z" fill="${b}" stroke="${c}" stroke-width="1.6"/><path d="M${l + 5} ${t + 14}H${l + w * 0.36}V${t + hh - 9}H${l + 7}q-2 0-2-3z" fill="${a}" opacity="${red ? 0.75 : 0.55}"/><path d="M${l + w * 0.24} ${t + 1.5}a${w * 0.26} ${w * 0.24} 0 0 0 ${w * 0.52} 0z" fill="${C.shade}"/><path d="M${l + 3} ${t + hh - 9}h${w - 6}" stroke="${open ? c : a}" stroke-width="2" opacity=".8"/>`;
-      dyn((S) => { const v = values[nearest(values, S(name))], open = v !== shut, d = lean(values, v); return `${open ? `${bat(x, y + (across ? 0 : 8), 11, across ? d : 0, across ? 0 : d)}<g transform="${turn}">${lid(h * 0.3, true)}</g>` : `<g transform="${turn}">${lid(h, false)}</g>`}`; });
+      dyn((S) => { const v = values[nearest(values, S(name))], open = v !== shut, d = lean(values, v); return `${open ? `${bat(x, y + (across ? 0 : 8), 11, across ? d : 0, across ? 0 : d)}<g class="open" transform="${turn}">${lid(h * 0.3, true)}</g>` : `<g transform="${turn}">${lid(h, false)}</g>`}`; });
       const [hw, hh] = across ? [h + 12, wide] : [wide, h + 12];
       hit(x - hw / 2, y - hh / 2, hw, hh, { do: 'select', name, values, axis: across ? 'x' : 'y', mid: across ? x : y, hold: true });
     }
@@ -176,10 +176,10 @@
       if (ghost) add(`<text x="${x}" y="${y + h / 2 + z * 0.5}" font-size="${z}" fill="#17171a" class="seg">${ghost}</text>`);
       dyn((S) => { const s = read(S); return s ? glow(color, `<text x="${x}" y="${y + h / 2 + z * 0.5}" font-size="${z}" fill="${color}" class="seg">${esc(s)}</text>`) : ''; });
     }
-    // Round gauge. marks: [label, value], from: first angle, sweep: degrees for the whole scale. pos turns a value into 0..1.
+    // Round gauge. marks: [label, value], from: first angle, sweep: degrees for the whole scale. pos turns a mark into 0..1, of turns what the aircraft says into the units of the marks.
     // band: [from, to, color] arcs. inner: the scale sits this far in. bare: no case, for a second scale inside another.
     const dial = (x, y, r) => add(`<circle cx="${x}" cy="${y + 2}" r="${r + 7}" fill="${C.shade}"/><circle cx="${x}" cy="${y}" r="${r + 5}" fill="${mix('#59626a', '#17191b', n)}"/><circle cx="${x}" cy="${y}" r="${r}" fill="${C.gauge}" stroke="#000" stroke-width="1.5"/>`);
-    function gauge(x, y, r, name, marks, { from = -135, sweep = 270, lo = marks[0][1], hi = marks.at(-1)[1], title, at = [0, 0.42], z = 14, tz, needles = [name], hands, minor = 0, pos, band = [], bare = false, out = 0.68, letters } = {}) {
+    function gauge(x, y, r, name, marks, { from = -135, sweep = 270, lo = marks[0][1], hi = marks.at(-1)[1], title, at = [0, 0.42], z = 14, tz, needles = [name], hands, minor = 0, pos, of = (v) => v, band = [], bare = false, out = 0.68, letters } = {}) {
       const part = pos || ((v) => (v - lo) / (hi - lo)), ang = (v) => from + sweep * Math.min(1, Math.max(0, part(v)));
       if (!bare) dial(x, y, r);
       const P = (a, R) => `${f1(x + Math.sin(a * DEG) * R)} ${f1(y - Math.cos(a * DEG) * R)}`;
@@ -187,7 +187,7 @@
       const tick = (a, len, w) => ln(`M${P(a, r - 3)}L${P(a, r - 3 - len)}`, w);
       marks.forEach(([t, v], i) => { const a = ang(v); tick(a, r * 0.15, 2.4); if (t !== '') T(f1(x + Math.sin(a * DEG) * r * out), f1(y - Math.cos(a * DEG) * r * out + z * 0.36), t, z); if (minor && marks[i + 1]) for (let k = 1; k < minor; k++) tick(a + ((ang(marks[i + 1][1]) - a) * k) / minor, r * 0.09, 1.4); });
       if (title) title.split('|').forEach((t, i) => T(f1(x + r * at[0]), f1(y + r * at[1] + i * (tz || r * 0.2) * 1.05), t, tz || Math.max(9.5, r * 0.18)));
-      dyn((S) => needles.map((k, i) => { const L = hands ? hands[i] : 0.86, a = ang(S(k)), b = L < 0.6 ? 0.15 : 0.09; return `<g class="mv" data-at="${x} ${y} ${a.toFixed(1)}" transform="translate(${x} ${y}) rotate(${a.toFixed(1)})"><path d="M${f1(-r * 0.045)} 0L${f1(-r * b)} ${f1(-r * L * 0.62)}L0 ${f1(-r * L)}L${f1(r * b)} ${f1(-r * L * 0.62)}L${f1(r * 0.045)} 0z" fill="${C.white}"/>${letters ? `<text transform="translate(0 ${f1(-r * L * 0.44)})" font-size="${f1(r * 0.2)}" fill="#111">${letters[i]}</text>` : ''}</g>`; }).join('') + `<circle cx="${x}" cy="${y}" r="${f1(r * 0.13)}" fill="#1c1e20" stroke="#000"/><path d="M${f1(x - r * 0.62)} ${f1(y - r * 0.62)}A${f1(r * 0.88)} ${f1(r * 0.88)} 0 0 1 ${f1(x + r * 0.3)} ${f1(y - r * 0.82)}" stroke="#fff" stroke-width="${f1(r * 0.05)}" opacity="${0.1 - 0.07 * n}" fill="none"/>`);
+      dyn((S) => needles.map((k, i) => { const L = hands ? hands[i] : 0.86, a = ang(of(S(k))), b = L < 0.6 ? 0.15 : 0.09; return `<g class="mv" data-at="${x} ${y} ${a.toFixed(1)}" transform="translate(${x} ${y}) rotate(${a.toFixed(1)})"><path d="M${f1(-r * 0.045)} 0L${f1(-r * b)} ${f1(-r * L * 0.62)}L0 ${f1(-r * L)}L${f1(r * b)} ${f1(-r * L * 0.62)}L${f1(r * 0.045)} 0z" fill="${C.white}"/>${letters ? `<text transform="translate(0 ${f1(-r * L * 0.44)})" font-size="${f1(r * 0.2)}" fill="#111">${letters[i]}</text>` : ''}</g>`; }).join('') + `<circle cx="${x}" cy="${y}" r="${f1(r * 0.13)}" fill="#1c1e20" stroke="#000"/><path d="M${f1(x - r * 0.62)} ${f1(y - r * 0.62)}A${f1(r * 0.88)} ${f1(r * 0.88)} 0 0 1 ${f1(x + r * 0.3)} ${f1(y - r * 0.82)}" stroke="#fff" stroke-width="${f1(r * 0.05)}" opacity="${0.1 - 0.07 * n}" fill="none"/>`);
     }
     // Draws one panel at its own place on the page: everything made inside fn moves along.
     function block(ox, oy, fn) {
@@ -262,6 +262,7 @@
       },
 
       // The left side of the forward overhead: two columns of panels, then the light and engine start strips below them.
+      // PMDG's own notes have some of these backwards. Seen in a normal flight: the drives read 1, and the recorder, the three inhibits and the trim override read 0.
       o1() {
         block(6, 6, () => {
           panel(0, 502, '', 0, 352);
@@ -314,7 +315,7 @@
         block(362, 544, () => { // drives and standby power
           panel(0, 332, '', 0, 352); T(70, 31, '1', 16); T(282, 31, '2', 16); lamp(70, 54, 70, 32, 'DRIVE', C.amber, 'ELEC_annunDRIVE_0'); lamp(282, 54, 70, 32, 'DRIVE', C.amber, 'ELEC_annunDRIVE_1'); lamp(176, 42, 92, 34, 'STANDBY|PWR OFF', C.amber, 'ELEC_annunSTANDBY_POWER_OFF');
           T(176, 87, 'STANDBY POWER', 15.5); guard(176, 122, 'ELEC_StandbyPowerSelector', [0, 1, 2], 2, { across: true, h: 118, w: 44 }); T(114, 169, 'BAT', 14); T(176, 169, 'OFF', 14); T(240, 169, 'AUTO', 14);
-          T(58, 130, 'DISCONNECT', 12.5); T(294, 130, 'DISCONNECT', 12.5); guard(62, 220, 'ELEC_IDGDisconnectSw_0', [0, 1], 0, { red: true, h: 142, w: 48 }); guard(290, 220, 'ELEC_IDGDisconnectSw_1', [0, 1], 0, { red: true, h: 142, w: 48 }); add(screw(176, 306));
+          T(58, 130, 'DISCONNECT', 12.5); T(294, 130, 'DISCONNECT', 12.5); guard(62, 220, 'ELEC_IDGDisconnectSw_0', [1, 0], 1, { red: true, h: 142, w: 48 }); guard(290, 220, 'ELEC_IDGDisconnectSw_1', [1, 0], 1, { red: true, h: 142, w: 48 }); add(screw(176, 306));
         });
         block(362, 884, () => { // ground power, buses, generators, APU
           panel(0, 554, '', 0, 352); lamp(176, 26, 92, 32, 'GRD POWER|AVAILABLE', C.blue, 'ELEC_annunGRD_POWER_AVAILABLE');
@@ -365,7 +366,7 @@
           [0, 1].forEach((i) => { const x = i ? 296 : 220; sw(x, 186, `ICE_EngAntiIceSw_${i}`, [0, 1], { wide: 70 }); T(x, 236, i + 1, 14); }); T(258, 176, 'OFF', 13); T(258, 212, 'ON', 13);
         });
         block(362, 6, () => { // temperature
-          panel(0, 426, '', 0, 352); gauge(84, 88, 62, 'AIR_TemperatureNeedle', [['0', 0], ['20', 20], ['40', 40], ['60', 60], ['80', 80], ['100', 100]], { from: -135, sweep: 252, z: 12, minor: 4, title: 'TEMP', at: [0, -0.24], tz: 12 }); T(74, 134, '°C', 10);
+          panel(0, 426, '', 0, 352); gauge(84, 88, 62, 'AIR_TemperatureNeedle', [['0', 0], ['20', 20], ['40', 40], ['60', 60], ['80', 80], ['100', 100]], { from: -135, sweep: 252, z: 12, minor: 4, of: (v) => (v - 32) / 1.8, title: 'TEMP', at: [0, -0.24], tz: 12 }); T(74, 134, '°C', 10);
           T(204, 28, 'AIR TEMP', 13); T(312, 28, 'PASS|CAB', 13); Vert(176, 56, 'SUPPLY', 11.5, 13.5); Vert(190, 70, 'DUCT', 11.5, 13.5); Vert(338, 108, 'PACK', 11.5, 13.5);
           rotary(262, 112, 26, 'AIR_TempSourceSelector', [['CONT|CAB', -140, 0], ['FWD', -92, 1], ['AFT', -48, 2], ['FWD', -10, 3], ['AFT', 34, 4], ['R', 92, 5], ['L', 138, 6]], { R: 58, z: 11.5, low: 44 }); ln('M212 164l-6-6q-22-46 6-92l6 5M252 60v-7q24-7 46 10l-4 7M318 104l8-1q3 32-14 56l-7-4', 2);
           T(150, 210, 'TRIM AIR', 14); sw(150, 242, 'AIR_TrimAirSwitch', [0, 1], { wide: 100 }); T(184, 232, 'OFF', 13); T(184, 270, 'ON', 13);
@@ -375,9 +376,9 @@
           panel(0, 436, '', 0, 352); plate(266, 6, 80, 424, { screws: false }); T(306, 44, 'ALT|HORN|CUTOUT', 13); dot(306, 106, push('OH_CAB_ALT_HORN_CUTOUT_BUTTON'), { w: 76, h: 70 });
           add(`<path d="M52 10H224L258 44V214L224 248H52L18 214V44z" fill="${C.plateB}" stroke="${C.edge}" stroke-width="1.4"/>${[[60, 20], [216, 20], [248, 54], [248, 204], [216, 238], [60, 238], [28, 204], [28, 54]].map(([a, b], i) => screw(a, b, i * 25)).join('')}`);
           const r = 106; dial(138, 129, r); gauge(138, 129, r, 'AIR_CabinDPNeedle', [['0', 0], ['1', 1], ['2', 2], ['3', 3], ['4', 4], ['5', 5], ['6', 6], ['7', 7], ['8', 8], ['9', 9], ['10', 10]], { from: 0, sweep: 330, z: 12.5, minor: 5, bare: true, out: 0.76, band: [[8.65, 9.1, '#e0701f'], [9.1, 9.25, '#d3241c']], hands: [0.62] });
-          gauge(138, 129, 62, 'AIR_CabinAltNeedle', [['', 0], ['5', 5], ['10', 10], ['15', 15], ['20', 20], ['25', 25], ['30', 30], ['35', 35], ['40', 40], ['50', 50]], { from: 0, sweep: 320, z: 9, bare: true, out: 0.7, hands: [0.46], pos: (v) => { const k = v > 60 ? v / 1000 : v, a = [[0, 0], [5, 72], [10, 124], [15, 163], [20, 197], [25, 226], [30, 252], [35, 274], [40, 293], [50, 320]]; for (let i = 1; i < a.length; i++) if (k <= a[i][0]) return (a[i - 1][1] + ((k - a[i - 1][0]) * (a[i][1] - a[i - 1][1])) / (a[i][0] - a[i - 1][0])) / 320; return 1; } });
+          gauge(138, 129, 62, 'AIR_CabinAltNeedle', [['', 0], ['5', 5], ['10', 10], ['15', 15], ['20', 20], ['25', 25], ['30', 30], ['35', 35], ['40', 40], ['50', 50]], { from: 0, sweep: 320, z: 9, bare: true, out: 0.7, hands: [0.46], of: (v) => v / 1000, pos: (v) => { const k = v, a = [[0, 0], [5, 72], [10, 124], [15, 163], [20, 197], [25, 226], [30, 252], [35, 274], [40, 293], [50, 320]]; for (let i = 1; i < a.length; i++) if (k <= a[i][0]) return (a[i - 1][1] + ((k - a[i - 1][0]) * (a[i][1] - a[i - 1][1])) / (a[i][0] - a[i - 1][0])) / 320; return 1; } });
           T(138, 105, 'CABIN|ALT', 10.5); T(138, 160, 'X 1000 FEET', 7.5); T(117, 47, 'PSI', 8.5); T(103, 36, 'DIFF PRESS', 7.5);
-          gauge(140, 322, 63, 'AIR_CabinVSNeedle', [['4', -4], ['3', -3], ['2', -2], ['1', -1], ['.5', -0.5], ['0', 0], ['.5', 0.5], ['1', 1], ['2', 2], ['3', 3], ['4', 4]], { from: 96, sweep: 348, z: 12, out: 0.74, pos: (v) => { const k = Math.abs(v) > 6 ? v / 1000 : v; return 0.5 + (Math.sign(k) * Math.pow(Math.min(4, Math.abs(k)) / 4, 0.55)) / 2; } });
+          gauge(140, 322, 63, 'AIR_CabinVSNeedle', [['4', -4], ['3', -3], ['2', -2], ['1', -1], ['.5', -0.5], ['0', 0], ['.5', 0.5], ['1', 1], ['2', 2], ['3', 3], ['4', 4]], { from: 96, sweep: 348, z: 12, out: 0.74, of: (v) => v / 1000, pos: (v) => { const k = v; return 0.5 + (Math.sign(k) * Math.pow(Math.min(4, Math.abs(k)) / 4, 0.55)) / 2; } });
           T(150, 300, 'CABIN CLIMB', 8.5); T(144, 352, '1000 FT PER MIN', 6.5); T(101, 306, 'UP', 9); T(101, 345, 'DN', 9);
           add(`<rect x="4" y="394" width="258" height="34" rx="3" fill="${C.black}"/>`); T(133, 408, 'PRESS DIFF LIMIT:|TAKEOFF &amp; LDG  .125 PSI', 11.5);
         });
@@ -394,7 +395,7 @@
           const alt = (k) => (S) => (S.test ? '88888' : S.text(k).trim());
           digits(100, 94, 124, 42, alt('AIR_DisplayFltAlt'), { z: 29, ghost: '88888' }); T(100, 158, 'FLT ALT', 14); knob(100, 190, 24, 'AIR_DisplayFltAlt'); digits(100, 238, 124, 42, alt('AIR_DisplayLandAlt'), { z: 29, ghost: '88888' }); T(100, 302, 'LAND ALT', 14); knob(100, 336, 26, 'AIR_DisplayLandAlt');
           dial(266, 124, 32); add(`<path d="M235 130a31 31 0 0 0 62 0z" fill="${C.plateB}"/>`); [-60, -30, 0, 30, 60].forEach((a) => ln(`M${f1(266 + Math.sin(a * DEG) * 28)} ${f1(130 - Math.cos(a * DEG) * 28)}L${f1(266 + Math.sin(a * DEG) * 22)} ${f1(130 - Math.cos(a * DEG) * 22)}`, 1.8));
-          dyn((S) => { const v = S('AIR_CabinValveNeedle'), a = -62 + 124 * Math.min(1, Math.max(0, v > 1.01 ? v / 100 : v)); return `<path d="M-1.6 0L0-25L1.6 0z" fill="#fff" class="mv" data-at="266 130 ${a.toFixed(1)}" transform="translate(266 130) rotate(${a.toFixed(1)})"/>`; });
+          dyn((S) => { const v = S('AIR_CabinValveNeedle'), a = -62 + 124 * Math.min(1, Math.max(0, v / 100)); return `<path d="M-1.6 0L0-25L1.6 0z" fill="#fff" class="mv" data-at="266 130 ${a.toFixed(1)}" transform="translate(266 130) rotate(${a.toFixed(1)})"/>`; });
           Vert(336, 98, 'VALVE', 12.5); add(nut(268, 184, 14)); add(bat(268, 184, 14, 0, 0)); for (const [v, x] of [[0, 212], [2, 269]]) hit(x, 158, 56, 54, { do: 'spring', name: 'AIR_OutflowValveSwitch', value: v, rest: 1 }); T(228, 182, 'CLO|SE', 12); T(309, 182, 'OP|EN', 12);
           rotary(268, 316, 32, 'AIR_PressurizationModeSelector', [['AUTO', -48, 0], ['ALTN', 0, 1], ['MAN', 48, 2]], { R: 58, z: 13.5 }); add(screw(338, 374) + screw(18, 374));
         });
@@ -449,7 +450,7 @@
         });
         block(362, 394, () => { // recorder and warning tests
           panel(0, 290, '', 0, 352); add(`<rect x="28" y="4" width="296" height="80" rx="3" fill="${C.black}"/>`); T(116, 34, 'FLIGHT RECORDER', 13); T(62, 76, 'TEST', 13); T(130, 76, 'NORMAL', 13); ln('M212 10V78', 2.6); T(270, 22, 'MACH AIRSPEED|WARNING TEST', 12); T(242, 76, 'NO. 1', 12.5); T(300, 76, 'NO. 2', 12.5);
-          guard(92, 116, 'FLTREC_SwNormal', [0, 1], 1, { across: true, h: 116, w: 44 }); lamp(185, 116, 58, 33, 'OFF', C.amber, 'FLTREC_annunOFF'); dot(244, 118, push('OH_WARNING_TEST_MACH_IAS_1_PUSH', { momentary: true }), { nutted: true, w: 54, h: 66 }); dot(302, 118, push('OH_WARNING_TEST_MACH_IAS_2_PUSH', { momentary: true }), { nutted: true, w: 54, h: 66 });
+          guard(92, 116, 'FLTREC_SwNormal', [1, 0], 0, { across: true, h: 116, w: 44 }); lamp(185, 116, 58, 33, 'OFF', C.amber, 'FLTREC_annunOFF'); dot(244, 118, push('OH_WARNING_TEST_MACH_IAS_1_PUSH', { momentary: true }), { nutted: true, w: 54, h: 66 }); dot(302, 118, push('OH_WARNING_TEST_MACH_IAS_2_PUSH', { momentary: true }), { nutted: true, w: 54, h: 66 });
           ln('M6 160H346', 1.2); add(`<rect x="52" y="178" width="248" height="46" rx="5" fill="${C.black}"/>`); T(176, 197, 'STALL WARNING TEST', 14); T(108, 216, 'NO. 1', 12.5); T(244, 216, 'NO. 2', 12.5); dot(108, 250, push('OH_WARNING_TEST_STALL_1_PUSH', { momentary: true }), { nutted: true, w: 100 }); dot(244, 250, push('OH_WARNING_TEST_STALL_2_PUSH', { momentary: true }), { nutted: true, w: 100 });
         });
         block(362, 692, () => { // voice recorder
@@ -486,7 +487,7 @@
           add(`<rect x="22" y="462" width="292" height="172" rx="4" fill="${C.black}" stroke="${C.edge}" stroke-width="1"/>`); T(168, 486, 'FLAPS LIMIT (IAS)', 16); ln('M34 494H302M168 500V606', 1.6); [['1', '250K'], ['2', '250K'], ['5', '250K'], ['10', '210K'], ['15', '200K'], ['25', '190K'], ['30', '175K'], ['40', '162K']].forEach(([a, b], i) => { const x = i < 4 ? 66 : 200, y = 517 + (i % 4) * 25; T(x, y, a, 17); T(x + 62, y, b, 17); }); T(168, 628, 'ALT FLAP EXT  230K', 14);
           [['NOSE', 1, 512, 0], ['LEFT', 0, 424, 92], ['RIGHT', 2, 600, 92]].forEach(([p, i, x, dy]) => { lamp(x, 40 + dy, 150, 42, `${p}|GEAR`, C.red, `MAIN_annunGEAR_transit_${i}`); lamp(x, 84 + dy, 150, 42, `${p}|GEAR`, C.green, `MAIN_annunGEAR_locked_${i}`); });
           add(`<rect x="346" y="216" width="350" height="420" rx="5" fill="${C.shade}" opacity=".32"/>`); T(430, 246, 'LANDING GEAR', 16);
-          lever(430, 'MAIN_GearLever', [['UP', 306, 0], ['OFF', 426, 1], ['DN', 546, 2]], { w: 84, face: (x, y) => `<rect x="${x - 9}" y="${y}" width="18" height="${590 - y}" fill="url(#lev)" opacity=".9"/><circle cx="${x + 2}" cy="${y + 5}" r="42" fill="#0007"/><circle cx="${x}" cy="${y}" r="42" fill="${mix('#efeee6', '#4d4438', n)}" stroke="${C.shade}" stroke-width="3"/><circle cx="${x}" cy="${y}" r="31" fill="none" stroke="${mix('#23272a', '#0c0b0a', n)}" stroke-width="13"/><circle cx="${x}" cy="${y}" r="13" fill="url(#ball)"/><path d="M${x - 25} ${y - 18}a31 31 0 0 1 24 -13" stroke="#fff" stroke-width="3" opacity="${0.4 - 0.3 * n}" fill="none"/>` });
+          lever(430, 'MAIN_GearLever', [['UP', 306, 0], ['OFF', 426, 1], ['DN', 546, 2]], { w: 84, face: (x, y) => `<rect x="${x - 9}" y="${y}" width="18" height="${556 - y}" fill="url(#lev)" opacity=".9"/><circle cx="${x + 2}" cy="${y + 5}" r="42" fill="#0007"/><circle cx="${x}" cy="${y}" r="42" fill="${mix('#efeee6', '#4d4438', n)}" stroke="${C.shade}" stroke-width="3"/><circle cx="${x}" cy="${y}" r="31" fill="none" stroke="${mix('#23272a', '#0c0b0a', n)}" stroke-width="13"/><circle cx="${x}" cy="${y}" r="13" fill="url(#ball)"/><path d="M${x - 25} ${y - 18}a31 31 0 0 1 24 -13" stroke="#fff" stroke-width="3" opacity="${0.4 - 0.3 * n}" fill="none"/>` });
           add(`<rect x="546" y="262" width="142" height="248" rx="4" fill="${C.black}" stroke="${C.edge}" stroke-width="1"/>`); T(617, 288, 'LANDING GEAR|LIMIT (IAS)', 13.5); ln('M556 312H678M556 442H678', 1.6); [['OPERATING', 334, 13.5], ['EXTEND', 358, 13], ['270K - .82M', 376, 15], ['RETRACT', 402, 13], ['235K', 422, 15], ['EXTENDED', 470, 13.5], ['320K - .82M', 492, 15]].forEach(([t, y, z]) => T(617, y, t, z));
         });
 
@@ -503,7 +504,7 @@
 
         const g = 1228; block(6, g, () => {
           panel(0, 156, '', 0, 708); T(198, 24, 'GROUND PROXIMITY', 14.5); ln('M32 28v-9H112M284 19H364v9', 2.2);
-          [['FLAP', 'Flap'], ['GEAR', 'Gear'], ['TERR', 'Terr']].forEach(([t, k], i) => { const x = 64 + i * 92; T(x, 42, `${t} INHIBIT`, 11.5); guard(x, 90, `GPWS_${k}InhibitSw_NORM`, [0, 1], 1, { w: 38, h: 78, wide: 78 }); T(x, 146, 'NORM', 11.5); }); lamp(332, 52, 78, 30, 'INOP', C.amber, 'GPWS_annunINOP'); T(332, 88, 'SYS TEST', 12.5); dot(332, 114, push('GPWS_SYS_TEST_BTN', { momentary: true }), { w: 80 });
+          [['FLAP', 'Flap'], ['GEAR', 'Gear'], ['TERR', 'Terr']].forEach(([t, k], i) => { const x = 64 + i * 92; T(x, 42, `${t} INHIBIT`, 11.5); guard(x, 90, `GPWS_${k}InhibitSw_NORM`, [1, 0], 0, { w: 38, h: 78, wide: 78 }); T(x, 146, 'NORM', 11.5); }); lamp(332, 52, 78, 30, 'INOP', C.amber, 'GPWS_annunINOP'); T(332, 88, 'SYS TEST', 12.5); dot(332, 114, push('GPWS_SYS_TEST_BTN', { momentary: true }), { w: 80 });
           ln('M392 14V142M556 14V142', 2.2); T(474, 24, 'NOSE WHEEL|STEERING', 13); T(436, 72, 'ALT', 13); guard(474, 96, 'MAIN_NoseWheelSteeringSwNORM', [0, 1], 1, { w: 40, h: 84, wide: 90 }); T(518, 134, 'NORM', 12.5);
           T(628, 26, 'LIGHTS', 14.5); T(628, 46, 'TEST', 12.5); sw(628, 84, 'MAIN_LightsSelector', [0, 1, 2], { wide: 120, high: 50, r: 15 }); T(664, 89, 'BRT', 12.5); T(628, 138, 'DIM', 12.5);
         });
@@ -546,7 +547,7 @@
         const t0 = 1372, spring = (x, y, w, h, t, name, by) => btn(x, y, w, h, t, { do: 'step', name, by }, { z: 15 }); panel(t0, 348, '');
         for (const x of [240, 508]) ln(`M${x} ${t0 + 20}V${t0 + 328}`, 2);
         T(124, t0 + 34, 'STAB TRIM', 16); [['MAIN|ELECT', 'TRIM_StabTrimMainElecSw_NORMAL', 74], ['AUTO|PILOT', 'TRIM_StabTrimAutoPilotSw_NORMAL', 174]].forEach(([t, k, x]) => { T(x, t0 + 62, t, 13); guard(x, t0 + 146, k, [1, 0], 1, { w: 42, h: 92, wide: 84 }); T(x, t0 + 94, 'NORMAL', 11.5); T(x, t0 + 212, 'CUTOUT', 12); });
-        ln(`M24 ${t0 + 228}H224`, 1.6); T(124, t0 + 250, 'STAB TRIM', 13); guard(124, t0 + 292, 'TRIM_StabTrimSw_NORMAL', [0, 1], 1, { w: 38, h: 66, wide: 110 }); T(58, t0 + 282, 'OVERRIDE', 12); T(190, t0 + 312, 'NORMAL', 12);
+        ln(`M24 ${t0 + 228}H224`, 1.6); T(124, t0 + 250, 'STAB TRIM', 13); guard(124, t0 + 292, 'TRIM_StabTrimSw_NORMAL', [1, 0], 0, { w: 38, h: 66, wide: 110 }); T(58, t0 + 282, 'OVERRIDE', 12); T(190, t0 + 312, 'NORMAL', 12);
         T(374, t0 + 34, 'AILERON', 16); spring(316, t0 + 48, 104, 78, 'LEFT|WING|DOWN', 'AILERON_TRIM', -1); spring(432, t0 + 48, 104, 78, 'RIGHT|WING|DOWN', 'AILERON_TRIM', 1); ln(`M258 ${t0 + 146}H492`, 1.6); T(374, t0 + 172, 'RUDDER', 16); knob(374, t0 + 238, 44, 'RUDDER_TRIM', { pad: 14 }); ln(`M322 ${t0 + 212}q8-24 28-33M426 ${t0 + 212}q-8-24-28-33`, 2); T(284, t0 + 300, 'NOSE|LEFT', 14); T(464, t0 + 300, 'NOSE|RIGHT', 14);
         T(608, t0 + 34, 'FLT DK DOOR', 16); lamp(560, t0 + 60, 92, 32, 'LOCK FAIL', C.amber, 'PED_annunLOCK_FAIL'); lamp(656, t0 + 60, 92, 32, 'AUTO UNLK', C.amber, 'PED_annunAUTO_UNLK'); rotary(608, t0 + 156, 32, 'PED_FltDkDoorSel', [['UNLKD', -60, 0], ['AUTO', 0, 2], ['DENY', 60, 3]], { R: 58, z: 14 });
         ln(`M526 ${t0 + 206}H690`, 1.6); T(560, t0 + 230, 'FLOOD', 14); dimmer(560, t0 + 286, 25, 'LTS_PedFloodKnob', 10); T(656, t0 + 230, 'PANEL', 14); dimmer(656, t0 + 286, 25, 'LTS_PedPanelKnob', 10);
