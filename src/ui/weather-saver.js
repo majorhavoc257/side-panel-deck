@@ -1,6 +1,7 @@
 // The Weather screensaver on the deck: puts the clock and the forecast behind the glass and keeps the picture moving.
 const saverGlass = (() => {
   const FONT = "'Hanken Grotesk', 'Segoe UI', sans-serif", pictures = new Map();
+  const page = document.createElement('canvas');
   let glass = null, shown = '', last = 0, ticking = 0, trial = '', broken = false, slow = 0;
 
   // An icon as a picture, for drawing. Null until it has loaded.
@@ -21,19 +22,26 @@ const saverGlass = (() => {
     glass.set({ sky: real, tint, wind: WeatherGlass.windShare(w?.wind, w?.windUnit), water: config.saver.water / 100 });
     const today = w?.daily?.[0], hours = config.saver.forecast && w ? (w.hourly.length ? w.hourly.filter((f) => Date.parse(f.at) > Date.now() - 1800000).filter((_f, i) => i % 2 === 0) : w.daily).slice(0, 6) : [];
     const model = {
-      time: clockText(), day: new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }), line: w || trial ? [w && degrees(w.temp), sky(real)[1]].filter(Boolean).join('  ') : '',
+      time: clockText(undefined, undefined, config.saver.seconds), day: new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }), line: w || trial ? [w && degrees(w.temp), sky(real)[1]].filter(Boolean).join('  ') : '',
       range: today && today.low !== null ? `High ${degrees(today.temp)}   Low ${degrees(today.low)}` : '', song: m ? [m.title, (m.artist || '').split(' — ')[0]].filter(Boolean).join('  ·  ') : '',
       hours: hours.map((f) => ({ name: w.hourly.length ? new Date(f.at).toLocaleTimeString([], { hour: 'numeric', hourCycle: config.look.clock24 ? 'h23' : 'h12' }) : new Date(f.at).toLocaleDateString([], { weekday: 'short' }), icon: sky(f.sky)[0], rain: f.rain >= 20 ? `${Math.round(f.rain)}%` : '', temp: degrees(f.temp) })),
     };
     const key = JSON.stringify([model, model.hours.map((f) => !!picture(f.icon))]);
     if (key === shown) return;
     shown = key;
-    const { width: W, height: H, unit: u } = glass, c = Object.assign(document.createElement('canvas'), { width: W, height: H }), g = c.getContext('2d');
+    const { width: W, height: H, unit: u } = glass, c = Object.assign(page, { width: W, height: H }), g = c.getContext('2d');
     // Only pure white is solid to the snow and the rain, so everything but the clock is a little see-through.
     const write = (text, x, y, size, { weight = 400, alpha = 0.92, color = '255,255,255', wide = W - 80 * u } = {}) => { g.font = `${weight} ${size * u}px ${FONT}`; g.fillStyle = `rgba(${color},${alpha})`; g.fillText(text, x, y, wide); };
+    // With seconds, every digit keeps its own place, so the clock doesn't shake as they change.
+    const clock = (text, y) => {
+      if (!config.saver.seconds) { write(text, W / 2, y, 216, { alpha: 1 }); return; }
+      const size = 162; g.font = `400 ${size * u}px ${FONT}`;
+      const digit = Math.max(...[...'0123456789'].map((d) => g.measureText(d).width)), widths = [...text].map((c) => (/\d/.test(c) ? digit : g.measureText(c).width * 1.1)), all = widths.reduce((a, b) => a + b, 0), k = Math.min(1, (W - 64 * u) / all);
+      let x = (W - all * k) / 2; [...text].forEach((c, i) => { write(c, x + widths[i] * k / 2, y - 14 * u, size * k, { alpha: 1 }); x += widths[i] * k; });
+    };
     g.textAlign = 'center'; g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 26 * u;
     const top = H * 0.17;
-    write(model.day, W / 2, top, 34); write(model.time, W / 2, top + 196 * u, 216, { alpha: 1 }); write(model.line, W / 2, top + 278 * u, 50); write(model.range, W / 2, top + 330 * u, 29, { alpha: 0.86 });
+    write(model.day, W / 2, top, 34); clock(model.time, top + 196 * u); write(model.line, W / 2, top + 278 * u, 50); write(model.range, W / 2, top + 330 * u, 29, { alpha: 0.86 });
     let box = null;
     if (model.hours.length) {
       const bw = W - 84 * u, bh = 236 * u, x0 = 42 * u, y0 = H - bh - 112 * u, step = (bw - 28 * u) / model.hours.length; box = [x0, y0, bw, bh]; g.shadowBlur = 12 * u;

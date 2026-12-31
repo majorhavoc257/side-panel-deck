@@ -145,6 +145,22 @@ const saverEl = document.querySelector('#saver');
 let lastTouch = Date.now(), saverStyle = '', wokeUp = false, trying = false, saverSky = ''; // saverSky: the weather being tried out; trying: shown from Settings, so it also runs with the sim open
 const saving = () => !saverEl.hidden;
 function wake() { lastTouch = Date.now(); if (!saving()) return false; saverEl.hidden = true; saverStyle = ''; saverSky = ''; saverGlass.stop(); saverGlass.retry(); trying = false; document.body.classList.remove('saving'); schedule(); return true; }
+// With seconds, every digit gets a box of the same width, so the clock doesn't shake as they change. It is made to fit the screen once per look.
+function paintSaverClock(el) {
+  const text = clockText(undefined, undefined, config.saver.seconds);
+  if (!config.saver.seconds) { put(el, text); el.style.fontSize = ''; el.dataset.fit = ''; return; }
+  const fit = [text.length, saverStyle, skinId(config.look), innerWidth, document.fonts.status].join();
+  if (el.dataset.fit !== fit) {
+    el.dataset.fit = fit; el.style.fontSize = '';
+    const s = getComputedStyle(el), g = document.createElement('canvas').getContext('2d'); g.font = `${s.fontStyle} ${s.fontWeight} 100px ${s.fontFamily}`;
+    el.style.setProperty('--digit', `${(Math.max(...[...'0123456789'].map((d) => g.measureText(d).width)) / 100 + Math.min(0, parseFloat(s.letterSpacing) / parseFloat(s.fontSize) || 0)).toFixed(3)}em`);
+    el.replaceChildren(...[...text].map((c) => h('i', { class: /\d/.test(c) ? 'digit' : '' }, c)));
+    el.style.fontSize = `${parseFloat(s.fontSize) * Math.min(1, (innerWidth * 0.86) / el.offsetWidth)}px`;
+  }
+  [...text].forEach((c, i) => put(el.children[i], c));
+}
+let secondDue = 0;
+function followSeconds() { if (!secondDue && saving() && config.saver.seconds) secondDue = setTimeout(() => { secondDue = 0; paintSaver(); }, 1004 - (Date.now() % 1000)); }
 function maybeSave(force) {
   const { after, style } = config.saver;
   if (!force && (!after || saving() || calm() || sheet || card || [...TIMERS.values()].some((t) => t.end || t.rang) || Date.now() - lastTouch < after * 60000)) return;
@@ -154,6 +170,7 @@ function maybeSave(force) {
 function paintSaver(style = config.saver.style) {
   if (!saving()) return;
   if (calm() && !trying) { wake(); return; }
+  followSeconds();
   const m = status.media?.playing ? status.media : null, kind = (style === 'cover' && !m?.art) || (style === 'weather' && saverGlass.broken) ? 'clock' : style;
   if (kind !== saverStyle) {
     saverStyle = kind; saverEl.className = kind;
@@ -164,7 +181,7 @@ function paintSaver(style = config.saver.style) {
   if (kind === 'weather') { saverGlass.paint(); return; }
   const pic = saverEl.querySelector('.pic'), art = kind === 'cover' ? m?.art || '' : '';
   if (pic.dataset.art !== art) { pic.dataset.art = art; pic.style.backgroundImage = art ? `url("${art}")` : ''; }
-  put(saverEl.querySelector('.time'), clockText());
+  paintSaverClock(saverEl.querySelector('.time'));
   const w = status.weather;
   put(saverEl.querySelector('.day'), [new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }), w && `${degrees(w.temp)} ${sky(w.sky)[1].toLowerCase()}`].filter(Boolean).join(', '));
   put(saverEl.querySelector('.title'), m?.title || ''); put(saverEl.querySelector('.artist'), (m?.artist || '').split(' — ')[0]);
