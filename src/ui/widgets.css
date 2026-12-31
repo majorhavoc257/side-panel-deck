@@ -277,3 +277,4 @@ header.media:has(.prog) { flex-wrap: wrap; } .media .prog { width: 100%; padding
 #boot { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 30; touch-action: none; } #boot[hidden] { display: none; }
 .lighting :is(#stage .page:last-child .key, #tabs button) { animation: lightup .55s var(--turn, 0ms) backwards; } @keyframes lightup { 0% { opacity: 0; filter: brightness(3); } 35% { opacity: .9; filter: brightness(2.2); } 50% { opacity: .35; } 100% { opacity: 1; filter: none; } }
 .hatched :is(#stage .page:last-child .key, #tabs button) { opacity: 0; }
+.nowline small { display: block; font-size: 2.9vw; opacity: .8; }

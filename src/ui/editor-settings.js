@@ -123,7 +123,8 @@ function homeSettings() {
       say('In Home Assistant, open your profile (bottom left), then Security, then create a long-lived access token. It is stored encrypted for your Windows account.'),
       h('div', { class: 'row' }, btn('Connect', async () => { await saveNow(); const err = await api.setToken(url.value, token.value); config.ha.url = url.value.trim(); if (token.value) info.hasToken = !err; token.value = ''; if (err) haNote(err, 'bad'); }, 'main')),
       h('p', { id: 'ha', class: 'msg' })),
-    section('Weather', sensors?.weathers.length ? field('Comes from', select([['', 'First one found'], ...sensors.weathers.map((w) => [w.id, w.name])], config.ha.weather, (v) => { config.ha.weather = v; })) : say('Weather comes from Home Assistant. Once it is connected, you can choose the source here.')),
+    section('Weather', sensors?.weathers.length ? field('Comes from', select([['', 'First one found'], ...sensors.weathers.map((w) => [w.id, w.name])], config.ha.weather, (v) => { config.ha.weather = v; })) : say('Weather comes from Home Assistant. Once it is connected, you can choose the source here.'),
+      check('Check for rain every 5 minutes', config.liveWeather, (v) => { config.liveWeather = v; }), say('Home Assistant often gets news only once an hour. This also looks at the rain radar from RainViewer and at Open-Meteo, so the deck and the weather screensaver follow what is outside. RainViewer only hears which map tile you are on. Open-Meteo gets your home\'s place from Home Assistant, rounded to about 10 km.')),
   ];
 }
 // Cameras, doorbells, calendars and lists in Home Assistant, read when first needed.

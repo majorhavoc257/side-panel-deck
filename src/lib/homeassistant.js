@@ -169,6 +169,7 @@ class HomeAssistant extends EventEmitter {
     this.setStatus('connected');
     this.emit('entities', Object.fromEntries([...Object.keys(this.entities), ...Object.keys(this.groups)].map((id) => [id, this.view(id)])));
     this.watch(this.wanted);
+    this.request({ type: 'get_config' }).then((c) => this.emit('place', { lat: c?.latitude, lon: c?.longitude }), () => {});
     this.beat = setInterval(() => this.request({ type: 'ping' }).catch(() => this.lost()), 30000);
   }
 

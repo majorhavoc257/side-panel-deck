@@ -16,6 +16,7 @@ const { Pmdg737 } = require('./lib/pmdg737');
 const { Ecam } = require('./lib/ecam');
 const { Landings } = require('./lib/landings');
 const { Flight, fetchPlan } = require('./lib/flight');
+const { WindowWeather } = require('./lib/window-weather');
 const { Reports } = require('./lib/reports');
 const { ChasePlane } = require('./lib/chaseplane');
 const { Crew, early } = require('./lib/crew');
@@ -485,6 +486,10 @@ function saveGroup({ id, members = [], page, remove }) {
 
 const spotOn = (p) => p && Number.isFinite(p.lat) && Number.isFinite(p.lon) && Math.abs(p.lat) <= 90 && Math.abs(p.lon) <= 180;
 const reports = new Reports();
+// The sky as it is now, from the rain radar. The place comes from Home Assistant and is never logged or shown.
+const outside = new WindowWeather({ decode: (png) => { const img = nativeImage.createFromBuffer(png), { width, height } = img.getSize(), data = img.toBitmap(); for (let i = 0; i < data.length; i += 4) { const b = data[i]; data[i] = data[i + 2]; data[i + 2] = b; } return { width, height, data }; } });
+let homeWeather = null, homePlace = null;
+const showWeather = () => push({ weather: outside.sharpen(homeWeather) }), useWeather = () => outside.configure(config.liveWeather, homePlace);
 const flightMap = {
   weather: (ids) => reports.get(ids),
   trail: () => ({ trail: flight.trail }),
@@ -711,7 +716,7 @@ function saveConfig(next) {
   ha.setGroups(config.groups);
   mood.configure(config.mood); useCrew();
   house.configure(config.door, config.today);
-  watchHome(); watchPc(); watchQueue();
+  watchHome(); watchPc(); watchQueue(); useWeather();
   plugins.setButtons(config.pages); showPlugins(status.page);
   placeDeck();
   broadcast('config', config);
@@ -757,7 +762,7 @@ const linkMethods = {
     sound: status.audio, microphone: status.mic, playing: status.media && { ...status.media, art: !!status.media.art },
     homeAssistant: { ...status.ha, entities: Object.keys(status.entities).length, tokenSaved: fs.existsSync(tokenFile) },
     discord: { status: status.discord.status, message: status.discord.message, inCall: !!status.discord.channel, people: status.discord.people.length }, // no names
-    pc: { ...status.pc, watching: pc.watching }, weather: status.weather && { name: status.weather.name, sky: status.weather.sky, temp: status.weather.temp, days: status.weather.daily.length, hours: status.weather.hourly.length }, sensors: Object.keys(status.readings).length, landings: landings.list.length, backups: store.list().length,
+    pc: { ...status.pc, watching: pc.watching }, weather: status.weather && { name: status.weather.name, sky: status.weather.sky, temp: status.weather.temp, days: status.weather.daily.length, hours: status.weather.hourly.length }, outside: outside.report(), sensors: Object.keys(status.readings).length, landings: landings.list.length, backups: store.list().length,
     upNext: upNext.report(),
     plugins: status.plugins.map((p) => ({ id: p.id, version: p.version, state: p.state, note: p.note, buttons: p.actions.length })),
     crew: { ...status.crew, voice: config.crew.engine, keySaved: fs.existsSync(voiceFile), problem: voice.problem },
@@ -1000,7 +1005,10 @@ app.whenReady().then(() => {
     broadcast('status', { changed });
   });
   ha.on('light', showLight);
-  ha.on('weather', (weather) => push({ weather }));
+  ha.on('weather', (w) => { homeWeather = w; showWeather(); });
+  ha.on('place', (p) => { homePlace = p; useWeather(); });
+  outside.on('change', showWeather); outside.on('problem', (p) => log.add('weather', [p]));
+  powerMonitor.on('resume', () => setTimeout(() => outside.check(), 15000));
   ha.on('reading', (readings) => { Object.assign(status.readings, readings); broadcast('status', { readings: status.readings }); });
   ha.setGroups(config.groups);
   mood.configure(config.mood);

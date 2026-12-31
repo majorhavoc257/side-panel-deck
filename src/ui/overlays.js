@@ -110,7 +110,7 @@ function openForecast() {
   const icon = (f) => { const i = h('i'); i.innerHTML = svg(sky(f.sky)[0]); return i; };
   const lows = w.daily.map((d) => d.low ?? d.temp), highs = w.daily.map((d) => d.temp), lo = Math.min(...lows), hi = Math.max(...highs), at = (v) => ((v - lo) / (hi - lo || 1)) * 100;
   openSheet('forecast', w.name || 'Weather', [scroller(
-    h('div', { class: 'nowline' }, icon(w), h('b', {}, degrees(w.temp)), h('span', {}, [sky(w.sky)[1], w.humidity !== null && `${Math.round(w.humidity)}% humidity`, w.wind !== null && `wind ${Math.round(w.wind)} ${w.windUnit}`].filter(Boolean).join(', '))),
+    h('div', { class: 'nowline' }, icon(w), h('b', {}, degrees(w.temp)), h('span', {}, [sky(w.sky)[1], w.humidity !== null && `${Math.round(w.humidity)}% humidity`, w.wind !== null && `wind ${Math.round(w.wind)} ${w.windUnit}`].filter(Boolean).join(', '), w.seen ? h('small', {}, `Rain radar at ${new Date(w.seen).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hourCycle: config.look.clock24 ? 'h23' : 'h12' })}`) : null)),
     w.hourly.length ? h('div', { class: 'hours' }, ...w.hourly.slice(0, 12).map((f) => h('div', {}, h('span', {}, new Date(f.at).toLocaleTimeString([], { hour: 'numeric', hourCycle: config.look.clock24 ? 'h23' : 'h12' })), icon(f), h('b', {}, degrees(f.temp)), h('small', {}, f.rain ? `${f.rain}%` : '')))) : null,
     h('div', { class: 'days' }, ...w.daily.slice(0, 7).map((f) => h('div', {}, h('span', {}, new Date(f.at).toLocaleDateString([], { weekday: 'short' })), icon(f), h('small', {}, f.rain ? `${f.rain}%` : ''), h('em', {}, degrees(f.low)), h('u', {}, h('i', { style: `left:${at(f.low ?? f.temp)}%;right:${100 - at(f.temp)}%` })), h('em', {}, degrees(f.temp))))))]);
 }

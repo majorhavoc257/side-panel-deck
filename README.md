@@ -125,6 +125,11 @@ The Flight page opens when the sim starts and goes back when it closes. Buttons 
 SimConnect, so no key bindings are needed. Some add-on airliners have their own
 cockpit logic and may ignore some of the standard controls.
 
+RAIN OUTSIDE
+Every 5 minutes the deck looks at the rain radar (rainviewer.com) and at Open-Meteo (open-meteo.com, CC BY 4.0),
+because Home Assistant's weather is often an hourly forecast. RainViewer only hears which map tile you are on.
+Open-Meteo gets your home's place rounded to about 10 km. Turn it off in Settings > Home Assistant.
+
 AIRPORT WEATHER
 The Airport page, behind the Flight tab, shows the reported weather at any airport, and the runway that
 fits the wind best. Reports come from aviationweather.gov. Air traffic control may use another runway, and

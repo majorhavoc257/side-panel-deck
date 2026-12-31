@@ -39,6 +39,7 @@ function defaults() {
     onTop: true,
     keepMouseOut: false,
     startup: 'quiet',
+    liveWeather: true,
     gestures: true, // two fingers for volume, songs and mute
     motion: 'full',
     theme: { ...THEME },

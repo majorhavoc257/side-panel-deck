@@ -6,7 +6,7 @@ const { cleanPackages, isCamera } = require('./house');
 
 const HEADERS = ['home', 'media', 'clock', 'sim', 'a320', 'b737', 'mixer', 'discord', 'map', 'board', 'cameras', 'chase', 'crew', 'airport', 'lava', 'plugin'];
 // Settings that belong to this PC or this person. They stay out of layout files, and neither those nor Claude can change them.
-const PRIVATE = ['link', 'ha', 'discord', 'spotify', 'update', 'flight', 'mood', 'board', 'door', 'today', 'packages', 'cameras', 'crew', 'keepMouseOut', 'display'];
+const PRIVATE = ['link', 'ha', 'discord', 'spotify', 'update', 'flight', 'mood', 'board', 'door', 'today', 'packages', 'cameras', 'crew', 'keepMouseOut', 'display', 'liveWeather'];
 const SKINS = ['glass', 'midnight', 'neon', 'imperial', 'airbus', 'lightgrid', 'hifi', 'race', 'blueprint', 'pocket', 'paper',
   'starship', 'departures', 'magma', 'comic', 'bricks',
   'cupertino', 'redmond', 'ereader', 'porcelain', 'skylight', 'ecar', 'launch'];
@@ -70,6 +70,7 @@ function clean(c) {
     display: c.display ?? null,
     onTop: c.onTop !== false,
     keepMouseOut: c.keepMouseOut === true,
+    liveWeather: c.liveWeather !== false,
     startup: pick(c.startup, ['quiet', 'sound', 'off'], 'quiet'),
     gestures: c.gestures !== false,
     link: c.link === true, // whether Claude may connect
