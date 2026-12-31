@@ -252,3 +252,28 @@ header.media:has(.prog) { flex-wrap: wrap; } .media .prog { width: 100%; padding
 .cue > i:last-child { color: var(--dim); } .cue > i:last-child svg { width: 5.4vw; height: 5.4vw; display: block; }
 .cue.done { color: var(--dim); } .cue.done > i:first-child { background: color-mix(in srgb, var(--fg) 45%, var(--bg)); border-color: transparent; color: var(--bg); }
 .cue.next { font-weight: 700; } .cue.next > i:first-child { border-color: var(--active); background: var(--active); } .cue:active { background: color-mix(in srgb, var(--fg) 9%, transparent); border-radius: 3vw; }
+
+/* Airport weather */
+.airport-page { gap: 2.4vw; } .airport-page.empty > :is(.field, .bestway, .scroll) { visibility: hidden; }
+.ports { flex: none; display: flex; gap: 1.6vw; } .ports .chip { flex: 1; border-radius: calc(var(--round, 1.8) * 1.1vw); background: var(--panel); min-width: 0; min-height: 13vw; font-size: 4.4vw; font-weight: 700; display: grid; align-content: center; justify-items: center; line-height: 1.1; } .ports .chip small { font-size: 3vw; font-weight: 500; opacity: .75; } .ports .chip.on { background: var(--active); color: var(--on-active, #10181c); }
+.field { position: relative; flex: none; width: 92vw; height: 92vw; align-self: center; } .field canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.breeze { position: absolute; inset: 7vw; border-radius: 50%; overflow: hidden; } .breeze[hidden] { display: none; } .breeze i { position: absolute; inset: -240px 0 0; background-size: 240px 240px; }
+@keyframes breeze { to { transform: translateY(240px); } }
+.flag { position: absolute; left: 0; top: 0; display: grid; font-size: 3.2vw; max-width: 24vw; line-height: 1.2; } .flag b { justify-self: start; font-size: 4.6vw; padding: .8vw 2.4vw; border-radius: 1.6vw; background: var(--cat); color: #0b1014; margin-bottom: 1vw; } .flag[hidden] { display: none; }
+.windsay { position: absolute; right: 0; top: 0; max-width: 26vw; display: grid; justify-items: end; text-align: right; font-size: 3.7vw; font-weight: 600; line-height: 1.2; gap: .6vw; } .windsay[hidden] { display: none; } .vane svg { width: 9vw; height: 9vw; display: block; }
+.bestway { flex: none; display: grid; grid-template-columns: auto 1fr; gap: 4vw; align-items: center; padding: 3vw 4vw; min-height: 25vw; border-radius: calc(var(--round, 1.8) * 1.4vw); background: var(--panel); } .bestway > div { display: grid; gap: .6vw; } .bestway small { font-size: 3.4vw; color: var(--dim); } .bestway b { font-size: 13vw; line-height: 1; min-width: 23vw; font-variant-numeric: tabular-nums; } .bestway span { font-size: 4.2vw; line-height: 1.25; } .bestway .len { font-size: 3.6vw; color: var(--dim); }
+.ends2 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.6vw; } .ends2:empty { display: none; } .ends2 button { display: grid; justify-items: center; align-content: center; min-height: 18vw; border-radius: calc(var(--round, 1.8) * 1vw); background: var(--panel); line-height: 1.2; } .ends2 b { font-size: 5vw; } .ends2 small { font-size: 3.1vw; color: var(--dim); } .ends2 .on { box-shadow: inset 0 0 0 .6vw var(--active); }
+.airfacts { display: grid; grid-template-columns: 1fr 1fr; gap: 1.6vw; margin-bottom: 1.6vw; } .airfacts div { display: grid; align-content: start; gap: .6vw; padding: 2.6vw 3.4vw; min-height: 20vw; border-radius: calc(var(--round, 1.8) * 1.1vw); background: var(--panel); } .airfacts small, .airfacts span { font-size: 3.4vw; line-height: 1.25; color: var(--dim); } .airfacts b { font-size: 5.2vw; line-height: 1.15; }
+.rawtext { margin-top: 2.4vw; padding: 0 1.5vw; font-size: 3.6vw; line-height: 1.4; letter-spacing: .02em; } .airport-page .cap { padding: 1.5vw 1.5vw 4vw; font-size: 3.3vw; line-height: 1.35; color: var(--dim); }
+
+/* Lava lamp */
+.lava-page canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; touch-action: none; } .lava-page .edit { color: #ffffffb0; } body:has(.lava-page) :is(#fader, #tabs) { position: relative; z-index: 1; }
+.lavabar { position: relative; display: flex; align-items: center; gap: 3vw; padding-right: 12vw; min-height: 13vw; color: #fff; pointer-events: none; } .lavabar > * { pointer-events: auto; } .lavabar .dots { display: flex; gap: 1vw; }
+.lavabar .dots button { width: 11.4vw; height: 11.4vw; display: grid; place-items: center; border-radius: 50%; } .lavabar .dots i { width: 7.6vw; height: 7.6vw; border-radius: 50%; box-shadow: 0 0 0 .4vw #ffffff50; } .lavabar .dots .on i { box-shadow: 0 0 0 .7vw #000, 0 0 0 1.4vw #fff; }
+.lavahint { position: relative; margin-top: auto; padding-bottom: 4vw; text-align: center; font-size: 4vw; color: #ffffffd0; text-shadow: 0 0 2vw #000; pointer-events: none; transition: opacity .6s; } .lavahint.gone { opacity: 0; }
+#saver.lava canvas { height: 100%; opacity: 1; } #saver.lava .time, #saver.lava .day, #saver.lava .title, #saver.lava .artist { color: #fff; text-shadow: 0 0 3vw #0009, 0 0 8vw #0007; } #saver.lava .artist, #saver.lava .day { color: #ffffffd9; }
+
+/* Startup */
+#boot { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 30; touch-action: none; } #boot[hidden] { display: none; }
+.lighting :is(#stage .page:last-child .key, #tabs button) { animation: lightup .55s var(--turn, 0ms) backwards; } @keyframes lightup { 0% { opacity: 0; filter: brightness(3); } 35% { opacity: .9; filter: brightness(2.2); } 50% { opacity: .35; } 100% { opacity: 1; filter: none; } }
+.hatched :is(#stage .page:last-child .key, #tabs button) { opacity: 0; }

@@ -141,10 +141,11 @@ const chime = () => tone([0, 0.9, 1.8].flatMap((t) => [[880, t, 0.35], [1175, t 
 
 /* ---- Screensaver ---- */
 
+let saverLamp = null, lampBroken = false;
 const saverEl = document.querySelector('#saver');
 let lastTouch = Date.now(), saverStyle = '', wokeUp = false, trying = false, saverSky = '', fingers = new Map(); // saverSky: the weather being tried out; trying: shown from Settings, so it also runs with the sim open
 const saving = () => !saverEl.hidden;
-function wake() { lastTouch = Date.now(); if (!saving()) return false; saverEl.hidden = true; saverStyle = ''; saverSky = ''; saverGlass.stop(); saverGlass.retry(); saverGlass.rest(); fingers.clear(); trying = false; document.body.classList.remove('saving'); schedule(); return true; }
+function wake() { lastTouch = Date.now(); if (!saving()) return false; saverEl.hidden = true; saverStyle = ''; saverSky = ''; saverLamp?.stop(); saverLamp = null; saverGlass.stop(); saverGlass.retry(); saverGlass.rest(); fingers.clear(); trying = false; document.body.classList.remove('saving'); schedule(); return true; }
 // With seconds, every digit gets a box of the same width, so the clock doesn't shake as they change. It is made to fit the screen once per look.
 function paintSaverClock(el) {
   const text = clockText(undefined, undefined, config.saver.seconds);
@@ -174,11 +175,12 @@ function paintSaver(style = config.saver.style) {
   if (!saving()) return;
   if (calm() && !trying) { wake(); return; }
   followSeconds();
-  const m = status.media?.playing ? status.media : null, kind = (style === 'cover' && !m?.art) || (style === 'weather' && saverGlass.broken) ? 'clock' : style;
+  const m = status.media?.playing ? status.media : null, kind = (style === 'cover' && !m?.art) || (style === 'weather' && saverGlass.broken) || (style === 'lava' && lampBroken) ? 'clock' : style;
   if (kind !== saverStyle) {
     saverStyle = kind; saverEl.className = kind;
     saverEl.innerHTML = '<canvas></canvas><div class="float"><i class="pic"></i><b class="time"></b><span class="day"></span><span class="title"></span><span class="artist"></span></div>';
-    saverGlass.stop();
+    saverGlass.stop(); saverLamp?.stop(); saverLamp = null;
+    if (kind === 'lava') { saverLamp = new LavaLamp(saverEl.querySelector('canvas')); if (saverLamp.broken) { lampBroken = true; return paintSaver(style); } }
     if (kind === 'weather' && !saverGlass.start(saverEl.querySelector('canvas'), saverSky)) return paintSaver(style);
   }
   if (kind === 'weather') { saverGlass.paint(); return; }
@@ -193,13 +195,13 @@ function paintSaver(style = config.saver.style) {
   saverEl.querySelector('.float').style.transform = `translate(${Math.sin(t * 0.7) * 5}vw, ${Math.cos(t * 0.45) * 16}vw)`;
 }
 function previewSaver(kind) { wake(); closeSheet(); closeCard(); trying = true; saverSky = kind || ''; maybeSave(true); }
-// The touch that wakes the deck does nothing else. On wet glass a finger can wipe first: only a tap wakes it then.
+// The touch that wakes the deck does nothing else. On wet glass a finger can wipe first, and in the lava lamp it can stir: only a tap wakes it then.
 for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'click']) addEventListener(type, (e) => {
   if (noteEl.contains(e.target)) { wokeUp = false; return; } // a message can be read without waking the rest
-  if (type === 'pointerdown') { if (saving() && saverGlass.wet()) { fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, far: 0 }); wokeUp = true; } else wokeUp = wake(); }
+  if (type === 'pointerdown') { if (saving() && (saverLamp || saverGlass.wet())) { fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, far: 0 }); wokeUp = true; } else wokeUp = wake(); }
   const f = fingers.get(e.pointerId);
   if (f && type === 'pointermove') {
-    for (const p of e.getCoalescedEvents?.() || [e]) { const d = Math.hypot(p.clientX - f.x, p.clientY - f.y); f.far += d; if (f.far > innerWidth / 50 && saving()) saverGlass.wipe(f.x, f.y, p.clientX, p.clientY); f.x = p.clientX; f.y = p.clientY; }
+    for (const p of e.getCoalescedEvents?.() || [e]) { const d = Math.hypot(p.clientX - f.x, p.clientY - f.y); f.far += d; if (f.far > innerWidth / 50 && saving()) { if (saverLamp) saverLamp.stir(f.x, f.y, p.clientX, p.clientY, p.timeStamp - (f.at || 0)); else saverGlass.wipe(f.x, f.y, p.clientX, p.clientY); } f.at = p.timeStamp; f.x = p.clientX; f.y = p.clientY; }
   } else if (f && type !== 'pointerdown' && type !== 'click') { fingers.delete(e.pointerId); if (type === 'pointerup' && f.far <= innerWidth / 50) wake(); }
   if (wokeUp) { e.stopPropagation(); e.preventDefault(); if (type === 'click') wokeUp = false; }
 }, true);

@@ -2,7 +2,7 @@
 
 const pluginOf = (a) => { const p = (status.plugins || []).find((x) => x.id === a?.plugin); return { p, about: p?.actions.find((x) => x.id === a.action) }; };
 const hasSettings = (a) => { const { about } = pluginOf(a); return !a.action || !!about?.inspector || !!about?.form?.length; };
-const themeCard = (id, s) => (id.startsWith('p-') ? h('i', { style: `background:${s.bg}` }, ...[.25, 1, .25].map((o) => h('b', { style: `background:${s.active};opacity:${o};border-radius:4px` }))) : h('i', {}, h('b'), h('b'), h('b')));
+const themeCard = (id, s) => (s.mine ? mineCard(s) : id.startsWith('p-') ? h('i', { style: `background:${s.bg}` }, ...[.25, 1, .25].map((o) => h('b', { style: `background:${s.active};opacity:${o};border-radius:4px` }))) : h('i', {}, h('b'), h('b'), h('b')));
 
 /* ---- One button ---- */
 

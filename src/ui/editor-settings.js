@@ -57,12 +57,14 @@ function flash(text) {
 const settingsPanel = () => { const [, name, , make] = everySetting().find(([id]) => id === settingsTab); return [title(name), ...make()]; };
 
 function lookSettings() {
-  const { look } = config, color = (name, k) => block(name, colorBox(themeColor(config, k), (v) => { config.theme[k] = v; }, name));
+  takeMine(config.themes);
+  const { look } = config, own = config.themes.find((t) => t.id === look.skin), color = (name, k) => block(name, colorBox(themeColor(config, k), (v) => { config.theme[k] = v; }, name));
   return [
-    section('Theme', h('div', { class: 'themes' }, ...Object.entries(SKINS).map(([id, s]) => h('button', { type: 'button', class: `theme t-${id}`, 'aria-pressed': look.skin === id, onclick: () => { look.skin = id; changed(true); } }, themeCard(id, s), s.name))),
-      h('div', { class: 'row wide' }, color('Background', 'bg'), color('Active', 'active'), color('Lights', 'light'), color('Flight', 'sim'), btn('Theme colors', () => { Object.assign(config.theme, STOCK); changed(true); }))),
+    section('Theme', h('div', { class: 'themes' }, ...Object.entries(SKINS).map(([id, s]) => h('button', { type: 'button', class: `theme t-${id}`, 'aria-pressed': look.skin === id, onclick: () => { look.skin = id; changed(true); } }, themeCard(id, s), s.name)), h('button', { type: 'button', class: 'theme new', onclick: newTheme }, h('i', {}, icon('plus')), 'Make your own')),
+      own ? null : h('div', { class: 'row wide' }, color('Background', 'bg'), color('Active', 'active'), color('Lights', 'light'), color('Flight', 'sim'), btn('Theme colors', () => { Object.assign(config.theme, STOCK); changed(true); }))),
+    own ? themeMaker(own) : null,
     look.skin === 'glass' ? section('Glass', h('div', { class: 'two' }, slider('Background blur', look, 'blur', 10, 100), slider('Background darkness', look, 'shade', 0, 90)), slider('Button frost', look, 'frost', 0, 40, '%')) : null,
-    section('Details', h('div', { class: 'two' }, slider('Rounded corners', look, 'round', 0, 60), slider('Button glow', look, 'glow', 0, 150)),
+    section('Details', h('div', { class: 'two' }, own ? null : slider('Rounded corners', look, 'round', 0, 60), slider('Button glow', look, 'glow', 0, 150)),
       field('Animations', select([['full', 'Full'], ['light', 'Light'], ['off', 'Off']], config.motion, (v) => { config.motion = v; })),
       field('Mixer desk', select(Object.entries(DESKS), look.desk, (v) => { look.desk = v; })),
       look.skin === 'glass' ? null : check('Tint the Media page with the album color', look.albumTint, (v) => { look.albumTint = v; }), check('24-hour clock', look.clock24, (v) => { look.clock24 = v; })),
@@ -90,8 +92,9 @@ function idleSettings() {
   const outside = config.saver.style === 'weather';
   return [
     section('Screensaver', field('Start after', select([[0, 'Never'], [2, '2 minutes'], [5, '5 minutes'], [10, '10 minutes'], [15, '15 minutes'], [30, '30 minutes'], [60, '1 hour'], ...([0, 2, 5, 10, 15, 30, 60].includes(config.saver.after) ? [] : [[config.saver.after, `${config.saver.after} minutes`]])], config.saver.after, (v) => { config.saver.after = Number(v); })),
-      field('Style', select([['cover', 'Album cover and clock'], ['clock', 'Clock'], ['visualizer', 'Clock and visualizer'], ['weather', 'Weather behind glass']], config.saver.style, (v) => { config.saver.style = v; })), check('Show seconds on the clock', config.saver.seconds, (v) => { config.saver.seconds = v; }), say('Touch the screen to wake it. It stays off while Flight Simulator is open.'),
+      field('Style', select([['cover', 'Album cover and clock'], ['clock', 'Clock'], ['visualizer', 'Clock and visualizer'], ['weather', 'Weather behind glass'], ['lava', 'Lava lamp']], config.saver.style, (v) => { config.saver.style = v; })), check('Show seconds on the clock', config.saver.seconds, (v) => { config.saver.seconds = v; }), say('Touch the screen to wake it. It stays off while Flight Simulator is open.'),
       ...(outside ? [say('Follows the weather and the time of day outside. In the rain, drops stick to the glass and run down over the clock. Drag a finger over the wet glass to wipe it, and tap to wake the deck.'), slider('Water on the glass', config.saver, 'water', 0, 100, '%'), check('Show the hours ahead', config.saver.forecast, (v) => { config.saver.forecast = v; }), check('Show the real moon, meteor showers and New Year\'s fireworks', config.saver.events, (v) => { config.saver.events = v; }), field('Try out', select(SKIES_TO_TRY, trySky, (v) => { trySky = v; }))] : []),
+      ...(config.saver.style === 'lava' ? [say('Drag a finger to stir the wax, and tap to wake the deck. The Lava lamp page on the deck lets you poke it too.'), field('Colors', select([['deck', 'Match the deck'], ['ember', 'Red and orange'], ['violet', 'Violet and pink'], ['ocean', 'Blue and mint'], ['lime', 'Green and yellow'], ['gold', 'Gold on blue']], config.saver.lava, (v) => { config.saver.lava = v; }))] : []),
       h('div', { class: 'row' }, btn('Preview on the deck', async () => { await saveNow(); api.previewSaver(outside ? trySky : ''); }, '', 'eye'))),
     section('Gestures', check('Use two-finger gestures', config.gestures, (v) => { config.gestures = v; }), say('With two fingers on a button page: slide up or down for volume, swipe left or right to change the song, and hold still to mute or unmute.')),
     section('Tap sounds', check('Click when a button is touched', config.sounds.taps, (v) => { config.sounds.taps = v; }), slider('Loudness', config.sounds, 'volume', 0, 100, '%')),
@@ -248,6 +251,8 @@ function screenSettings() {
   return [
     section('Display', field('Show the deck on', select([['', 'Portrait touch screen (automatic)'], ...info.displays.map((d) => [d.id, d.label])], config.display ?? '', (v) => { config.display = v ? Number(v) : null; })),
       check('Keep the deck above other windows', config.onTop, (v) => { config.onTop = v; }), check('Keep the mouse off the deck screen', config.keepMouseOut, (v) => { config.keepMouseOut = v; }), say('The mouse stops at the edge of the touch screen. Touch still works. It needs the deck on a screen of its own.'), h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: info.startup, onchange: (e) => { info.startup = e.target.checked; api.setStartup(info.startup); } }), 'Start with Windows')),
+    section('Startup animation', field('When the deck starts', select([['quiet', 'Power on, without sound'], ['sound', 'Power on, with sound'], ['off', 'Nothing']], config.startup, (v) => { config.startup = v; })),
+      h('div', { class: 'row' }, btn('Play it on the deck', async () => { await saveNow(); api.previewStartup(); }, '', 'play')), say(config.motion !== 'full' ? 'It only plays when Animations is set to Full, under Settings > Theme.' : 'Touch the deck to skip it. It does not play while Flight Simulator is open.')),
   ];
 }
 function claudeSettings() {

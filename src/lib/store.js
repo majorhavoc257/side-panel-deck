@@ -1,10 +1,10 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { defaults, THEME, VISUAL, LOOK, SAVER, SOUNDS, UPDATE, CREW, MOOD, BOARD, DOOR, TODAY, A320_PAGE, B737_PAGE, HOME_PAGE, MIXER_PAGE, MAP_PAGE, DISCORD_PAGE, BOARD_PAGE, CAMERAS_PAGE, CHASE_PAGE, CREW_PAGE, PC_PAGE } = require('./defaults');
+const { defaults, THEME, VISUAL, LOOK, SAVER, SOUNDS, UPDATE, CREW, MOOD, BOARD, DOOR, TODAY, A320_PAGE, B737_PAGE, HOME_PAGE, MIXER_PAGE, MAP_PAGE, DISCORD_PAGE, BOARD_PAGE, CAMERAS_PAGE, CHASE_PAGE, AIRPORT_PAGE, LAVA_PAGE, CREW_PAGE, PC_PAGE } = require('./defaults');
 const { cleanPackages, isCamera } = require('./house');
 
-const HEADERS = ['home', 'media', 'clock', 'sim', 'a320', 'b737', 'mixer', 'discord', 'map', 'board', 'cameras', 'chase', 'crew', 'plugin'];
+const HEADERS = ['home', 'media', 'clock', 'sim', 'a320', 'b737', 'mixer', 'discord', 'map', 'board', 'cameras', 'chase', 'crew', 'airport', 'lava', 'plugin'];
 // Settings that belong to this PC or this person. They stay out of layout files, and neither those nor Claude can change them.
 const PRIVATE = ['link', 'ha', 'discord', 'spotify', 'update', 'flight', 'mood', 'board', 'door', 'today', 'packages', 'cameras', 'crew', 'keepMouseOut', 'display'];
 const SKINS = ['glass', 'midnight', 'neon', 'imperial', 'airbus', 'lightgrid', 'hifi', 'race', 'blueprint', 'pocket', 'paper',
@@ -12,6 +12,8 @@ const SKINS = ['glass', 'midnight', 'neon', 'imperial', 'airbus', 'lightgrid', '
   'cupertino', 'redmond', 'ereader', 'porcelain', 'skylight', 'ecar', 'launch'];
 const DESKS = ['auto', 'metal', ...SKINS];
 const SHOWS = ['clock', 'weather', 'cpu', 'gpu', 'ram', 'net', 'sensor', 'timer', 'stopwatch', 'song', 'landing', 'voice', 'pet', 'today', 'packages', 'camera'];
+const FONTS = ['Figtree', 'Inter', 'Outfit', 'Hanken Grotesk', 'Albert Sans', 'Barlow', 'Barlow Condensed', 'Saira Condensed', 'Rajdhani', 'Oxanium', 'Teko', 'Antonio', 'Jost', 'Fredoka', 'Bricolage Grotesque', 'Literata', 'Architects Daughter', 'Jersey 10', 'B612'];
+const MY_SKIN = /^my-[a-z0-9]{4,16}$/; // one made in the editor
 const PLUGIN_SKIN = /^p-[a-z0-9-]{3,140}$/; // a theme from a plugin
 const isAction = (a) => !!a && typeof a === 'object' && typeof a.type === 'string';
 
@@ -58,12 +60,17 @@ function clean(c) {
   const lost = (entity) => String(entity).startsWith('light.~') && !groups.some((g) => g.id === entity); // of a deleted group
   const pages = c.pages.filter((p) => p?.header !== 'plugin' || /^[a-z0-9][a-z0-9.-]*\/[a-z0-9-]+$/.test(p.plugin));
   if (!pages.length) throw new Error('No pages in the deck file');
+  const themes = (Array.isArray(c.themes) ? c.themes : []).filter((t, i, all) => MY_SKIN.test(t?.id) && all.findIndex((o) => o?.id === t.id) === i).slice(0, 40).map((t) => ({
+    id: t.id, name: (typeof t.name === 'string' && t.name.trim().slice(0, 30)) || 'My theme', bg: hex(t.bg, '#10131f'), bg2: hex(t.bg2, '#2b2f5c'), tile: hex(t.tile, '#262a44'), text: hex(t.text, '#ffffff'), active: hex(t.active, '#7c8cff'), light: hex(t.light, '#ffc46b'), sim: hex(t.sim, '#6fe3c1'),
+    back: pick(t.back, ['plain', 'fade', 'glow', 'grid', 'dots', 'stripes'], 'glow'), keys: pick(t.keys, ['flat', 'glass', 'outline', 'raised', 'glowing'], 'glass'), font: pick(t.font, FONTS, 'Figtree'), corner: int(t.corner, 0, 60, 24),
+  }));
   return {
     version: 1,
     added: [...new Set((Array.isArray(c.added) ? c.added : []).filter((x) => typeof x === 'string'))], // pages a release brought in, so a deleted one stays deleted
     display: c.display ?? null,
     onTop: c.onTop !== false,
     keepMouseOut: c.keepMouseOut === true,
+    startup: pick(c.startup, ['quiet', 'sound', 'off'], 'quiet'),
     gestures: c.gestures !== false,
     link: c.link === true, // whether Claude may connect
     motion: ['full', 'light', 'off'].includes(c.motion) ? c.motion : 'full',
@@ -76,11 +83,12 @@ function clean(c) {
       bars: int(v.bars, 12, 96, VISUAL.bars), boost: int(v.boost, 30, 250, VISUAL.boost),
       bright: int(v.bright, 20, 200, VISUAL.bright), smooth: int(v.smooth, 0, 95, VISUAL.smooth), peaks: v.peaks === true, sim: v.sim !== false,
     },
+    themes,
     look: {
-      skin: PLUGIN_SKIN.test(k.skin) ? k.skin : pick(k.skin, SKINS, LOOK.skin), desk: pick(k.desk, DESKS, LOOK.desk), blur: int(k.blur, 10, 100, LOOK.blur), shade: int(k.shade, 0, 90, LOOK.shade), frost: int(k.frost, 0, 40, LOOK.frost),
+      skin: PLUGIN_SKIN.test(k.skin) || (MY_SKIN.test(k.skin) && themes.some((t) => t.id === k.skin)) ? k.skin : pick(k.skin, SKINS, LOOK.skin), desk: pick(k.desk, DESKS, LOOK.desk), blur: int(k.blur, 10, 100, LOOK.blur), shade: int(k.shade, 0, 90, LOOK.shade), frost: int(k.frost, 0, 40, LOOK.frost),
       round: int(k.round, 0, 60, LOOK.round), glow: int(k.glow, 0, 150, LOOK.glow), albumTint: k.albumTint !== false, clock24: k.clock24 === true, findCovers: k.findCovers !== false, lyrics: k.lyrics !== false, queue: k.queue !== false,
     },
-    saver: { after: int(saver.after, 0, 240, SAVER.after), style: pick(saver.style, ['cover', 'clock', 'visualizer', 'weather'], SAVER.style), water: int(saver.water, 0, 100, SAVER.water), forecast: saver.forecast !== false, seconds: saver.seconds !== false, events: saver.events !== false },
+    saver: { after: int(saver.after, 0, 240, SAVER.after), style: pick(saver.style, ['cover', 'clock', 'visualizer', 'weather', 'lava'], SAVER.style), lava: pick(saver.lava, ['deck', 'ember', 'violet', 'ocean', 'lime', 'gold'], SAVER.lava), water: int(saver.water, 0, 100, SAVER.water), forecast: saver.forecast !== false, seconds: saver.seconds !== false, events: saver.events !== false },
     sounds: { taps: sounds.taps === true, volume: int(sounds.volume, 0, 100, SOUNDS.volume) },
     board: { dir: typeof board.dir === 'string' ? board.dir : '', starters: board.starters !== false, discord: board.discord !== false, level: int(board.level, 0, 100, BOARD.level), call: int(board.call, 0, 100, BOARD.call) },
     update: { repo: typeof c.update?.repo === 'string' ? c.update.repo.trim() : UPDATE.repo, auto: c.update?.auto !== false },
@@ -149,6 +157,15 @@ function addPet(c) {
   home.rows++;
   home.keys[(home.rows - 1) * home.columns] = pet(home.columns);
 }
+// The lava lamp takes no tab. A button on the PC page opens it.
+function addLava(c) {
+  if (c.added.includes('lava')) return;
+  join(c, LAVA_PAGE, c.pages.length);
+  const pc = c.pages.find((p) => p.id === 'pc' && p.rows < 7), lamp = c.pages.at(-1);
+  if (!pc || lamp.header !== 'lava') return;
+  pc.rows++;
+  pc.keys[(pc.rows - 1) * pc.columns] = { label: 'Lava lamp', icon: 'lamp', action: { type: 'page', page: lamp.id }, w: pc.columns };
+}
 // A row on Home for the day ahead and packages. The place beside them is kept for the front door, once one is found.
 function addToday(c) {
   if (c.added.includes('today')) return;
@@ -216,6 +233,8 @@ function addNewPages(c) {
   addFlying(c, B737_PAGE, ['a320']);
   addFlying(c, CHASE_PAGE);
   addFlying(c, CREW_PAGE);
+  addFlying(c, AIRPORT_PAGE, ['map']);
+  addLava(c);
   return c.added.length === before ? c : clean(c);
 }
 

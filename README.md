@@ -52,6 +52,16 @@ rain, drops land on the glass, join up and run down over the clock, and snow set
 Drag a finger over the wet glass to wipe it; a tap wakes the deck. The moon has its real phase, meteor showers come on their real
 nights, and there are fireworks at midnight on New Year's Eve, whichever screensaver you use.
 
+LAVA LAMP
+Tap the wax to split it, drag to stir it. Open it from the PC page, or pick it as the screensaver.
+
+YOUR OWN THEME
+Settings > Theme > Make your own. Pick colors, a background, a button style and lettering, or press
+Surprise me. The deck follows along while you change things.
+
+STARTUP
+The deck powers on when it starts. Touch it to skip. Turn it off, or its sound on, in Settings > Screen and startup.
+
 THE EDITOR
 It goes step by step: pick a page, pick a button in the picture, choose what it does, then how it looks. The strip along
 the top shows where you are, and clicking a step takes you back to it. Changes save by themselves. Undo is Ctrl+Z.
@@ -114,6 +124,11 @@ FLIGHT SIMULATOR 2024
 The Flight page opens when the sim starts and goes back when it closes. Buttons use
 SimConnect, so no key bindings are needed. Some add-on airliners have their own
 cockpit logic and may ignore some of the standard controls.
+
+AIRPORT WEATHER
+The Airport page, behind the Flight tab, shows the reported weather at any airport, and the runway that
+fits the wind best. Reports come from aviationweather.gov. Air traffic control may use another runway, and
+the simulator may have other weather.
 
 THE FLIGHT MAP
 The Map page draws the world itself, so it needs no internet. To see your route, enter your SimBrief name under Settings >

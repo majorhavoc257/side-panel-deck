@@ -59,11 +59,19 @@ function takeThemes(plugins) {
   for (const id of Object.keys(SKINS)) if (id.startsWith('p-')) delete SKINS[id];
   for (const p of plugins) for (const { id, ...t } of p.themes) SKINS[id] = { ...t, from: p.name };
 }
+// The ones made in the editor. The rest of their look is in skins-mine.css.
+const lightness = (hex) => { const [r, g, b] = [1, 3, 5].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const contrast = (a, b) => { const [x, y] = [lightness(a), lightness(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+const inkFor = (hex) => (contrast(hex, '#ffffff') >= 3.2 ? '#ffffff' : '#10141a');
+function takeMine(themes = []) {
+  for (const id of Object.keys(SKINS)) if (id.startsWith('my-')) delete SKINS[id];
+  for (const t of themes) SKINS[t.id] = { ...t, mine: true, ...(lightness(t.text) < 0.2 ? { fg: t.text } : {}), css: `:root { --my-bg: ${t.bg}; --my-bg2: ${t.bg2}; --my-tile: ${t.tile}; --my-text: ${t.text}; --my-ink: ${inkFor(t.active)}; --my-font: '${t.font}'; }` };
+}
 const FOLLOWS_SKY = ['skylight', 'ecar'];
 // The mixer has a desk for each theme. Album glass comes with the dark metal one; the frosted one can be picked.
 const DESKS = { auto: 'Match the theme', metal: 'Dark metal', ...Object.fromEntries(Object.entries(SKINS).map(([id, s]) => [id, s.name])), glass: 'Frosted glass' };
-const deskOf = ({ skin, desk }) => (desk !== 'auto' ? desk : skin === 'glass' ? 'metal' : skin.startsWith('p-') ? (DESKS[SKINS[skin].desk] ? SKINS[skin].desk : 'metal') : skin);
-const themeColor = (config, k) => (config.theme[k].toLowerCase() === STOCK[k] ? skinOf(config)[k] : config.theme[k]);
+const deskOf = ({ skin, desk }) => (desk !== 'auto' ? desk : skin === 'glass' ? 'metal' : SKINS[skin]?.mine ? (SKINS[skin].fg ? 'cupertino' : 'glass') : skin.startsWith('p-') ? (DESKS[SKINS[skin].desk] ? SKINS[skin].desk : 'metal') : skin);
+const themeColor = (config, k) => (config.theme[k].toLowerCase() === STOCK[k] || skinOf(config).mine ? skinOf(config)[k] : config.theme[k]);
 
 // The kinds of weather the screensaver can be tried with.
 const SKIES_TO_TRY = [['', 'The weather now'], ['sunny', 'Sun'], ['clear-night', 'Clear night'], ['partlycloudy', 'Some clouds'], ['cloudy', 'Clouds'], ['fog', 'Fog'], ['rainy', 'Rain'], ['pouring', 'Heavy rain'], ['lightning-rainy', 'Thunderstorm'], ['snowy', 'Snow'], ['hail', 'Hail'], ['windy', 'Wind'], ['meteors', 'Meteor shower'], ['newyear', 'New Year\'s Eve']];
@@ -87,15 +95,18 @@ function paintSky(date = new Date()) {
 }
 
 function applyLook(config) {
-  const root = document.documentElement, look = { ...config.look, skin: skinId(config.look) }, set = (k, v) => root.style.setProperty(k, v);
+  takeMine(config.themes);
+  const root = document.documentElement, look = { ...config.look, skin: skinId(config.look) }, own = SKINS[look.skin].mine && SKINS[look.skin], set = (k, v) => root.style.setProperty(k, v);
   for (const s of Object.keys(SKINS)) root.classList.toggle(s, look.skin === s);
+  for (const s of [...root.classList]) if (s.startsWith('my-') && s !== look.skin) root.classList.remove(s); // one that was deleted
+  root.classList.toggle('mine', !!own); root.classList.toggle('mine-day', !!own?.fg); root.dataset.back = own?.back || ''; root.dataset.keys = own?.keys || '';
   root.dataset.desk = deskOf(look);
   let extra = document.getElementById('plugin-look');
   if (!extra) document.head.append(extra = h('style', { id: 'plugin-look' }));
   if (extra.textContent !== (SKINS[look.skin].css || '')) extra.textContent = SKINS[look.skin].css || '';
   if (FOLLOWS_SKY.includes(look.skin)) paintSky();
   for (const k of Object.keys(STOCK)) set(`--${k}`, themeColor(config, k));
-  set('--round', look.round / 10); set('--glow', look.glow / 100);
+  set('--round', (own ? own.corner : look.round) / 10); set('--glow', look.glow / 100);
   set('--blur', look.blur / 100); set('--shade', look.shade / 100); set('--frost', `${look.frost}%`);
 }
 

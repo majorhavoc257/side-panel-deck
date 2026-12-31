@@ -257,11 +257,11 @@ test('An existing deck gets each new page once', () => {
   const old = require('../src/lib/defaults').defaults();
   fs.writeFileSync(store.file, JSON.stringify(old));
   const c = store.load();
-  assert.deepStrictEqual(c.pages.map((p) => p.id), ['home', 'media', 'mixer', 'lights', 'flight', 'map', 'a320', 'b737', 'crew', 'chase', 'pc', 'board', 'cameras']);
+  assert.deepStrictEqual(c.pages.map((p) => p.id), ['home', 'media', 'mixer', 'lights', 'flight', 'map', 'airport', 'a320', 'b737', 'crew', 'chase', 'pc', 'board', 'cameras', 'lava']);
   assert.strictEqual(Object.keys(c.pages[4].keys).length, Object.keys(old.pages[2].keys).length);
   assert.deepStrictEqual(store.list().map((b) => b.why), ['before-update']);
   c.pages = c.pages.filter((p) => !['a320', 'home'].includes(p.id)); store.save(c);
-  assert.deepStrictEqual(store.load().pages.map((p) => p.id), ['media', 'mixer', 'lights', 'flight', 'map', 'b737', 'crew', 'chase', 'pc', 'board', 'cameras']);
+  assert.deepStrictEqual(store.load().pages.map((p) => p.id), ['media', 'mixer', 'lights', 'flight', 'map', 'airport', 'b737', 'crew', 'chase', 'pc', 'board', 'cameras', 'lava']);
 });
 test('The mixer desk follows the theme unless one is picked', () => {
   const src = fs.readFileSync(path.join(__dirname, '../src/ui/shared.js'), 'utf8'), css = ['desks.css', 'desks-more.css', 'desks-fun.css', 'desks-clean.css'].map((f) => fs.readFileSync(path.join(__dirname, '../src/ui', f), 'utf8')).join('');
@@ -278,7 +278,7 @@ test('The mixer desk follows the theme unless one is picked', () => {
 test('Every theme is known everywhere, and its fonts are there', () => {
   const ui = path.join(__dirname, '../src/ui'), read = (f) => fs.readFileSync(path.join(ui, f), 'utf8');
   const { SKINS } = new Function(`${read('shared.js')}\nreturn { SKINS };`)(), store = new Store(fs.mkdtempSync(path.join(os.tmpdir(), 'deck-'))), c = store.load();
-  const desks = read('desks.css') + read('desks-more.css') + read('desks-fun.css') + read('desks-clean.css'), looks = read('base.css') + read('skins.css') + read('skins-more.css') + read('skins-fun.css') + read('skins-clean.css') + read('editor.css');
+  const desks = read('desks.css') + read('desks-more.css') + read('desks-fun.css') + read('desks-clean.css'), looks = read('base.css') + read('skins.css') + read('skins-more.css') + read('skins-fun.css') + read('skins-clean.css') + read('skins-mine.css') + read('editor.css');
   for (const id of Object.keys(SKINS)) {
     c.look.skin = id; store.save(c); assert.strictEqual(store.load().look.skin, id);
     assert.ok(desks.includes(`[data-desk=${id}]`), `${id} has no desk`); assert.ok(id === 'midnight' || looks.includes(`.${id} {`), `${id} has no look`); assert.ok(looks.includes(`.t-${id} i`), `${id} has no picture in Settings`);
@@ -316,4 +316,11 @@ test('the sky knows the moon, the meteor showers and New Year\'s Eve', () => {
   assert.strictEqual(S.shower(new Date(2027, 2, 10, 22)), null);
   assert.deepStrictEqual(S.newYear(new Date(2026, 11, 31, 23, 59, 50)), { left: 10, year: 2027 });
   assert.strictEqual(S.newYear(new Date(2027, 0, 1, 0, 3)).left, 0); assert.strictEqual(S.newYear(new Date(2027, 0, 1, 0, 15)), null); assert.strictEqual(S.newYear(new Date(2026, 11, 31, 23, 58, 59)), null);
+});
+test('No two screen scripts use the same name, which would stop one of them', () => {
+  const fs = require('fs'), path = require('path'), ui = path.join(__dirname, '../src/ui');
+  for (const page of ['deck.html', 'editor.html']) {
+    const files = [...fs.readFileSync(path.join(ui, page), 'utf8').matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
+    assert.doesNotThrow(() => new (require('vm').Script)(files.map((f) => fs.readFileSync(path.join(ui, f), 'utf8')).join('\n;\n')), page);
+  }
 });

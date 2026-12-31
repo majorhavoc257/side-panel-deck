@@ -48,6 +48,8 @@ function buildPage(page) {
   if (page.header === 'cameras') return buildWall(page);
   if (page.header === 'chase') return buildChase(page);
   if (page.header === 'crew') return buildCrew(page);
+  if (page.header === 'airport') return buildAirport(page);
+  if (page.header === 'lava') return buildLava(page);
   if (page.header === 'plugin') return buildPluginPage(page);
   const el = document.createElement('section');
   el.className = 'page';
@@ -231,7 +233,7 @@ window.listen = async () => {
 
 const spectrumCanvas = () => {
   const v = config.visual, header = pageOf(current)?.header;
-  if (saving()) return !['clock', 'weather'].includes(saverStyle) ? $('canvas', saverEl) : null;
+  if (saving()) return !['clock', 'weather', 'lava'].includes(saverStyle) ? $('canvas', saverEl) : null;
   if (v.style === 'off' || COCKPITS.includes(header) || (v.place !== 'all' && header !== 'media')) return null;
   return v.place === 'panel' ? $('header.media canvas', view) : $('#backdrop');
 };
@@ -344,6 +346,8 @@ function paint() {
   if (view.map) view.map.paint();
   if (view.chase) view.chase.paint();
   if (view.crew) view.crew.paint();
+  if (view.airport) view.airport.paint();
+  if (view.lava) view.lava.paint();
   if (view.plugin) view.plugin.paint();
   document.body.classList.toggle('playing', !!status.media?.playing);
   document.body.classList.toggle('tinted', config.look.albumTint);
@@ -618,6 +622,7 @@ api.onPage((id) => show(id, { tell: id === '~back' }));
 api.onPeaks((p) => view?.mixer?.meters(p));
 api.onSound(playSound);
 api.onSaver(previewSaver);
+api.onStartup(() => { wake(); closeSheet(); closeCard(); playStartup(true); });
 api.onNote(showNote);
 api.onDoor(onDoor);
 api.onPluginPage((m) => view?.plugin?.hear(m));
@@ -646,6 +651,7 @@ api.load().then((s) => {
   current = pageOf(status.page) ? status.page : config.pages[0].id;
   stage.append(view = buildPage(pageOf(current)));
   paintTabs(); paint();
+  if (!window.PREVIEW) document.fonts.ready.then(() => playStartup());
   document.fonts.ready.then(() => { const t = $('.tape', view); if (t) delete t.dataset.hdg; paint(); });
   setInterval(paint, 5000);
   setInterval(() => { if (FOLLOWS_SKY.includes(config.look.skin)) applyLook(config); }, 6e4);

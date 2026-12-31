@@ -15,7 +15,7 @@ const THEME = { bg: '#06080b', active: '#38a8ff', sim: '#35e08a', light: '#ffb22
 const VISUAL = { style: 'bars', place: 'panel', color: 'album', custom: '#ff4fa3', bars: 40, boost: 100, bright: 100, smooth: 60, peaks: false, sim: true };
 const LOOK = { skin: 'glass', desk: 'auto', blur: 60, shade: 45, frost: 11, round: 18, glow: 100, albumTint: true, clock24: false, findCovers: true, lyrics: true, queue: true };
 // What the deck shows when nobody has touched it for a while. after: minutes, 0 is never.
-const SAVER = { after: 15, style: 'cover', water: 60, forecast: true, seconds: true, events: true }; // water: how many drops stay on the glass of the weather style
+const SAVER = { after: 15, style: 'cover', water: 60, forecast: true, seconds: true, events: true, lava: 'deck' }; // water: how many drops stay on the glass of the weather style
 // The room follows the flight. Off until someone picks their lights.
 const MOOD = { on: false, lights: [], level: 80, flash: true };
 const SOUNDS = { taps: false, volume: 40 };
@@ -38,11 +38,13 @@ function defaults() {
     display: null,
     onTop: true,
     keepMouseOut: false,
+    startup: 'quiet',
     gestures: true, // two fingers for volume, songs and mute
     motion: 'full',
     theme: { ...THEME },
     visual: { ...VISUAL },
     look: { ...LOOK },
+    themes: [],
     saver: { ...SAVER },
     sounds: { ...SOUNDS },
     board: { ...BOARD },
@@ -84,9 +86,11 @@ const HOME_PAGE = { id: 'home', name: 'Home', icon: 'house', header: 'home', col
 const MIXER_PAGE = { id: 'mixer', name: 'Mixer', icon: 'sliders-vertical', header: 'mixer', columns: 3, rows: 6, fader: { type: 'volume' }, keys: {} };
 const MAP_PAGE = { id: 'map', name: 'Map', icon: 'map', header: 'map', columns: 3, rows: 6, fader: { type: 'volume' }, keys: {} };
 const CREW_PAGE = { id: 'crew', name: 'Crew', icon: 'users', header: 'crew', columns: 3, rows: 6, fader: { type: 'volume' }, keys: {} };
+const AIRPORT_PAGE = { id: 'airport', name: 'Airport', icon: 'tower-control', header: 'airport', columns: 3, rows: 6, fader: { type: 'volume' }, keys: {} };
 const CHASE_PAGE = { id: 'chase', name: 'Views', icon: 'video', header: 'chase', columns: 3, rows: 6, fader: { type: 'volume' }, keys: {} };
 // Opened from the Discord and Mixer pages, so it takes no tab.
 const CAMERAS_PAGE = { id: 'cameras', name: 'Cameras', icon: 'cctv', header: 'cameras', hidden: true, columns: 3, rows: 6, fader: { type: 'volume' }, keys: {} };
+const LAVA_PAGE = { id: 'lava', name: 'Lava lamp', icon: 'lamp', header: 'lava', hidden: true, columns: 3, rows: 6, fader: { type: 'volume' }, keys: {} };
 const BOARD_PAGE = { id: 'board', name: 'Sounds', icon: 'megaphone', header: 'board', hidden: true, columns: 3, rows: 6, fader: { type: 'volume' }, keys: {} };
 // Joins the deck once Discord is connected.
 const DISCORD_PAGE = { id: 'discord', name: 'Discord', icon: 'headset', header: 'discord', columns: 3, rows: 6, fader: { type: 'volume' }, keys: {} };
@@ -98,4 +102,4 @@ const PC_PAGE = { id: 'pc', name: 'PC', icon: 'monitor', header: 'clock', hidden
   system('Restart', 'refresh-cw', 'restart'), system('Shut down', 'power', 'shutdown'), key('Back', 'corner-up-left', { type: 'page', page: '~back' }),
 ]) };
 
-module.exports = { A320_PAGE, B737_PAGE, HOME_PAGE, MIXER_PAGE, MAP_PAGE, DISCORD_PAGE, BOARD_PAGE, CAMERAS_PAGE, CHASE_PAGE, CREW_PAGE, PC_PAGE, defaults, MOOD, BOARD, DOOR, TODAY, CREW, THEME, VISUAL, LOOK, SAVER, SOUNDS, UPDATE, APP_PICKS };
+module.exports = { A320_PAGE, B737_PAGE, HOME_PAGE, MIXER_PAGE, MAP_PAGE, DISCORD_PAGE, BOARD_PAGE, CAMERAS_PAGE, CHASE_PAGE, CREW_PAGE, AIRPORT_PAGE, LAVA_PAGE, PC_PAGE, defaults, MOOD, BOARD, DOOR, TODAY, CREW, THEME, VISUAL, LOOK, SAVER, SOUNDS, UPDATE, APP_PICKS };

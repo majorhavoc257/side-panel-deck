@@ -1,0 +1,29 @@
+/* A theme made in the editor. Its colors arrive as --my-*, its background and button style as data-back and data-keys. */
+.mine {
+  --legend: var(--my-text); --fg: var(--my-text); --dim: color-mix(in srgb, var(--my-text) 68%, transparent); --on-fg: var(--my-bg); --panel: color-mix(in srgb, var(--my-tile) 82%, var(--my-bg)); --pop: color-mix(in srgb, var(--my-tile) 94%, transparent); --rim: transparent; --on-active: var(--my-ink);
+  --tile: var(--my-tile); --edge: none; --soft: color-mix(in srgb, var(--my-text) 14%, transparent); --r: calc(var(--round) * 1.5);
+  body { font-family: var(--my-font), 'Segoe UI', sans-serif; padding: 2.8vw; gap: 2.8vw; background: var(--my-bg); } .page { gap: 2.8vw; } .grid { gap: calc(2.2 * var(--u)); }
+  body::before { display: none; opacity: 1 !important; transition: none; }
+  .key { border-radius: calc(var(--r) * var(--u)); background: var(--tile); box-shadow: var(--edge); } .key .label { font-weight: 700; } .key::after { display: none; } .key::before { background: var(--c); } .key.lit { color: var(--ink, var(--my-ink)); } .key.lit::before { opacity: 1; } .key.lit svg { filter: none; } .key .read { color: inherit; }
+  .key.lit { box-shadow: 0 0 calc(3 * var(--glow, 1) * var(--u)) color-mix(in srgb, var(--c) 40%, transparent); } .key.widget .spark { stroke: var(--active); opacity: .6; } .key.empty { background: none; box-shadow: inset 0 0 0 1px var(--soft); color: var(--dim); } .key.empty svg { opacity: .5; } .key.gone { opacity: .45; } .key.w-camera { padding: 0; }
+  .key.w-song:not(.wide) .pic.has ~ * { color: #fff; --dim: #ffffffd0; }
+  header .time { font-weight: 700; letter-spacing: -.03em; } .home .time { font-size: 17vw; } #saver { --fg: #fff; } #saver .time { color: #fff; } .media .title, .media .artist { text-shadow: none; } .media .artist { color: var(--dim); }
+  header.media, #fader, .rows .strip, .home .strip, .room, .guild, .doing .do:not(.on), .map-page .panel, .modes, .sim .tape, .upnext { background: var(--tile); border-radius: calc(var(--r) * 1vw); box-shadow: var(--edge); } .media .art { border-radius: calc(var(--r) * .7vw); box-shadow: 0 1.6vw 5vw #0005; }
+  .prog .track::before { background: var(--soft); } .prog .track i { background: var(--fg); } #fader .fill { background: color-mix(in srgb, var(--active) 60%, transparent); } #fader svg { color: inherit; } .strip .fill { background: color-mix(in srgb, var(--active) 28%, transparent); } .strip .meter { background: var(--active); }
+  #tabs { background: color-mix(in srgb, var(--my-tile) 70%, transparent); border-radius: calc(var(--r) * 1vw); overflow: hidden; } #tabs button { color: var(--dim); } #tabs button.on { color: var(--fg); } #tabs button.on svg { color: var(--active); } #tabs i { height: 100%; border-radius: inherit; background: var(--soft); }
+  .edit { color: var(--dim); } .see-through .key:not(.empty) { background: var(--tile); } .sim .off { background: none; } .sim:not(.live) .nums, .sim:not(.live) .tape { opacity: 0; } .do.on, .view.on, .pin.on { background: var(--active); color: var(--my-ink); } .pad { background: color-mix(in srgb, var(--pad) 32%, var(--my-tile)); color: var(--fg); } #note span span { color: var(--fg); }
+  #sheet, #card .sheet, #note { background: color-mix(in srgb, var(--my-tile) 96%, transparent); border-radius: calc(var(--r) * 1.2vw); box-shadow: 0 4vw 16vw #0008; }
+
+  &:not([data-back=plain], [data-back='']) body::before { display: block; }
+  &[data-back=fade] body::before { background: linear-gradient(180deg, var(--my-bg), var(--my-bg2)); }
+  &[data-back=glow] body::before { background: radial-gradient(90% 42% at 90% 6%, var(--my-bg2), transparent), radial-gradient(100% 46% at 0% 62%, color-mix(in srgb, var(--my-bg2) 80%, transparent), transparent), radial-gradient(90% 34% at 100% 100%, color-mix(in srgb, var(--active) 26%, transparent), transparent); }
+  &[data-back=grid] body::before { background: linear-gradient(var(--my-bg2) .3vw, transparent .3vw) 0 0 / 100% 8vw, linear-gradient(90deg, var(--my-bg2) .3vw, transparent .3vw) 0 0 / 8vw 100%; }
+  &[data-back=dots] body::before { background: radial-gradient(circle, var(--my-bg2) .9vw, transparent 1.05vw) 0 0 / 6vw 6vw; }
+  &[data-back=stripes] body::before { background: repeating-linear-gradient(135deg, var(--my-bg2) 0 4vw, transparent 4vw 12vw); }
+
+  &[data-keys=glass] { --tile: color-mix(in srgb, var(--my-tile) 58%, transparent); --edge: inset 0 0 0 1px color-mix(in srgb, var(--my-text) 15%, transparent), inset 0 .3vw 0 color-mix(in srgb, #fff 16%, transparent); }
+  &[data-keys=outline] { --tile: color-mix(in srgb, var(--my-bg) 55%, transparent); --edge: inset 0 0 0 .45vw var(--my-tile); .key.lit { box-shadow: inset 0 0 0 .45vw var(--c); } }
+  &[data-keys=raised] { --edge: inset 0 .5vw 0 #ffffff38, inset 0 -1vw 0 #0000003d, 0 .8vw 1.8vw #0000004d; .key { transition-duration: .08s; } .key.lit { box-shadow: var(--edge); } .key.lit::before { box-shadow: inset 0 .5vw 0 #ffffff50, inset 0 -1vw 0 #0000003d; border-radius: inherit; } .key:active { transform: translateY(.6vw) scale(.98); } }
+  &[data-keys=glowing] { --tile: color-mix(in srgb, var(--my-tile) 50%, var(--my-bg)); --edge: inset 0 0 0 .3vw color-mix(in srgb, var(--active) 70%, transparent), 0 0 2.6vw color-mix(in srgb, var(--active) 26%, transparent); }
+}
+.mine-day { --tape: var(--fg); --tape2: #8b8f94; .hours small, .days small { color: #0b62c4; } .rate.good b { color: #0a7a35; } .rate.fair b { color: #a86400; } .rate.firm b, .strip.muted .quiet, .strip .mark, .one .mark { color: #d12b20; } }

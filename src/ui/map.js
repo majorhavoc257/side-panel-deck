@@ -257,23 +257,10 @@ function greatCircle(a, b) {
 
 async function openRoute() {
   await World.load();
-  const typed = h('b', { class: 'typed' }), hits = h('div', { class: 'hits' }), note = h('p');
-  let text = '';
-  const pick = async (a) => { const r = await api.flight('to', { id: a[0], name: a[2], lat: a[4], lon: a[5], alt: a[7] }); if (r?.error) put(note, r.error); else closeSheet(); };
-  const find = () => {
-    put(typed, text || 'Airport code, name or city');
-    typed.classList.toggle('hint', !text);
-    const q = text.toLowerCase(), score = (a) => (a[0].toLowerCase() === q || a[1].toLowerCase() === q ? 0 : a[0].toLowerCase().startsWith(q) ? 1 : a[3].toLowerCase().startsWith(q) ? 2 : a[2].toLowerCase().includes(q) ? 3 : 9);
-    const list = q.length < 2 ? [] : World.data.airports.map((a) => [score(a), a]).filter(([s]) => s < 9).sort((x, y) => x[0] - y[0] || x[1][6] - y[1][6]).slice(0, 5);
-    hits.replaceChildren(...list.map(([, a]) => h('button', { onclick: () => pick(a) }, h('b', {}, a[0]), h('span', {}, a[2], h('small', {}, a[3])))));
-    if (q.length > 1 && !list.length) hits.append(h('p', {}, 'No airport like that.'));
-  };
-  const type = (k) => { text = k === '⌫' ? text.slice(0, -1) : (text + k).slice(0, 24); put(note, ''); find(); };
-  const keys = h('div', { class: 'keys' }, ...['1234567890', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM⌫'].map((row) => h('div', {}, ...[...row].map((k) => { const b = h('button', { class: k === '⌫' ? 'back2' : '', 'aria-label': k === '⌫' ? 'Delete' : k, onclick: () => type(k) }); if (k === '⌫') b.innerHTML = svg('corner-up-left'); else b.textContent = k; return b; }))), h('div', {}, h('button', { class: 'space', onclick: () => type(' ') }, 'Space')));
+  const { note, parts } = airportFinder(async (a, note) => { const r = await api.flight('to', { id: a[0], name: a[2], lat: a[4], lon: a[5], alt: a[7] }); if (r?.error) put(note, r.error); else closeSheet(); });
   const plan = h('button', { class: 'go', onclick: async () => {
     if (!config.flight.simbrief) { closeSheet(); api.edit(current, null, 'flight'); return; }
     put(note, 'Asking SimBrief…'); const r = await api.flight('plan'); if (r?.error) put(note, r.error); else closeSheet();
   } }, config.flight.simbrief ? 'Get my latest SimBrief route' : 'Set up SimBrief routes');
-  openSheet('route', 'Where to?', [plan, status.route ? h('button', { class: 'go quietly', onclick: () => { api.flight('to', null); closeSheet(); } }, 'Clear the route') : null, note, typed, hits, keys].filter(Boolean));
-  find();
+  openSheet('route', 'Where to?', [plan, status.route ? h('button', { class: 'go quietly', onclick: () => { api.flight('to', null); closeSheet(); } }, 'Clear the route') : null, ...parts].filter(Boolean));
 }

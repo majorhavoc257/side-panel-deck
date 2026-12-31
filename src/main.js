@@ -16,6 +16,7 @@ const { Pmdg737 } = require('./lib/pmdg737');
 const { Ecam } = require('./lib/ecam');
 const { Landings } = require('./lib/landings');
 const { Flight, fetchPlan } = require('./lib/flight');
+const { Reports } = require('./lib/reports');
 const { ChasePlane } = require('./lib/chaseplane');
 const { Crew, early } = require('./lib/crew');
 const { Voice } = require('./lib/voice');
@@ -483,7 +484,9 @@ function saveGroup({ id, members = [], page, remove }) {
 /* ---- The flight ---- */
 
 const spotOn = (p) => p && Number.isFinite(p.lat) && Number.isFinite(p.lon) && Math.abs(p.lat) <= 90 && Math.abs(p.lon) <= 180;
+const reports = new Reports();
 const flightMap = {
+  weather: (ids) => reports.get(ids),
   trail: () => ({ trail: flight.trail }),
   // The latest plan from SimBrief. One for another flight is left out when nobody asked for it.
   plan: async (quiet) => {
@@ -922,6 +925,7 @@ function wire() {
     if (id) spots[aircraft] = { ...spots[aircraft], [String(id)]: at }; else delete spots[aircraft];
     saveConfig(next);
   });
+  ipcMain.on('lava', (_e, id) => { lastTouch = Date.now(); const next = structuredClone(config); next.saver.lava = String(id); saveConfig(next); });
   ipcMain.handle('flight', async (_e, { what, value }) => {
     lastTouch = Date.now();
     if (!Object.hasOwn(flightMap, what)) return {};
@@ -937,6 +941,7 @@ function wire() {
   });
   ipcMain.on('person', (_e, { id, ...how }) => { lastTouch = Date.now(); discord.tune(id, how).catch((e) => fail('discord', e)); });
   ipcMain.handle('face', (_e, who) => face(who || {}));
+  ipcMain.on('preview-startup', () => { showDeck(); deck.webContents.send('startup'); });
   ipcMain.on('preview-saver', (_e, sky) => { showDeck(); deck.webContents.send('saver', String(sky || '')); });
   ipcMain.on('seek', (_e, s) => { lastTouch = Date.now(); if (Number.isFinite(s) && s >= 0) music.say(`seek ${s.toFixed(1)}`); });
   ipcMain.on('do', (_e, action) => { lastTouch = Date.now(); perform(action).catch((e) => fail('button', e)); });
