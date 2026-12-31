@@ -207,11 +207,11 @@ function boardingSettings(c) {
       h('button', { type: 'button', class: 'b', 'aria-label': `Move ${s.name} up`, disabled: i === 0, onclick: move(-1) }, icon('arrow-up')), h('button', { type: 'button', class: 'b', 'aria-label': `Move ${s.name} down`, disabled: i === c.songs.length - 1, onclick: move(1) }, icon('arrow-down')),
       h('button', { type: 'button', class: 'b', 'aria-label': `Remove ${s.name}`, onclick: () => { if (on) stopSong(); c.songs.splice(i, 1); changed(true); toast(`Removed ${s.name}`, true); } }, icon('trash')));
   };
-  return section('Boarding music', check('Play music at the gate and after landing', c.music, (on) => { c.music = on; }, true), ...(!c.music ? [] : [
+  return section('Boarding music', check('Play music at the gate and after landing', c.music, (on) => { c.music = on; }),
     c.songs.length ? h('div', { class: 'songs' }, ...c.songs.map(row)) : say('The deck plays its own music. Add yours to use that instead.'),
     h('div', { class: 'row' }, btn('Add songs', add, c.songs.length ? '' : 'main', 'plus')), said,
     c.songs.length > 1 ? check('Shuffle', c.shuffle, (on) => { c.shuffle = on; }) : null, slider('Loudness', c, 'tune', 0, 100, '%'),
-    say('You can pick several files at once: MP3, WAV, OGG, M4A, FLAC, AAC, OPUS or WEBM. The deck keeps its own copy. It stays quiet while other music is playing.')]));
+    say('You can pick several files at once: MP3, WAV, OGG, M4A, FLAC, AAC, OPUS or WEBM. The deck keeps its own copy. It stays quiet while other music is playing.'));
 }
 function crewSettings() {
   if (!voices) readVoices();
@@ -223,7 +223,7 @@ function crewSettings() {
   return [
     section('Cabin crew', check('Make announcements during my flights', c.cabin, (on) => { c.cabin = on; }, true),
       say('They welcome your passengers, close the doors, brief them, react to the seat belt sign and say goodbye. With a route on the map they name your destination.')),
-    c.cabin ? boardingSettings(c) : null,
+    boardingSettings(c),
     section('Copilot', check('Call out speeds, gear and flaps', c.copilot, (on) => { c.copilot = on; }), say('The Fenix A320 and PMDG 737 give the takeoff speeds by themselves once they are entered in the aircraft. For others, set V1 and VR on the Crew page. The copilot can also read the checklists: tap Read to me on a checklist page.')),
     section('Loudness', slider('Voices', c, 'level', 0, 100, '%'), null),
     section('Voices', field('Made by', select([['windows', 'Windows (free)'], ['eleven', 'ElevenLabs (your own account)']], c.engine, (x) => { c.engine = x; draw(); })),

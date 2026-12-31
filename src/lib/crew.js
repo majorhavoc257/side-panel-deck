@@ -74,7 +74,7 @@ class Crew extends EventEmitter {
   // A new flight: everything can be said again.
   fresh() { this.done = {}; this.begun = false; this.flown = false; this.parked = 0; this.since = {}; this.belts = null; this.roll = null; this.lever = null; this.fpm = 0; this.dark = false; this.boarding = 0; this.airborne = 0; }
 
-  configure(config) { this.config = { ...this.config, ...config }; if (!this.config.cabin || !this.config.music) this.music(false); this.tell(); }
+  configure(config) { this.config = { ...this.config, ...config }; if (!this.config.music) this.music(false); this.tell(); }
 
   attach(handle) {
     this.reset(); this.handle = handle;
@@ -165,7 +165,7 @@ class Crew extends EventEmitter {
     if (this.config.cabin || again) this.emit('say', { id, who: 'cabin', text: script(id, { ...this.s, local: this.s.local ?? this.pcTime(), eta: this.flight?.eta, fpm: this.fpm }, this.route, this.turn), chime: CHIMES[id] || null });
     this.tell();
   }
-  music(on) { on = !!on && this.config.cabin && this.config.music; if (this.playing === on) return; this.playing = on; this.emit('music', on); this.tell(); }
+  music(on) { on = !!on && this.config.music; if (this.playing === on) return; this.playing = on; this.emit('music', on); this.tell(); }
 
   /* ---- The copilot ---- */
 

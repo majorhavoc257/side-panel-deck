@@ -42,7 +42,7 @@ test('Joining in the middle of a flight does not catch up on what was missed', (
   assert.deepStrictEqual(x.new(), ['cruise']);
   const y = fly();
   y.go(30, { eng1: 1, eng2: 1 }, { gs: 10 }); assert.deepStrictEqual([y.new(), y.music], [[], []]);
-  const off = fly(null, { cabin: false }); off.go(90); off.go(10, { beacon: 1 }); assert.deepStrictEqual([off.new(), off.music], [[], []]);
+  const off = fly(null, { cabin: false }); off.go(90); off.go(10, { beacon: 1 }); assert.deepStrictEqual([off.new(), off.music], [[], [true, false]], 'the boarding music has its own switch');
 });
 
 test('The copilot calls the takeoff speeds once and stays quiet after a rejected takeoff and while slowing down', () => {
