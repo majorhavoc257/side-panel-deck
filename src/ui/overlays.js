@@ -48,6 +48,17 @@ async function openLyrics() {
   };
 }
 
+/* ---- A tablet that wants to open the flight bag ---- */
+
+function askGuest(guest) {
+  if (!guest) { if (sheet?.kind === 'guest') closeSheet(); return; }
+  wake();
+  const tell = (yes) => { sheet.end = null; api.tablet('allow', { id: guest.id, yes }); closeSheet(); };
+  openSheet('guest', `${guest.name} wants to connect`, [h('p', {}, 'It will be able to use this deck, your lights and the cockpit. Allow it only if it shows this number:'), h('b', { class: 'code' }, guest.code),
+    h('div', { class: 'two' }, h('button', { class: 'go quietly', onclick: () => tell(false) }, 'No'), h('button', { class: 'go', onclick: () => tell(true) }, 'Allow'))]);
+  sheet.end = () => api.tablet('allow', { id: guest.id, yes: false });
+}
+
 /* ---- A scene, step by step ---- */
 
 function showScene({ title, steps }) {

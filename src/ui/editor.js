@@ -255,6 +255,7 @@ api.onStatus((patch) => {
   if (patch.update && view === 'settings') $('#update')?.replaceChildren(...updateRow(patch.update));
   if (patch.discord && patch.discord.status !== was) { servers = null; if (view === 'settings' && settingsTab === 'discord') draw(); }
   if (patch.spotify && JSON.stringify(patch.spotify) !== wasSpotify && view === 'settings' && settingsTab === 'spotify') draw();
+  if (patch.tablet && view === 'settings' && settingsTab === 'tablet') draw();
   if (patch.ha) { home = null; haState(); if (patch.ha.status === 'connected') readSensors(); }
   if (patch.media !== undefined) $('#wash').style.backgroundImage = status.media?.art ? `url("${status.media.art}")` : '';
 });

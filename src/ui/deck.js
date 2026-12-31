@@ -629,6 +629,7 @@ api.onDoor(onDoor);
 api.onPluginPage((m) => view?.plugin?.hear(m));
 api.onMorning(() => { if (sheet && sheet.kind !== 'day') return; wake(); closeCard(); openDay(true); });
 api.onScene(showScene);
+api.onGuest(askGuest);
 api.onCrew(hearCrew);
 api.onLanded((l) => { if (sheet?.kind !== 'landing') openLandings(l); });
 api.onPowerUp(powerUp);

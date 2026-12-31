@@ -19,6 +19,12 @@ function load() {
     First: kernel32.func('int __stdcall Process32FirstW(intptr_t snap, void *entry)'),
     Next: kernel32.func('int __stdcall Process32NextW(intptr_t snap, void *entry)'),
     CloseHandle: kernel32.func('int __stdcall CloseHandle(intptr_t h)'),
+    NextWindow: user32.func('intptr_t __stdcall FindWindowExW(intptr_t parent, intptr_t after, void *cls, void *title)'),
+    WindowProcess: user32.func('uint32_t __stdcall GetWindowThreadProcessId(intptr_t hwnd, void *pid)'),
+    WindowText: user32.func('int __stdcall GetWindowTextW(intptr_t hwnd, void *text, int size)'),
+    WindowRect: user32.func('int __stdcall GetWindowRect(intptr_t hwnd, void *rect)'),
+    WindowVisible: user32.func('int __stdcall IsWindowVisible(intptr_t hwnd)'),
+    WindowMinimized: user32.func('int __stdcall IsIconic(intptr_t hwnd)'),
     CoInitializeEx: ole32.func('int32_t __stdcall CoInitializeEx(void *r, uint32_t mode)'),
     CoCreateInstance: ole32.func('int32_t __stdcall CoCreateInstance(void *clsid, void *outer, uint32_t ctx, void *iid, _Out_ void **out)'),
     methods: {
@@ -103,18 +109,34 @@ const setMute = (flow, on) => withEndpoint(flow, (v) => comCall(v, 14, 'SetMute'
 
 /* ---- Programs currently running ---- */
 
-function runningPrograms() {
-  if (!windows) return new Set();
+// Goes through every running program: its number and the name of its file.
+function eachProgram(use) {
   const a = load();
-  const names = new Set();
   const snap = a.Snapshot(2, 0);
   const entry = Buffer.alloc(568); // PROCESSENTRY32W
   entry.writeUInt32LE(568, 0);
-  for (let ok = a.First(snap, entry); ok; ok = a.Next(snap, entry)) {
-    names.add(entry.toString('utf16le', 44, 564).split('\0')[0].toLowerCase());
-  }
+  for (let ok = a.First(snap, entry); ok; ok = a.Next(snap, entry)) use(entry.readUInt32LE(8), entry.toString('utf16le', 44, 564).split('\0')[0].toLowerCase());
   a.CloseHandle(snap);
+}
+function runningPrograms() {
+  const names = new Set();
+  if (windows) eachProgram((_pid, name) => names.add(name));
   return names;
+}
+// The windows a program has on screen, in screen pixels. Minimized ones are left out, because nothing is drawn in them.
+function windowsOf(exe) {
+  if (!windows) return [];
+  const a = load(), pids = new Set(), out = [];
+  eachProgram((pid, name) => { if (exe.test(name)) pids.add(pid); });
+  if (!pids.size) return out;
+  const id = Buffer.alloc(4), text = Buffer.alloc(512), box = Buffer.alloc(16);
+  for (let hwnd = a.NextWindow(0, 0, null, null), n = 0; hwnd && n < 5000; hwnd = a.NextWindow(0, hwnd, null, null), n++) {
+    a.WindowProcess(hwnd, id);
+    if (!pids.has(id.readUInt32LE(0)) || !a.WindowVisible(hwnd) || a.WindowMinimized(hwnd) || !a.WindowRect(hwnd, box)) continue;
+    const [x, y, right, bottom] = [0, 4, 8, 12].map((i) => box.readInt32LE(i));
+    out.push({ hwnd: String(hwnd), title: text.toString('utf16le', 0, 2 * a.WindowText(hwnd, text, 256)), x, y, w: right - x, h: bottom - y });
+  }
+  return out;
 }
 
 // Switches the screens off until the mouse or keyboard is used.
@@ -123,4 +145,4 @@ function screensOff() {
   load().PostMessage(0xffff, 0x112, 0xf170, 2); // to every window: WM_SYSCOMMAND, SC_MONITORPOWER, off
 }
 
-module.exports = { windows, screensOff, press, release, tap, type, pause, OUTPUT, INPUT, readEndpoint, setLevel, setMute, runningPrograms };
+module.exports = { windows, screensOff, press, release, tap, type, pause, OUTPUT, INPUT, readEndpoint, setLevel, setMute, runningPrograms, windowsOf };

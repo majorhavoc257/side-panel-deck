@@ -278,3 +278,6 @@ header.media:has(.prog) { flex-wrap: wrap; } .media .prog { width: 100%; padding
 .lighting :is(#stage .page:last-child .key, #tabs button) { animation: lightup .55s var(--turn, 0ms) backwards; } @keyframes lightup { 0% { opacity: 0; filter: brightness(3); } 35% { opacity: .9; filter: brightness(2.2); } 50% { opacity: .35; } 100% { opacity: 1; filter: none; } }
 .hatched :is(#stage .page:last-child .key, #tabs button) { opacity: 0; }
 .nowline small { display: block; font-size: 2.9vw; opacity: .8; }
+
+/* A tablet that wants to connect */
+#sheet.guest { inset: auto 3vw 3vw; } #sheet.guest .top b { white-space: normal; line-height: 1.15; } #sheet.guest .code { text-align: center; font-size: 24vw; line-height: 1; letter-spacing: .06em; font-variant-numeric: tabular-nums; } #sheet.guest .two { display: grid; grid-template-columns: 1fr 1fr; gap: 3vw; }

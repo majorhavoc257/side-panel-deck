@@ -7,7 +7,7 @@ const { cleanPackages, isCamera } = require('./house');
 
 const HEADERS = ['home', 'media', 'clock', 'sim', 'a320', 'b737', 'mixer', 'discord', 'map', 'board', 'cameras', 'chase', 'crew', 'airport', 'lava', 'plugin'];
 // Settings that belong to this PC or this person. They stay out of layout files, and neither those nor Claude can change them.
-const PRIVATE = ['link', 'ha', 'discord', 'spotify', 'update', 'flight', 'mood', 'board', 'door', 'today', 'packages', 'cameras', 'crew', 'keepMouseOut', 'display', 'liveWeather'];
+const PRIVATE = ['link', 'tablet', 'ha', 'discord', 'spotify', 'update', 'flight', 'mood', 'board', 'door', 'today', 'packages', 'cameras', 'crew', 'keepMouseOut', 'display', 'liveWeather'];
 const SKINS = ['glass', 'midnight', 'neon', 'imperial', 'airbus', 'lightgrid', 'hifi', 'race', 'blueprint', 'pocket', 'paper',
   'starship', 'departures', 'magma', 'comic', 'bricks',
   'cupertino', 'redmond', 'ereader', 'porcelain', 'skylight', 'ecar', 'launch'];
@@ -94,6 +94,7 @@ function clean(c) {
     sounds: { taps: sounds.taps === true, volume: int(sounds.volume, 0, 100, SOUNDS.volume) },
     board: { dir: typeof board.dir === 'string' ? board.dir : '', starters: board.starters !== false, discord: board.discord !== false, level: int(board.level, 0, 100, BOARD.level), call: int(board.call, 0, 100, BOARD.call) },
     update: { repo: typeof c.update?.repo === 'string' ? c.update.repo.trim() : UPDATE.repo, auto: c.update?.auto !== false },
+    tablet: { on: c.tablet?.on === true },
     ha: { url: String(c.ha?.url || ''), weather: /^weather\.\w+$/.test(c.ha?.weather) ? c.ha.weather : '' },
     discord: { id: /^\d{15,22}$/.test(c.discord?.id) ? c.discord.id : '', notes: c.discord?.notes === true, words: c.discord?.words !== false },
     spotify: { id: /^[0-9a-f]{32}$/i.test(c.spotify?.id) ? c.spotify.id : '' },

@@ -49,8 +49,9 @@ contextBridge.exposeInMainWorld('api', {
   setToken: (url, token) => ipcRenderer.invoke('ha-token', { url, token }),
   setStartup: (on_) => ipcRenderer.invoke('startup', on_),
   update: (what) => ipcRenderer.invoke('update', what),
+  tablet: (what, value) => ipcRenderer.invoke('tablet', { what, value }),
   updatePage: () => ipcRenderer.invoke('update-page'),
   showDeck: () => ipcRenderer.send('show-deck'),
   onConfig: on('config'), onChanged: on('changed'), onStatus: on('status'), onPage: on('page'), onLight: on('light'), onSelect: on('select'), onNotice: on('notice'), onPowerUp: on('power-up'),
-  onPeaks: on('peaks'), onSound: on('sound'), onLanded: on('landed'), onSaver: on('saver'), onNote: on('note'), onScene: on('scene'), onCrew: on('crew'), onStream: on('stream'), onDoor: on('door'), onMorning: on('morning'), onPluginPage: on('plugin-page'),
+  onPeaks: on('peaks'), onSound: on('sound'), onLanded: on('landed'), onSaver: on('saver'), onNote: on('note'), onScene: on('scene'), onCrew: on('crew'), onStream: on('stream'), onDoor: on('door'), onMorning: on('morning'), onPluginPage: on('plugin-page'), onGuest: on('guest'),
 });

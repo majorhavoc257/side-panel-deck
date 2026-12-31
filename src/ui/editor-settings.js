@@ -31,7 +31,7 @@ function lightList(g, all, none = 'Pick at least one light. An empty group is no
 
 const SETTINGS = [
   ['Appearance', [['look', 'Theme', 'palette', lookSettings], ['music', 'Music', 'eighth-notes', musicSettings], ['idle', 'Screensaver and touch', 'moon', idleSettings]]],
-  ['Connections', [['home', 'Home Assistant', 'house', homeSettings], ['spotify', 'Spotify', 'list-music', spotifySettings], ['discord', 'Discord', 'headset', discordSettings], ['claude', 'Claude', 'link', claudeSettings], ['plugins', 'Plugins', 'puzzle', pluginSettings]]],
+  ['Connections', [['home', 'Home Assistant', 'house', homeSettings], ['spotify', 'Spotify', 'list-music', spotifySettings], ['discord', 'Discord', 'headset', discordSettings], ['tablet', 'iPad flight bag', 'plane', tabletSettings], ['claude', 'Claude', 'link', claudeSettings], ['plugins', 'Plugins', 'puzzle', pluginSettings]]],
   ['Features', [['groups', 'Light groups', 'lightbulb', groupsPanel], ['cameras', 'Cameras and doorbell', 'cctv', cameraSettings], ['today', 'Today', 'calendar', todaySettings], ['board', 'Soundboard', 'megaphone', boardSettings], ['flight', 'Flight', 'plane', flightSettings], ['crew', 'Crew and copilot', 'users', crewSettings]]],
   ['This app', [['screen', 'Screen and startup', 'monitor', screenSettings], ['app', 'Updates', 'refresh-cw', appSettings], ['backups', 'Backups', 'archive', backupsPanel]]],
 ];
@@ -288,6 +288,23 @@ function screenSettings() {
       check('Keep the deck above other windows', config.onTop, (v) => { config.onTop = v; }), check('Keep the mouse off the deck screen', config.keepMouseOut, (v) => { config.keepMouseOut = v; }), say('The mouse stops at the edge of the touch screen. Touch still works. It needs the deck on a screen of its own.'), h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: info.startup, onchange: (e) => { info.startup = e.target.checked; api.setStartup(info.startup); } }), 'Start with Windows')),
     section('Startup animation', field('When the deck starts', select([['quiet', 'Power on, without sound'], ['sound', 'Power on, with sound'], ['off', 'Nothing']], config.startup, (v) => { config.startup = v; })),
       h('div', { class: 'row' }, btn('Play it on the deck', async () => { await saveNow(); api.previewStartup(); }, '', 'play')), say(config.motion !== 'full' ? 'It only plays when Animations is set to Full, under Settings > Theme.' : 'Touch the deck to skip it. It does not play while Flight Simulator is open.')),
+  ];
+}
+let bag = null, bagSeen = -1; // the flight bag's address and devices, read again after every change
+function tabletSettings() {
+  const on = config.tablet.on;
+  if (bagSeen !== (status.tablet || 0)) { bagSeen = status.tablet || 0; api.tablet('state').then((s) => { bag = s; if (view === 'settings' && settingsTab === 'tablet') draw(); }); }
+  const ready = on && bag?.on && bag.urls.length;
+  const code = h('div', { class: 'qr' }); if (ready) code.innerHTML = bag.codes[0];
+  return [
+    section('Connection', check('Let an iPad open the deck in its browser', on, async (v) => { config.tablet.on = v; await saveNow(); }, true),
+      say('Shows the map, the cockpit pages, the live screens and your other deck pages on an iPad or another tablet. It works on your home Wi-Fi only, and a new device gets in only after you tap Allow on the deck.'),
+      on && bag?.error ? say(bag.error, 'bad') : null,
+      on && bag?.on && !bag.urls.length ? say('This PC is not on a home network right now.', 'bad') : null,
+      ready ? h('div', { class: 'scan' }, code, h('div', {}, h('p', {}, 'Point the iPad\'s camera at this code, or type the address into Safari:'), ...bag.urls.slice(0, 3).map((u) => h('b', {}, u.replace('http://', ''))))) : null,
+      ready ? say('The first time, Windows may ask if Side Panel Deck may use the network. Allow it for private networks. For a full screen on the iPad, use Share, then Add to Home Screen, and connect once more from there.') : null),
+    bag?.devices.length ? section('Devices', ...bag.devices.map((d) => h('div', { class: 'device' }, h('span', {}, d.name, h('small', {}, d.online ? 'Connected now' : `Added ${new Date(d.added).toLocaleDateString()}`)), btn('Remove', () => api.tablet('forget', d.id), 'warn', 'trash')))) : null,
+    section('Live cockpit screens', say('The CDU, MCDU and ECAM show up by themselves. For the main flight displays, hold Right Alt in the sim and click a display. It opens in a window of its own, and the flight bag shows that window. Leave the window open, and do not minimize it. It may sit behind the sim or on another monitor.')),
   ];
 }
 function claudeSettings() {

@@ -1,0 +1,12 @@
+/* One deck page in a column on a tablet. Buttons are changed on the PC, so the gear stays away. */
+.edit { display: none !important; }
+.key.empty { visibility: hidden; }
+html, body { overscroll-behavior: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+html, body { background: transparent !important; }
+/* A column is wider for its height than the deck, so the cover gives some room to the buttons. */
+@media (min-aspect-ratio: 38/100) {
+  html header.media { height: 66vw !important; }
+  html header.media .art { width: 38vw !important; height: 38vw !important; }
+  html .key { gap: 1.4vw; }
+  html .key svg, html .key img { width: 8.6vw !important; height: 8.6vw !important; }
+}

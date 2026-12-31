@@ -74,8 +74,8 @@ function buildCockpit(page, status) {
     live.append(f); setTimeout(() => f.remove(), 130);
   }
   function hold(t, p, done) {
-    const k = still.getBoundingClientRect(), s = Math.min(k.width / 720, k.height / 1920);
-    ring.style.left = `${k.left + (k.width - 720 * s) / 2 + p.x * s}px`; ring.style.top = `${k.top + (k.height - 1920 * s) / 2 + p.y * s}px`;
+    const k = still.getBoundingClientRect(), o = el.getBoundingClientRect(), s = Math.min(k.width / 720, k.height / 1920);
+    ring.style.left = `${k.left - o.left + (k.width - 720 * s) / 2 + p.x * s}px`; ring.style.top = `${k.top - o.top + (k.height - 1920 * s) / 2 + p.y * s}px`;
     ring.classList.add('on');
     t.timer = setTimeout(() => { ring.classList.remove('on'); t.done = true; flash(t.h); done(); }, 800);
   }
@@ -158,7 +158,7 @@ function buildCockpit(page, status) {
 
   function go(sub) {
     if (sub === craft.sub) return;
-    craft.sub = sub; paint(); watch();
+    craft.sub = sub; paint(); watch(); el.turned?.();
     if (motion() !== 'off') live.animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: 160 });
   }
   // The ECAM feed is only read while its page is on screen, so keep saying that it is.
@@ -172,6 +172,6 @@ function buildCockpit(page, status) {
     for (const t of fingers.values()) { clearTimeout(t.timer); if (t.down) send(t.h.do === 'spring' ? { do: 'set', name: t.h.name, value: t.h.rest } : { do: 'up', name: t.h.name }); }
     fingers.clear(); ring.classList.remove('on');
   }
-  el.cockpit = { paint, lightTest, release, go };
+  el.cockpit = { paint, lightTest, release, go, still, hits: () => board.hits, shape: () => JSON.stringify([craft.sub, craft.sub === 'chk' && craft.list, craft.link(status).setup]) };
   return el;
 }

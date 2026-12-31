@@ -5,7 +5,7 @@ const { execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('./lib/win32');
 const { Store, clean, withDiscord, withDoor, PRIVATE } = require('./lib/store');
-const { APP_PICKS } = require('./lib/defaults');
+const { APP_PICKS, MAP_PAGE, A320_PAGE, B737_PAGE } = require('./lib/defaults');
 const { clips, clip } = require('./lib/board');
 const { isCamera, carrier } = require('./lib/house');
 const { House } = require('./lib/house-link');
@@ -39,11 +39,15 @@ const { Updater } = require('./lib/updater');
 const { Plugins, readPlugin } = require('./lib/plugins');
 const { pluginWindows } = require('./lib/plugin-windows');
 const pluginPages = require('./lib/plugin-pages');
+const { Tablet } = require('./lib/tablet');
+const { Cast } = require('./lib/cast');
+const { drawQr } = require('./lib/qr');
 
 const { version } = require('../package.json'); // the running copy's, which can be newer than the exe's
 if (!takeOver()) app.exit(0);
 app.setAppUserModelId('local.sidepaneldeck');
-app.commandLine.appendSwitch('disable-features', 'HardwareMediaKeyHandling'); // the deck's own sounds are not a player for Windows, or for the Media page
+// Media keys: the deck's own sounds are not a player for Windows, or for the Media page. The other one lets a tablet find this PC for its live screens.
+app.commandLine.appendSwitch('disable-features', 'HardwareMediaKeyHandling,WebRtcHideLocalIpsWithMdns');
 protocol.registerSchemesAsPrivileged([pluginPages.SCHEME]);
 
 // Only one deck runs at a time. A copy opened from another folder replaces the one that is running.
@@ -187,9 +191,13 @@ function buildTray() {
 
 /* ---- Status sent to the windows ---- */
 
-const broadcast = (channel, data) => { for (const w of [deck, editor]) if (w && !w.isDestroyed()) w.webContents.send(channel, data); };
+const broadcast = (channel, data) => {
+  for (const w of [deck, editor]) if (w && !w.isDestroyed()) w.webContents.send(channel, data);
+  if (channel === 'config') tablet.tell('config', tabletConfig()); else if (channel === 'status') { const patch = tabletStatus(data); if (patch) tablet.tell('status', patch); }
+};
+const both = (channel, data) => { deck?.webContents.send(channel, data); tablet.tell(channel, data); }; // the deck and every tablet
 const fail = (what, e) => { console.warn(`${what}: ${e.message}`); notice(e.message); };
-const notice = (text) => deck?.webContents.send('notice', text);
+const notice = (text) => both('notice', text);
 function push(patch) { Object.assign(status, patch); broadcast('status', patch); }
 
 let audioWarned = false;
@@ -267,19 +275,20 @@ function goTo(id) {
 // Load, meters, sensors and weather are read only as far as something on the deck shows them.
 function setPage(id) {
   status.page = id; watchPc();
-  const here = config.pages.find((p) => p.id === id)?.header === 'chase';
-  chase.want('page', here); if (here) chase.load();
+  watchChase();
   watchQueue();
   showPlugins(id);
 }
-function watchQueue() { upNext.see({ media: status.media, enabled: config.look.queue, shown: config.pages.find((p) => p.id === status.page)?.header === 'media' }); }
+const inSight = () => { const ids = new Set([status.page, ...[...tablet.clients].map((c) => c.page)]); return config.pages.filter((p) => ids.has(p.id)); }; // on the deck or on a tablet
+function watchChase() { const here = inSight().some((p) => p.header === 'chase'); chase.want('page', here); if (here) chase.load(); }
+function watchQueue() { upNext.see({ media: status.media, enabled: config.look.queue, shown: inSight().some((p) => p.header === 'media') }); }
 function showPlugins(id) {
   const p = config.pages.find((x) => x.id === id), [plugin, page] = p?.header === 'plugin' ? p.plugin.split('/') : [];
   plugins.setPage(id); plugins.showPage(plugin, page);
 }
 function watchPc() {
-  const page = config.pages.find((p) => p.id === status.page), shows = Object.values(page?.keys || {}).map((k) => k.show?.type);
-  pc.watch({ mixer: page?.header === 'mixer', stats: shows.some((s) => ['cpu', 'gpu', 'ram', 'net'].includes(s)) });
+  const pages = inSight(), shows = pages.flatMap((p) => Object.values(p.keys)).map((k) => k.show?.type);
+  pc.watch({ mixer: pages.some((p) => p.header === 'mixer'), stats: shows.some((s) => ['cpu', 'gpu', 'ram', 'net'].includes(s)) });
 }
 function watchHome() {
   const shows = config.pages.flatMap((p) => Object.values(p.keys)).map((k) => k.show).filter(Boolean);
@@ -355,7 +364,7 @@ let onStage = null; // the scene that is running
 async function runScene({ steps = [] }, title) {
   if (onStage) return;
   onStage = { title: title || 'Scene', steps: steps.filter((s) => s.type !== 'multi').map((s) => ({ name: stepName(s), state: 'waiting', note: '' })) };
-  const show = () => deck.webContents.send('scene', onStage);
+  const show = () => both('scene', onStage);
   try {
     show();
     for (const [i, step] of steps.filter((s) => s.type !== 'multi').entries()) {
@@ -455,10 +464,10 @@ function setVolume(v) {
 
 /* ---- Light card and groups ---- */
 
-let openLight = null, lightTimer = null; // the light whose card is open
+let openLight = null, lightTimer = null; // the light whose card is open on the deck; a tablet keeps its own
 function showLight() {
-  if (!openLight || lightTimer) return;
-  lightTimer = setTimeout(() => { lightTimer = null; if (openLight) deck.webContents.send('light', ha.card(openLight)); }, 60);
+  if (lightTimer) return;
+  lightTimer = setTimeout(() => { lightTimer = null; if (openLight) deck.webContents.send('light', ha.card(openLight)); for (const c of tablet.clients) if (c.light) c.send('light', ha.card(c.light)); }, 60);
 }
 
 // Creates a group with a button on the page, changes its lights, or deletes it. Returns its id.
@@ -721,7 +730,7 @@ function readToken() {
 function saveConfig(next) {
   config = clean(next);
   store.save(config);
-  link.set(config.link);
+  link.set(config.link); tablet.set(config.tablet.on);
   ha.setGroups(config.groups);
   mood.configure(config.mood); useCrew();
   house.configure(config.door, config.today);
@@ -775,6 +784,7 @@ const linkMethods = {
     upNext: upNext.report(),
     plugins: status.plugins.map((p) => ({ id: p.id, version: p.version, state: p.state, note: p.note, buttons: p.actions.length })),
     crew: { ...status.crew, voice: config.crew.engine, keySaved: fs.existsSync(voiceFile), problem: voice.problem },
+    flightBag: { on: !!tablet.server, port: tablet.port, error: tablet.error, allowed: tablet.devices.length, open: [...tablet.clients].map((c) => ({ device: c.device.name, page: c.page })), screens: cast.windows() },
     update: status.update, sim: status.sim, chaseplane: { ...status.chase, views: status.chase.views.map((v) => [v.name, v.mode, v.theme, v.pos]) }, flight: { ...status.flight, lat: undefined, lon: undefined, route: status.route && { from: status.route.points[0].id, to: status.route.points.at(-1).id, source: status.route.source, points: status.route.points.length } }, flightLights: { on: config.mood.on, lights: config.mood.lights.length, running: mood.running }, fenix: fenix.report(), b737: { ...pmdg.report(), setup: status.b737.setup }, ecam: ecam.report(), startsWithWindows: app.getLoginItemSettings().openAtLogin,
     settings: { motion: config.motion, theme: config.theme, visual: config.visual, look: config.look, saver: config.saver, sounds: config.sounds, onTop: config.onTop, keepMouseOut: config.keepMouseOut, display: config.display },
   }),
@@ -869,21 +879,25 @@ function maybeUpdate() {
   applyUpdate();
 }
 
+// Everything a window can ask for. Kept by name too, so a tablet can use the ones it is allowed.
+const doors = {};
+const serve = (channel, fn) => { doors[channel] = fn; ipcMain.handle(channel, fn); };
+serve.quietly = (channel, fn) => { doors[channel] = fn; ipcMain.on(channel, fn); };
 function wire() {
-  ipcMain.handle('load', () => ({
+  serve('load', () => ({
     config, status, version, hasToken: fs.existsSync(tokenFile), startup: app.getLoginItemSettings().openAtLogin,
     size: (({ width, height }) => ({ width, height }))(deck.getBounds()),
     displays: screen.getAllDisplays().map((d, i) => ({ id: d.id, label: `${d.label || `Display ${i + 1}`} (${Math.round(d.size.width * d.scaleFactor)}×${Math.round(d.size.height * d.scaleFactor)})` })),
   }));
-  ipcMain.handle('save', (_e, next) => { undo.length = 0; saveConfig(next); }); // hand edits must not be undone by Claude
-  ipcMain.handle('test', (_e, action) => perform(action).then(() => null, (e) => e.message));
-  ipcMain.handle('apps', () => apps.listApps());
-  ipcMain.handle('app-icon', (_e, name) => apps.appIcon(name));
-  ipcMain.handle('pick-file', async (_e, kind) => {
+  serve('save', (_e, next) => { undo.length = 0; saveConfig(next); }); // hand edits must not be undone by Claude
+  serve('test', (_e, action) => perform(action).then(() => null, (e) => e.message));
+  serve('apps', () => apps.listApps());
+  serve('app-icon', (_e, name) => apps.appIcon(name));
+  serve('pick-file', async (_e, kind) => {
     const r = await dialog.showOpenDialog(editor, { properties: ['openFile'], ...(kind === 'sound' ? { filters: [{ name: 'Sounds', extensions: ['mp3', 'wav', 'ogg', 'm4a', 'flac', 'aac', 'opus', 'webm'] }] } : {}) });
     return r.canceled ? null : { path: r.filePaths[0], icon: await apps.fileIcon(r.filePaths[0]) };
   });
-  ipcMain.handle('ha-token', (_e, { url, token }) => {
+  serve('ha-token', (_e, { url, token }) => {
     if (token) {
       if (!safeStorage.isEncryptionAvailable()) return 'Windows cannot encrypt the token, so it was not saved.';
       fs.mkdirSync(path.dirname(tokenFile), { recursive: true });
@@ -894,36 +908,36 @@ function wire() {
     ha.configure(config.ha.url, readToken());
     return null;
   });
-  ipcMain.handle('startup', (_e, on) => app.setLoginItemSettings({ openAtLogin: !!on }));
-  ipcMain.on('key', (_e, k) => onKey(k));
-  ipcMain.on('fenix', (_e, a) => onFenixTouch(a));
-  ipcMain.on('b737', (_e, a) => on737Touch(a));
-  ipcMain.on('ecam', (_e, on) => ecam.watch(on === true && fenix.ready));
-  ipcMain.on('fader', (_e, f) => onFader(f));
-  ipcMain.on('volume', (_e, v) => { lastTouch = Date.now(); if (Number.isFinite(v)) setVolume(Math.round(Math.min(100, Math.max(0, v)))); });
-  ipcMain.handle('light', (_e, id) => { openLight = id || null; return id ? ha.card(id) : null; });
-  ipcMain.on('adjust', (_e, { id, change: c }) => { lastTouch = Date.now(); mood.touched(id); if (c && typeof c === 'object') ha.adjust(id, c).catch((e) => fail('light', e)); });
-  ipcMain.handle('group', (_e, g) => saveGroup(g));
-  ipcMain.on('page', (_e, id) => { releaseAll(); setPage(id); });
-  ipcMain.on('mixer', (_e, { id, level, mute, output }) => {
+  serve('startup', (_e, on) => app.setLoginItemSettings({ openAtLogin: !!on }));
+  serve.quietly('key', (_e, k) => onKey(k));
+  serve.quietly('fenix', (_e, a) => onFenixTouch(a));
+  serve.quietly('b737', (_e, a) => on737Touch(a));
+  serve.quietly('ecam', (_e, on) => wantEcam('deck', on === true));
+  serve.quietly('fader', (_e, f) => onFader(f));
+  serve.quietly('volume', (_e, v) => { lastTouch = Date.now(); if (Number.isFinite(v)) setVolume(Math.round(Math.min(100, Math.max(0, v)))); });
+  serve('light', (_e, id) => { openLight = id || null; return id ? ha.card(id) : null; });
+  serve.quietly('adjust', (_e, { id, change: c }) => { lastTouch = Date.now(); mood.touched(id); if (c && typeof c === 'object') ha.adjust(id, c).catch((e) => fail('light', e)); });
+  serve('group', (_e, g) => saveGroup(g));
+  serve.quietly('page', (_e, id) => { releaseAll(); setPage(id); });
+  serve.quietly('mixer', (_e, { id, level, mute, output }) => {
     lastTouch = Date.now();
     try { if (output) pc.setOutput(output); else if (level !== undefined) pc.setLevel(id, level); else pc.setMute(id, mute === true); } catch (e) { fail('mixer', e); }
   });
-  ipcMain.handle('discord', async (_e, { what, value }) => {
+  serve('discord', async (_e, { what, value }) => {
     if (!Object.hasOwn(discordSetup, what)) return {};
     try { return { list: await discordSetup[what](value) }; } catch (e) { console.warn('discord:', e.message); return { error: e.message }; }
   });
-  ipcMain.handle('spotify', async (_e, { what, value }) => {
+  serve('spotify', async (_e, { what, value }) => {
     if (!Object.hasOwn(spotifySetup, what)) return {};
     try { await spotifySetup[what](value); return {}; } catch (e) { console.warn('spotify:', e.message); return { error: e.message }; }
   });
-  ipcMain.handle('crew', async (_e, { what, value }) => {
+  serve('crew', async (_e, { what, value }) => {
     if (!Object.hasOwn(crewSetup, what)) return {};
     try { return (await crewSetup[what](value)) || {}; } catch (e) { console.warn('crew:', e.message); return { error: e.message }; }
   });
-  ipcMain.on('open-queue', () => appleQueue.open());
-  ipcMain.handle('play-queued', (_e, { index, title }) => { lastTouch = Date.now(); return upNext.play(Number(index), String(title)); });
-  ipcMain.handle('board', async (_e, { what, value }) => {
+  serve.quietly('open-queue', () => appleQueue.open());
+  serve('play-queued', (_e, { index, title }) => { lastTouch = Date.now(); return upNext.play(Number(index), String(title)); });
+  serve('board', async (_e, { what, value }) => {
     try {
       if (what === 'list') return { clips: clips(config.board) };
       if (what === 'clip') { lastTouch = Date.now(); return { data: clip(config.board, String(value)) }; }
@@ -933,44 +947,44 @@ function wire() {
     } catch (e) { console.warn('soundboard:', e.message); return { error: e.message }; }
   });
   // A view dragged to another place on the plan. Without an id the aircraft goes back to the automatic places.
-  ipcMain.on('chase-spot', (_e, { aircraft, id, at } = {}) => {
+  serve.quietly('chase-spot', (_e, { aircraft, id, at } = {}) => {
     lastTouch = Date.now();
     if (typeof aircraft !== 'string' || aircraft === '__proto__') return;
     const next = structuredClone(config), spots = next.chase.spots;
     if (id) spots[aircraft] = { ...spots[aircraft], [String(id)]: at }; else delete spots[aircraft];
     saveConfig(next);
   });
-  ipcMain.on('lava', (_e, id) => { lastTouch = Date.now(); const next = structuredClone(config); next.saver.lava = String(id); saveConfig(next); });
-  ipcMain.handle('flight', async (_e, { what, value }) => {
+  serve.quietly('lava', (_e, id) => { lastTouch = Date.now(); const next = structuredClone(config); next.saver.lava = String(id); saveConfig(next); });
+  serve('flight', async (_e, { what, value }) => {
     lastTouch = Date.now();
     if (!Object.hasOwn(flightMap, what)) return {};
     try { return (await flightMap[what](value)) || {}; } catch (e) { console.warn('flight:', e.message); return { error: e.message }; }
   });
-  ipcMain.handle('plugins', async (_e, { what, value }) => {
+  serve('plugins', async (_e, { what, value }) => {
     if (!Object.hasOwn(pluginDesk, what)) return {};
     try { return (await pluginDesk[what](value)) || {}; } catch (e) { console.warn('plugins:', e.message); return { error: e.message }; }
   });
-  ipcMain.handle('house', async (_e, { what, value }) => {
+  serve('house', async (_e, { what, value }) => {
     if (!Object.hasOwn(atHome, what)) return {};
     try { return (await atHome[what](value)) || {}; } catch (e) { if (what !== 'snap') console.warn('home:', e.message); return { error: e.message }; }
   });
-  ipcMain.on('person', (_e, { id, ...how }) => { lastTouch = Date.now(); discord.tune(id, how).catch((e) => fail('discord', e)); });
-  ipcMain.handle('face', (_e, who) => face(who || {}));
-  ipcMain.on('preview-startup', () => { showDeck(); deck.webContents.send('startup'); });
-  ipcMain.on('preview-saver', (_e, sky) => { showDeck(); deck.webContents.send('saver', String(sky || '')); });
-  ipcMain.on('seek', (_e, s) => { lastTouch = Date.now(); if (Number.isFinite(s) && s >= 0) music.say(`seek ${s.toFixed(1)}`); });
-  ipcMain.on('do', (_e, action) => { lastTouch = Date.now(); perform(action).catch((e) => fail('button', e)); });
-  ipcMain.handle('lyrics', async () => {
+  serve.quietly('person', (_e, { id, ...how }) => { lastTouch = Date.now(); discord.tune(id, how).catch((e) => fail('discord', e)); });
+  serve('face', (_e, who) => face(who || {}));
+  serve.quietly('preview-startup', () => { showDeck(); deck.webContents.send('startup'); });
+  serve.quietly('preview-saver', (_e, sky) => { showDeck(); deck.webContents.send('saver', String(sky || '')); });
+  serve.quietly('seek', (_e, s) => { lastTouch = Date.now(); if (Number.isFinite(s) && s >= 0) music.say(`seek ${s.toFixed(1)}`); });
+  serve.quietly('do', (_e, action) => { lastTouch = Date.now(); perform(action).catch((e) => fail('button', e)); });
+  serve('lyrics', async () => {
     if (!config.look.lyrics || !status.media) return { error: 'off' };
     try { return (await lyrics.find(status.media)) || { error: 'none' }; } catch (e) { console.warn('lyrics:', e.message); return { error: 'offline' }; }
   });
-  ipcMain.handle('program-icon', (_e, id) => { const a = status.pc.apps.find((x) => x.id === id); return a?.path ? apps.fileIcon(a.path) : null; });
-  ipcMain.handle('landings', () => landings.list.slice(-60).reverse());
-  ipcMain.handle('sensors', () => ({ sensors: ha.sensors(), weathers: ha.weathers() }));
-  ipcMain.handle('programs', () => [...os.runningPrograms()].sort());
-  ipcMain.handle('backups', (_e, make) => { if (make) store.backup('manual'); return store.list(); });
-  ipcMain.handle('restore', (_e, name) => { const next = store.read(name); store.backup('before-restore'); return takeLayout(next); });
-  ipcMain.handle('export', async (_e, pageId) => {
+  serve('program-icon', (_e, id) => { const a = status.pc.apps.find((x) => x.id === id); return a?.path ? apps.fileIcon(a.path) : null; });
+  serve('landings', () => landings.list.slice(-60).reverse());
+  serve('sensors', () => ({ sensors: ha.sensors(), weathers: ha.weathers() }));
+  serve('programs', () => [...os.runningPrograms()].sort());
+  serve('backups', (_e, make) => { if (make) store.backup('manual'); return store.list(); });
+  serve('restore', (_e, name) => { const next = store.read(name); store.backup('before-restore'); return takeLayout(next); });
+  serve('export', async (_e, pageId) => {
     const page = pageId && config.pages.find((p) => p.id === pageId);
     const r = await dialog.showSaveDialog(editor, { defaultPath: `${page ? page.name : 'Side Panel Deck'}.deck.json`, filters: [{ name: 'Deck layout', extensions: ['json'] }] });
     if (r.canceled) return null;
@@ -978,7 +992,7 @@ function wire() {
     fs.writeFileSync(r.filePath, JSON.stringify(page ? { deckPage: page } : { deck: rest }, null, 2));
     return r.filePath;
   });
-  ipcMain.handle('import', async () => {
+  serve('import', async () => {
     const r = await dialog.showOpenDialog(editor, { properties: ['openFile'], filters: [{ name: 'Deck layout', extensions: ['json'] }] });
     if (r.canceled) return null;
     try {
@@ -989,11 +1003,74 @@ function wire() {
       return { config: takeLayout(clean(file.deck || file)) };
     } catch { return { error: 'That file is not a deck layout.' }; }
   });
-  ipcMain.handle('update', (_e, what) => (what === 'install' ? applyUpdate() : updater.check(config.update.repo)));
-  ipcMain.handle('update-page', () => { if (status.update.page) return apps.open(status.update.page); });
-  ipcMain.on('edit', (_e, s) => openEditor(s));
-  ipcMain.on('show-deck', showDeck);
+  serve('update', (_e, what) => (what === 'install' ? applyUpdate() : updater.check(config.update.repo)));
+  serve('update-page', () => { if (status.update.page) return apps.open(status.update.page); });
+  serve('tablet', async (_e, { what, value }) => {
+    if (what === 'state') return { ...tablet.state(), codes: tablet.state().urls.map(drawQr) };
+    if (what === 'allow') { tablet.settle(value?.yes === true, false, value?.id); return {}; }
+    if (what === 'forget') tablet.forget(String(value));
+    return {};
+  });
+  serve.quietly('edit', (_e, s) => openEditor(s));
+  serve.quietly('show-deck', showDeck);
 }
+
+/* ---- The flight bag: the deck on a tablet ---- */
+
+// These pages belong to the deck itself: a plugin's page runs in Electron, and the soundboard and the lamp change what the deck does.
+const NOT_ON_TABLETS = ['plugin', 'board', 'lava'];
+// What a tablet may do. Settings, files, sign-ins and the editor stay on the PC. `true` allows all of it, a list names the parts.
+const TABLET_MAY = {
+  key: true, fader: true, volume: true, fenix: true, b737: true, mixer: true, adjust: true, group: true, person: true, face: true, seek: true, lyrics: true, landings: true, 'program-icon': true, 'open-queue': true, 'play-queued': true,
+  do: ['media', 'mute', 'discord', 'chase', 'output'], discord: ['read', 'servers', 'rooms', 'lately', 'icon'], crew: ['sound', 'play', 'board'], flight: ['weather', 'trail', 'plan', 'to'], house: ['sources', 'snap', 'refresh', 'done', 'got'],
+};
+// What a button types stays on the PC: it may be a password, and the tablet only sends which button was touched.
+const untyped = (pages) => JSON.parse(JSON.stringify(pages, (_k, v) => (v?.type === 'text' && 'text' in v ? { ...v, text: '' } : v)));
+const tabletConfig = () => ({
+  ...config, pages: untyped([...config.pages.filter((p) => !NOT_ON_TABLETS.includes(p.header)), ...[MAP_PAGE, A320_PAGE, B737_PAGE].filter((p) => !config.pages.some((x) => x.header === p.header)).map((p) => ({ ...p, hidden: true }))]), startup: 'off', saver: { ...config.saver, after: 0 },
+  ha: { ...config.ha, url: config.ha.url ? 'set' : '' }, discord: { ...config.discord, id: config.discord.id ? 'set' : '' }, spotify: { id: config.spotify.id ? 'set' : '' }, flight: { simbrief: config.flight.simbrief ? 'set' : '' }, board: { ...config.board, dir: '' },
+});
+// Left out: updates, which are the PC's own business, and where programs are on its disk.
+function tabletStatus({ update, ...rest }) { return Object.keys(rest).length ? { ...rest, ...(rest.pc ? { pc: { ...rest.pc, apps: rest.pc.apps.map(({ path: file, ...a }) => a) } } : {}) } : null; }
+
+const ecamFor = new Set(); // who has the ECAM on screen
+function wantEcam(who, on) { if (on) ecamFor.add(who); else ecamFor.delete(who); ecam.watch(ecamFor.size > 0 && fenix.ready); }
+
+async function fromTablet(client, channel, value) {
+  switch (channel) {
+    case 'ping': return true;
+    case 'log': if ((client.said = (client.said || 0) + 1) < 60) log.add(client.device.name, [String(value).slice(0, 300)]); return;
+    case 'load': return { config: tabletConfig(), status: { ...tabletStatus(status), page: client.page || status.page, update: { status: 'current', message: '' } }, version };
+    case 'page': client.page = String(value); watchPc(); watchQueue(); watchChase(); return;
+    case 'light': client.light = value || null; return value ? ha.card(value) : null;
+    case 'ecam': wantEcam(client.id, value === true); return;
+    case 'edit': client.send('notice', 'Change buttons and settings in the editor on the PC.'); return;
+    case 'screens': return cast.windows();
+    case 'cast': if (value?.stop) cast.shut(client, String(value.id)); else if (value?.answer) cast.reply(client, String(value.id), value.answer); else await cast.open(client, String(value?.id), value?.as); return;
+  }
+  const may = Object.hasOwn(TABLET_MAY, channel) && TABLET_MAY[channel];
+  if (!may || (Array.isArray(may) && !may.includes(channel === 'do' ? value?.type : value?.what))) { if (channel === 'house' && value?.what === 'stream') return {}; throw new Error('Only the deck itself can do that.'); }
+  if (channel === 'key') {
+    const key = config.pages.find((p) => p.id === value?.page)?.keys[value?.slot], action = value?.phase === 'second' ? key?.hold : key?.action;
+    if (action?.type === 'page') { if (value.phase !== 'up') client.send('page', action.page); return; } // turns this tablet's page, not the deck's
+    const id = `${value?.page}/${value?.slot}`;
+    if (value?.phase === 'down') client.held.set(id, value); else if (value?.phase === 'up') client.held.delete(id);
+  }
+  if (channel === 'fenix' || channel === 'b737') { if (value?.do === 'down') client.down.set(`${channel} ${value.name}`, [channel, value.name]); else if (value?.do === 'up') client.down.delete(`${channel} ${value.name}`); }
+  return doors[channel](null, value);
+}
+// A tablet that drops out lets go of everything it was holding.
+function tabletGone(client) {
+  for (const k of client.held.values()) onKey({ ...k, phase: 'up' });
+  for (const [channel, name] of client.down.values()) doors[channel](null, { do: 'up', name });
+  wantEcam(client.id, false); cast.leave(client);
+  watchPc(); watchQueue(); watchChase();
+}
+const cast = new Cast({ electron: { BrowserWindow, session }, send: (client, news) => client.send('cast', news) });
+const tablet = new Tablet({ dir: app.getPath('userData'), answer: fromTablet });
+tablet.on('out', tabletGone);
+tablet.on('ask', (ask) => { if (ask) showDeck(); deck.webContents.send('guest', ask); });
+tablet.on('change', () => editor?.webContents.send('status', { tablet: Date.now() }));
 
 app.whenReady().then(() => {
   config = store.load();
@@ -1005,7 +1082,7 @@ app.whenReady().then(() => {
   });
   wire();
   createDeck();
-  link.set(config.link);
+  link.set(config.link); tablet.set(config.tablet.on);
   buildTray();
   for (const e of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(e, () => setTimeout(placeDeck, 500));
 
@@ -1032,13 +1109,13 @@ app.whenReady().then(() => {
 
   startFlight(); startCrew();
   sim.on('attached', (handle) => { fenix.attach(handle); pmdg.attach(handle); landings.attach(handle); flight.attach(handle); crew.attach(handle); });
-  landings.on('landing', (landing) => { push({ landing }); deck.webContents.send('landed', landing); mood.landed().catch(() => {}); crew.landed(landing); });
+  landings.on('landing', (landing) => { push({ landing }); both('landed', landing); mood.landed().catch(() => {}); crew.landed(landing); });
   fenix.on('ready', onFenix);
   pmdg.on('state', on737);
   pmdg.on('values', (v) => { Object.assign(status.b737.values, v); broadcast('status', { b737Values: v }); });
   pmdg.on('cdu', (cdu) => push({ b737: { ...status.b737, cdu } }));
   fenix.on('values', (v) => { Object.assign(status.fenix.values, v); broadcast('status', { fenixValues: v }); });
-  fenix.on('ready', (ready) => { if (!ready) ecam.watch(false); });
+  fenix.on('ready', (ready) => { if (!ready) { ecamFor.clear(); ecam.watch(false); } });
   ecam.on('change', (now) => push({ ecam: now }));
   fenix.on('mcdu', (mcdu) => push({ fenix: { ...status.fenix, mcdu } }));
   chase.on('change', (state) => push({ chase: state }));
@@ -1054,7 +1131,7 @@ app.whenReady().then(() => {
   setTimeout(look, 15000); setInterval(look, 30 * 60000); setInterval(maybeUpdate, 15000);
 
   for (const kind of ['apps', 'outputs', 'stats', 'gpu']) pc.on(kind, (data) => push({ pc: { ...status.pc, [kind]: data } }));
-  pc.on('peaks', (peaks) => deck.webContents.send('peaks', peaks));
+  pc.on('peaks', (peaks) => both('peaks', peaks));
   pc.on('front', onFront);
   pc.start(); watchPc();
   music = watchNowPlaying(onSong);
@@ -1076,5 +1153,5 @@ app.on('before-quit', (e) => {
     Promise.race([mood.stop(), new Promise((r) => setTimeout(r, 3000))]).catch(() => {}).then(() => app.quit());
     return;
   }
-  quitting = true; plugins.close(); house.stop(); releaseAll(); music?.stop(); pc.stop(); upNext.stop(); discord.stop(); chase.close(); ha.disconnect(); fenix.detach(); pmdg.detach(); ecam.watch(false); sim.stop(); link.stop();
+  quitting = true; plugins.close(); house.stop(); releaseAll(); music?.stop(); pc.stop(); upNext.stop(); discord.stop(); chase.close(); ha.disconnect(); fenix.detach(); pmdg.detach(); ecam.watch(false); sim.stop(); link.stop(); cast.close(); tablet.set(false);
 });

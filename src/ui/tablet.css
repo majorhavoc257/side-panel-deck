@@ -1,0 +1,71 @@
+/* The flight bag on an iPad. The deck's own styles come first, with --w standing in for a hundredth of the deck's width. */
+:root { --w: 4.2px; --u: 4.2px; --rail: 92px; color-scheme: dark; }
+html, body { overscroll-behavior: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+html body { display: grid; grid-template: minmax(0, 1fr) / var(--rail) minmax(0, 1fr); gap: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+#stage, #bag { grid-area: 1 / 2; min-width: 0; min-height: 0; position: relative; z-index: 1; margin: 12px 12px 12px 0; }
+#stage[hidden], #bag[hidden] { display: none; }
+#fader, #tabs, #saver, #boot, #note, #backdrop, .edit { display: none !important; }
+
+/* Where to go */
+#rail { grid-area: 1 / 1; z-index: 4; display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 12px 10px; }
+#rail button { display: grid; justify-items: center; align-content: center; gap: 5px; min-height: 72px; border-radius: 18px; font-size: 13px; color: var(--dim); }
+#rail button svg { width: 27px; height: 27px; }
+#rail button.on { color: var(--fg); background: color-mix(in srgb, var(--fg) 15%, transparent); }
+#rail .zulu { margin-top: auto; text-align: center; font-size: 12px; line-height: 1.35; color: var(--dim); font-variant-numeric: tabular-nums; }
+#rail .zulu b { display: block; font-size: 19px; color: var(--fg); }
+
+/* The map takes the room, the flight sits beside it */
+.map-page { flex-direction: row; gap: 12px; }
+.map-page .chart { height: 100%; border-radius: 20px; }
+.map-page .panel { width: 372px; align-content: start; gap: 18px; padding: 22px; border-radius: 20px; }
+.map-page .tools { gap: 10px; }
+
+/* A cockpit board, cut in two halves side by side */
+.halves { gap: 10px; }
+.subs { flex: none; display: flex; gap: 6px; height: 46px; }
+.subs button { flex: 1 1 auto; min-width: 0; padding: 0 8px; border-radius: 12px; font-size: 13px; font-weight: 700; letter-spacing: .02em; color: var(--dim); background: color-mix(in srgb, var(--fg) 8%, transparent); white-space: nowrap; }
+.subs button.on { color: var(--on-fg); background: var(--fg); }
+.subs .craft { flex: none; display: flex; padding: 4px; gap: 2px; border-radius: 12px; background: color-mix(in srgb, var(--fg) 8%, transparent); }
+.subs .craft button { flex: none; padding: 0 12px; border-radius: 9px; background: none; }
+.subs .craft button.on { color: var(--fg); background: color-mix(in srgb, var(--fg) 22%, transparent); }
+.boards { flex: 1; min-height: 0; display: flex; justify-content: center; align-items: flex-start; gap: 6px; }
+.boards > div { position: relative; flex: none; overflow: hidden; border-radius: 12px; }
+.boards .cockpit-page { position: absolute; inset: auto; left: 0; }
+body.cockpit #stage { z-index: 1; }
+
+/* Live screens */
+.screens { position: absolute; inset: 0; display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 12px; }
+.screen { position: relative; flex: none; overflow: hidden; border-radius: 12px; background: #000; color: #dfe6ec; padding: 0; }
+.screen video, .screen img, .screen svg.crop { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
+.screen .says { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 16px; text-align: center; font-size: 15px; line-height: 1.4; color: #b7c3cc; }
+.screen .says svg { width: 34px; }
+.screen[hidden], .screen [hidden] { display: none; }
+.howto { flex: none; display: grid; align-content: center; gap: 10px; padding: 24px 28px; border-radius: 20px; font-size: 17px; line-height: 1.45; background: color-mix(in srgb, var(--fg) 9%, transparent); color: var(--dim); }
+.howto b { font-size: 21px; color: var(--fg); }
+
+/* Deck pages next to each other */
+.columns { position: absolute; inset: 0; display: flex; justify-content: center; gap: 12px; }
+.columns iframe, .fenix-tablet { border: 0; height: 100%; border-radius: 20px; background: transparent; color-scheme: normal; }
+.columns iframe { flex: 1 1 0; min-width: 0; max-width: 460px; }
+.fenix-tablet { position: absolute; inset: 0; width: 100%; background: #000; }
+
+/* What opens on top */
+#sheet { inset: 16px 16px 16px auto; width: 430px; padding: 22px; border-radius: 26px; }
+#sheet.scene { inset: auto 16px 16px auto; }
+#notice { left: 50%; right: auto; bottom: 26px; width: max-content; max-width: 70%; translate: -50% 0; font-size: 16px; padding: 14px 20px; border-radius: 16px; z-index: 8; }
+#lost { position: fixed; inset: 0; z-index: 9; display: grid; place-content: center; justify-items: center; gap: 8px; text-align: center; padding: 30px; font-size: 18px; color: #dfe6ec; background: #05090cd9; }
+#lost b { font-size: 26px; }
+#lost[hidden] { display: none; }
+
+@media (orientation: portrait) {
+  html body { grid-template: minmax(0, 1fr) 84px / minmax(0, 1fr); }
+  #stage, #bag { grid-area: 1 / 1; margin: 12px 12px 0; }
+  #rail { grid-area: 2 / 1; flex-direction: row; padding: 6px 12px; align-items: center; }
+  #rail button { flex: 1; min-height: 66px; }
+  #rail .zulu { margin: 0 0 0 8px; }
+  .map-page { flex-direction: column; }
+  .map-page .chart { flex: 1; height: auto; }
+  .map-page .panel { width: auto; }
+  .subs { flex-wrap: wrap; height: auto; }
+  .subs button { min-height: 42px; }
+}

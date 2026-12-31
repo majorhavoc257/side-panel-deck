@@ -15,6 +15,7 @@
   "dependencies": {
     "koffi": "^3.5.1",
     "node-simconnect": "^4.2.1",
+    "qrcode-generator": "^2.0.4",
     "ws": "^8.23.4"
   },
   "devDependencies": {

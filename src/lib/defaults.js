@@ -51,6 +51,7 @@ function defaults() {
     board: { ...BOARD },
     update: { ...UPDATE },
     ha: { url: '' },
+    tablet: { on: false }, // the flight bag, a web page for an iPad
     groups: [],
     pages: [
       { id: 'media', name: 'Media', icon: 'headphones', header: 'media', columns: 3, rows: 4, fader: { type: 'volume' }, keys: lay([
