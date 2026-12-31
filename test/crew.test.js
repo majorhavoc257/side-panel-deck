@@ -45,6 +45,14 @@ test('Joining in the middle of a flight does not catch up on what was missed', (
   const off = fly(null, { cabin: false }); off.go(90); off.go(10, { beacon: 1 }); assert.deepStrictEqual([off.new(), off.music], [[], [true, false]], 'the boarding music has its own switch');
 });
 
+test('Music that was started or stopped by hand stays that way', () => {
+  const x = fly(); x.go(60); x.crew.stop(); x.go(60); assert.strictEqual(x.crew.playing, false);
+  x.crew.start(); x.go(30); assert.strictEqual(x.crew.playing, true); x.go(10, { beacon: 1 }); assert.strictEqual(x.crew.playing, false, 'leaving the gate ends it');
+  x.go(20, { eng1: 1 }); x.crew.start(); x.go(60); assert.strictEqual(x.crew.playing, true, 'with the engines on it plays when asked');
+  assert.ok(x.crew.done.doors); x.crew.stop(); x.go(20); assert.strictEqual(x.crew.playing, false);
+  const y = fly(null, { cabin: false }); y.go(10, { eng1: 1 }); y.crew.start(); y.go(60); assert.strictEqual(y.crew.playing, true);
+});
+
 test('The copilot calls the takeoff speeds once and stays quiet after a rejected takeoff and while slowing down', () => {
   const x = fly({ v1: 141, vr: 145, airbus: false }); x.go(5, { eng1: 1 }); x.new();
   x.roll(0, 30, 79, 81, 120, 142, 146, 150); assert.deepStrictEqual(x.new(), ['call-80', 'call-v1', 'call-rotate']);

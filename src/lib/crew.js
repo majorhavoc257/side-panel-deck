@@ -72,7 +72,7 @@ class Crew extends EventEmitter {
   }
   reset() { this.handle = null; this.s = {}; this.quick = null; this.flight = null; this.route = null; this.done = {}; this.fresh(); this.playing = false; }
   // A new flight: everything can be said again.
-  fresh() { this.done = {}; this.begun = false; this.flown = false; this.parked = 0; this.since = {}; this.belts = null; this.roll = null; this.lever = null; this.fpm = 0; this.dark = false; this.boarding = 0; this.airborne = 0; }
+  fresh() { this.done = {}; this.begun = false; this.flown = false; this.parked = 0; this.since = {}; this.belts = null; this.roll = null; this.lever = null; this.fpm = 0; this.dark = false; this.boarding = 0; this.airborne = 0; this.hand = false; }
 
   configure(config) { this.config = { ...this.config, ...config }; if (!this.config.music) this.music(false); this.tell(); }
 
@@ -117,15 +117,15 @@ class Crew extends EventEmitter {
       if (!ground) { this.flown = true; this.airborne = now; }
       this.tell();
     }
-    if (!ground && (this.flown || f.gs >= 40)) { if (!this.airborne) this.airborne = now; if (now - this.airborne > 20000) this.flown = true; } else if (!this.flown) this.airborne = 0;
+    if (!ground && (this.flown || f.gs >= 40)) { if (!this.airborne) this.airborne = now; if (now - this.airborne > 20000 && !this.flown) { this.flown = true; this.hand = false; } } else if (!this.flown) this.airborne = 0;
     this.levers(s, ground);
     this.dark ||= !s.beacon; // some aircraft are parked with the beacon on, which then says nothing about leaving
     const beacon = s.beacon && this.dark;
 
     if (!this.flown) {
       const waiting = ground && still && !s.eng && !beacon;
-      if (waiting && !this.done.doors) { this.boarding ||= now; if (now - this.boarding > 4000) this.music(now - this.boarding < MUSIC); if (now - this.boarding > 45000) this.play('welcome'); }
-      if (ground && this.lasts('leaving', s.eng || beacon || f.gs > 1, 4000)) { this.music(false); if (!this.done.doors) { this.pass('welcome'); this.play('doors'); } }
+      if (waiting && !this.done.doors) { this.boarding ||= now; if (now - this.boarding > 4000) this.auto(now - this.boarding < MUSIC); if (now - this.boarding > 45000) this.play('welcome'); }
+      if (ground && this.lasts('leaving', s.eng || beacon || f.gs > 1, 4000) && !this.done.doors) { this.hand = false; this.auto(false); this.pass('welcome'); this.play('doors'); }
       if (this.done.doors && ground && this.lasts('taxi', s.eng, 25000)) this.play('safety');
       if (ground && s.eng && this.lasts('lined', s.strobe && f.gs < 60, 3000)) { this.pass('welcome', 'doors', 'safety'); this.play('takeoff'); }
     } else if (!ground) {
@@ -140,7 +140,7 @@ class Crew extends EventEmitter {
       if (this.lasts('slow', f.gs < 35, 4000)) { this.pass(...ORDER.slice(0, ORDER.indexOf('landed'))); this.play('landed'); }
       if (this.done.landed && this.lasts('parked', still && !s.eng, 5000)) {
         this.parked ||= now; this.play('goodbye');
-        this.music(now - this.parked > 15000 && now - this.parked < FAREWELL);
+        this.auto(now - this.parked > 15000 && now - this.parked < FAREWELL);
         if (now - this.parked > FAREWELL + 60000) this.fresh(); // the next passengers
       } else if (this.parked && s.eng) this.fresh();
     }
@@ -165,6 +165,8 @@ class Crew extends EventEmitter {
     if (this.config.cabin || again) this.emit('say', { id, who: 'cabin', text: script(id, { ...this.s, local: this.s.local ?? this.pcTime(), eta: this.flight?.eta, fpm: this.fpm }, this.route, this.turn), chime: CHIMES[id] || null });
     this.tell();
   }
+  // By itself the music comes and goes with the flight. Once someone starts or stops it, it stays that way until the next part of the flight.
+  auto(on) { if (!this.hand) this.music(on); }
   music(on) { on = !!on && this.config.music; if (this.playing === on) return; this.playing = on; this.emit('music', on); this.tell(); }
 
   /* ---- The copilot ---- */
@@ -206,7 +208,13 @@ class Crew extends EventEmitter {
 
   /* ---- For the page ---- */
 
-  start() { this.fresh(); this.begun = true; this.belts = this.s.belts ?? null; this.boarding = this.now() - 5000; this.music(true); this.tell(); }
+  start() {
+    const f = this.flight, s = this.s, gate = f?.here && f.ground && f.gs < 1 && !s.eng && !this.lasting('leaving') && (!this.flown || this.parked);
+    if (gate) { this.fresh(); this.begun = true; this.belts = s.belts ?? null; this.boarding = this.now() - 5000; } // boarding starts over
+    this.music(true); this.hand = true; this.tell();
+  }
+  stop() { this.music(false); this.hand = true; }
+  lasting(what) { return this.since[what] !== undefined; }
   state() { return { here: !!this.flight?.here, music: this.playing, done: { ...this.done }, belts: this.belts, speeds: this.speeds(), airbus: !!this.craft()?.airbus }; }
   tell() { this.emit('state', this.state()); }
 }

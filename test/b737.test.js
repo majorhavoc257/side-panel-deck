@@ -51,10 +51,12 @@ test('the 737 pages draw at any value, day and night, and nothing sits outside t
 });
 
 test('the 737 is recognized by name, read, and let go', async () => {
-  const { plane, link } = await fly(null, { MCP_Heading: 281, IRS_DisplayLeft: 'N47266', FUEL_annunENG_VALVE_CLOSED_0: 2, COMM_ReceiverSwitches_0: 0x21, FIRE_HandlePos_0: 1, FIRE_HandlePos_2: 2, MAIN_TEFlapsNeedle_0: 5 });
+  const { plane, link } = await fly(null, { MCP_Heading: 281, IRS_DisplayLeft: 'N47266', ELEC_BusPowered_3: 1, FUEL_annunENG_VALVE_CLOSED_0: 0, FUEL_annunENG_VALVE_CLOSED_1: 1, COMM_ReceiverSwitches_0: 0x21, FIRE_HandlePos_0: 1, FIRE_HandlePos_2: 2, MAIN_TEFlapsNeedle_0: 5 });
   assert.ok(link.loaded && link.ready);
   const v = link.values;
   assert.deepStrictEqual([v.MCP_Heading, v.IRS_DisplayLeft, v.ENG_StartLever_0, v.ENG_StartLever_1, v.REC_VHF1, v.REC_VHF2, v.REC_FLT, v.FIRE_1, v.FIRE_2, v.FLAPS], [281, 'N47266', 1, 0, 1, 0, 1, 0, 1, 5]);
+  const levers = (a, b, power = 1) => { plane.put('FUEL_annunENG_VALVE_CLOSED_0', a); plane.put('FUEL_annunENG_VALVE_CLOSED_1', b); plane.put('ELEC_BusPowered_3', power); plane.push(); return [link.values.ENG_StartLever_0, link.values.ENG_StartLever_1]; };
+  assert.deepStrictEqual([levers(2, 2), levers(1, 0), levers(0, 0, 0)], [[0, 1], [0, 1], [0, 1]]);
   plane.title('FenixA320 CFM'); assert.ok(!link.loaded && !link.ready && !Object.keys(link.values).length);
   link.detach();
   const other = await fly(null, null); assert.ok(other.link.loaded && !other.link.ready);

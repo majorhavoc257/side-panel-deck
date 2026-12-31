@@ -113,7 +113,7 @@ class Pmdg737 extends EventEmitter {
 
   reset() {
     this.handle = null; this.values = {}; this.queues = new Map(); this.mapped = new Map(); this.packets = new Map(); this.rejected = []; this.missed = {}; this.waiting = new Set();
-    this.title = ''; this.file = ''; this.trying = false; this.first = null; this.loaded = false; this.ready = false; this.cdu = null; this.raw = null; this.aimed = null;
+    this.title = ''; this.file = ''; this.trying = false; this.first = null; this.valves = [0, 0]; this.loaded = false; this.ready = false; this.cdu = null; this.raw = null; this.aimed = null;
     clearTimeout(this.flush); this.flush = null; this.batch = null; clearInterval(this.ask);
   }
 
@@ -150,7 +150,7 @@ class Pmdg737 extends EventEmitter {
 
   judge() {
     const all = `${this.title} ${this.file}`, is = /pmdg/i.test(all) && NG.test(all), maybe = !is && NG.test(this.title);
-    if (this.loaded && !is) { this.close(); this.loaded = this.ready = false; this.values = {}; this.cdu = null; this.raw = null; this.aimed = null; this.emit('state'); }
+    if (this.loaded && !is) { this.close(); this.loaded = this.ready = false; this.values = {}; this.cdu = null; this.raw = null; this.aimed = null; this.valves = [0, 0]; this.emit('state'); }
     if (this.trying && !maybe) { this.close(); this.trying = false; }
     if (is && !this.loaded) this.accept();
     else if (maybe && !this.trying) { this.trying = true; this.first = null; this.open(); } // some 737: listen whether PMDG's data is moving
@@ -196,7 +196,13 @@ class Pmdg737 extends EventEmitter {
       if (type === 'f') out[name] = Number.isFinite(out[name]) ? Math.round(out[name] * (Math.abs(out[name]) < 100 ? 100 : 1)) / (Math.abs(out[name]) < 100 ? 100 : 1) : 0;
     }
     out.ELEC_BatSelector = Math.min(1, out.ELEC_BatSelector); // some releases call ON 1, the SDK calls it 2
-    for (const i of [0, 1]) out[`ENG_StartLever_${i}`] = out[`FUEL_annunENG_VALVE_CLOSED_${i}`] ? 1 : 0; // the lever itself is not sent, the valve it opens is
+    // The lever itself is not sent, only the light that says its valve is closed: 1 closed, 0 open, 2 on its way from one to the other. Without power the light is out, which then says nothing.
+    const power = Object.keys(out).some((k) => k.startsWith('ELEC_BusPowered_') && out[k]);
+    for (const i of [0, 1]) {
+      const lit = power ? out[`FUEL_annunENG_VALVE_CLOSED_${i}`] : null, was = this.valves[i];
+      if (lit === 0 || lit === 1) this.valves[i] = lit === 0 ? 1 : 0;
+      out[`ENG_StartLever_${i}`] = lit === 2 ? 1 - was : this.valves[i];
+    }
     out.PARKING_BRAKE = out.PED_annunParkingBrake;
     RECEIVERS.forEach((r, bit) => { out[`REC_${r}`] = (out.COMM_ReceiverSwitches_0 >> bit) & 1; });
     for (const [name, [, i]] of Object.entries(FIRE)) out[name] = out[`FIRE_HandlePos_${i}`] > 1 ? 1 : 0; // 1 is locked in, 2 and up is out

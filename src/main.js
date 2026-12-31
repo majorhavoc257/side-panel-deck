@@ -561,7 +561,7 @@ function startCrew() {
 const crewSetup = {
   sound: async ({ who, text }) => ({ data: await voice.say(who, text), problem: voice.problem }),
   play: (id) => { lastTouch = Date.now(); crew.play(String(id), true); },
-  board: () => { lastTouch = Date.now(); if (crew.playing) crew.music(false); else { crew.start(); deck.webContents.send('crew', { music: true, asked: true }); } },
+  board: () => { lastTouch = Date.now(); if (crew.playing) crew.stop(); else { crew.start(); deck.webContents.send('crew', { music: true, asked: true }); } },
   set: (some) => { lastTouch = Date.now(); saveConfig({ ...config, crew: { ...config.crew, ...some } }); editor?.webContents.send('changed', config); },
   voices: async () => {
     const out = { windows: [], eleven: [], key: !!voice.key, error: '' };
