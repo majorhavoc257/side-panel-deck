@@ -36,7 +36,8 @@ body.cockpit #stage { z-index: 1; }
 /* Live screens */
 .screens { position: absolute; inset: 0; display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 12px; }
 .screen { position: relative; flex: none; overflow: hidden; border-radius: 12px; background: #000; color: #dfe6ec; padding: 0; }
-.screen video, .screen img, .screen svg.crop { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
+.screen svg.crop { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.screen video, .screen img { position: absolute; left: 0; bottom: 0; width: 100%; height: auto; display: block; } /* a title bar sticks out at the top, where it is cut off */
 .screen .says { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 16px; text-align: center; font-size: 15px; line-height: 1.4; color: #b7c3cc; }
 .screen .says svg { width: 34px; }
 .screen[hidden], .screen [hidden] { display: none; }

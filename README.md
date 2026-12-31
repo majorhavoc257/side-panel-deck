@@ -27,6 +27,20 @@ THE PAGES
   a tab: give them the same name under Page > Share one tab with other pages.
 - Map: where you are in Flight Simulator, with your trail, route, height and time to landing.
 
+IPAD FLIGHT BAG
+An iPad, or any other tablet on your Wi-Fi, can show the deck in its browser: the moving map, every A320 and 737 cockpit page,
+the live screens and your other deck pages. Nothing is installed on it.
+1. In the deck editor open Settings > iPad flight bag and tick "Let an iPad open the deck in its browser". If Windows asks about
+   the firewall, allow private networks.
+2. Point the iPad's camera at the code, or type the address below it into Safari. Tap Connect.
+3. The deck shows the same number as the iPad. Tap Allow. That iPad is remembered until you remove it in the same settings.
+Share > Add to Home Screen opens it without Safari's bars.
+Screens: the CDU, MCDU and ECAM show up by themselves. For the other displays (PFD, ND and so on), hold Right Alt in the sim and
+click the display, so it opens in a window of its own. It then shows up on the iPad. The window may sit behind the sim, but do
+not minimize it.
+Only devices on the home network are answered, and only after Allow. A device you allow can press the deck's buttons, so allow
+only your own. The page is not encrypted (http), so leave it off on a network you do not trust.
+
 ONE BUTTON FOR EVERYTHING
 The Fly button on Home starts the simulator, sets the lights and starts your music, one after the other. Right-click it in
 the editor to change the steps, or drag "Scene" onto any page to make your own. For music, paste the link of a playlist from

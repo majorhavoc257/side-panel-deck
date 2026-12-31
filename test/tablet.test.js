@@ -121,5 +121,7 @@ test('popped-out displays come first and the main view last', () => {
   assert.deepEqual(simWindows([w('1', 'Microsoft Flight Simulator 2024 - 1.6', 0, 2560, 1440), w('2', '', 900), w('3', '', 100), w('4', '', 0, 10, 10)]).map((x) => [x.id, x.main]), [['window:3:0', false], ['window:2:0', false], ['window:1:0', true]]);
   assert.equal(simWindows([w('1', '', 0, 2560, 1440), w('2', '', 50)]).at(-1).id, 'window:1:0');
   assert.deepEqual(simWindows([]), []);
+  const [framed] = simWindows([{ ...w('5', 'PFD', 0, 300, 330), inside: [286, 285] }]);
+  assert.deepEqual([framed.w, framed.h], [286, 285]); // without the title bar
 });
 test('the QR code is a picture of the address', () => { assert.match(drawQr('http://192.168.1.5:8737'), /^<svg/); });

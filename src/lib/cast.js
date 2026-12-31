@@ -8,7 +8,7 @@ const MAIN = /^Microsoft Flight Simulator/i;
 
 // The simulator's windows: popped-out displays first, from left to right, then the main view.
 function simWindows(all = os.windowsOf(SIM)) {
-  const out = all.filter((w) => w.w >= 80 && w.h >= 80).map((w) => ({ id: `window:${w.hwnd}:0`, name: w.title, main: MAIN.test(w.title), w: w.w, h: w.h, x: w.x, y: w.y }));
+  const out = all.filter((w) => w.w >= 80 && w.h >= 80).map((w) => ({ id: `window:${w.hwnd}:0`, name: w.title, main: MAIN.test(w.title), w: w.inside?.[0] || w.w, h: w.inside?.[1] || w.h, x: w.x, y: w.y }));
   // If no title says which one is the main view, it is the biggest.
   if (out.length && !out.some((w) => w.main)) out.reduce((a, b) => (b.w * b.h > a.w * a.h ? b : a)).main = true;
   out.sort((a, b) => a.main - b.main || a.x - b.x || a.y - b.y);

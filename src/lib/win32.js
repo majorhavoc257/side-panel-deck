@@ -22,6 +22,7 @@ function load() {
     NextWindow: user32.func('intptr_t __stdcall FindWindowExW(intptr_t parent, intptr_t after, void *cls, void *title)'),
     WindowProcess: user32.func('uint32_t __stdcall GetWindowThreadProcessId(intptr_t hwnd, void *pid)'),
     WindowText: user32.func('int __stdcall GetWindowTextW(intptr_t hwnd, void *text, int size)'),
+    WindowInside: user32.func('int __stdcall GetClientRect(intptr_t hwnd, void *rect)'),
     WindowRect: user32.func('int __stdcall GetWindowRect(intptr_t hwnd, void *rect)'),
     WindowVisible: user32.func('int __stdcall IsWindowVisible(intptr_t hwnd)'),
     WindowMinimized: user32.func('int __stdcall IsIconic(intptr_t hwnd)'),
@@ -129,12 +130,12 @@ function windowsOf(exe) {
   const a = load(), pids = new Set(), out = [];
   eachProgram((pid, name) => { if (exe.test(name)) pids.add(pid); });
   if (!pids.size) return out;
-  const id = Buffer.alloc(4), text = Buffer.alloc(512), box = Buffer.alloc(16);
+  const id = Buffer.alloc(4), text = Buffer.alloc(512), box = Buffer.alloc(16), inside = Buffer.alloc(16);
   for (let hwnd = a.NextWindow(0, 0, null, null), n = 0; hwnd && n < 5000; hwnd = a.NextWindow(0, hwnd, null, null), n++) {
     a.WindowProcess(hwnd, id);
     if (!pids.has(id.readUInt32LE(0)) || !a.WindowVisible(hwnd) || a.WindowMinimized(hwnd) || !a.WindowRect(hwnd, box)) continue;
     const [x, y, right, bottom] = [0, 4, 8, 12].map((i) => box.readInt32LE(i));
-    out.push({ hwnd: String(hwnd), title: text.toString('utf16le', 0, 2 * a.WindowText(hwnd, text, 256)), x, y, w: right - x, h: bottom - y });
+    out.push({ hwnd: String(hwnd), title: text.toString('utf16le', 0, 2 * a.WindowText(hwnd, text, 256)), x, y, w: right - x, h: bottom - y, inside: a.WindowInside(hwnd, inside) ? [inside.readInt32LE(8), inside.readInt32LE(12)] : null });
   }
   return out;
 }

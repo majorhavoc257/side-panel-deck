@@ -121,12 +121,13 @@ function openScreens() {
     film.setAttribute('playsinline', ''); film.setAttribute('muted', '');
     const el = h('button', { class: 'screen', 'aria-label': w.name || 'Cockpit screen', onclick: () => { if (!el.going) { el.begin(); return; } single = single === w.id ? null : w.id; fitTiles(); } }, film, still, says);
     let peer = null, timer = 0, stills = false;
+    el.sized = (now) => { w = now; const shape = w.w / w.h; if (el.going && Math.abs(el.shape - shape) > 0.005) { el.shape = shape; fitTiles(); } }; // the part inside the window's frame
     const tell = (text, icon) => { says.hidden = !text; says.innerHTML = icon ? svg(icon) : ''; if (text) says.append(h('span', {}, text)); };
     const ask = () => wire.invoke('cast', { id: w.id, as: stills ? 'stills' : 'video' }).catch((e) => tell(e.message));
     const fallBack = () => { if (over || stills || !el.going) return; stills = true; peer?.close(); peer = null; film.hidden = true; wire.send('log', 'live screen: no video, using pictures'); ask(); };
     el.begin = () => { if (el.going) return; el.going = true; tell('Starting…'); timer = setTimeout(fallBack, 8000); ask(); };
     el.end = () => { clearTimeout(timer); peer?.close(); peer = null; if (el.going) wire.send('cast', { id: w.id, stop: true }); el.going = false; };
-    film.onresize = film.onloadedmetadata = () => { if (film.videoWidth) { el.shape = film.videoWidth / film.videoHeight; fitTiles(); } };
+    film.onresize = film.onloadedmetadata = () => { if (film.videoWidth) el.sized(w); };
     film.onplaying = () => { clearTimeout(timer); tell(''); };
     el.hear = async (n) => {
       if (n.offer) {
@@ -138,7 +139,7 @@ function openScreens() {
           if (p.iceGatheringState !== 'complete') await new Promise((done) => { setTimeout(done, 1500); p.addEventListener('icegatheringstatechange', () => { if (p.iceGatheringState === 'complete') done(); }); });
           if (peer === p) wire.send('cast', { id: w.id, answer: p.localDescription.sdp });
         } catch (e) { wire.send('log', `live screen: ${e.message}`); fallBack(); }
-      } else if (n.still) { clearTimeout(timer); still.hidden = false; still.src = n.still; tell(''); if (still.naturalWidth && Math.abs(el.shape - still.naturalWidth / still.naturalHeight) > 0.01) { el.shape = still.naturalWidth / still.naturalHeight; fitTiles(); } }
+      } else if (n.still) { clearTimeout(timer); still.hidden = false; still.src = n.still; tell(''); el.sized(w); }
       else if (n.error) { if (stills) tell(`This screen could not be shown: ${n.error}`); else fallBack(); }
       else if (n.ended) { el.end(); look(); }
     };
@@ -169,7 +170,7 @@ function openScreens() {
     windows = found;
     const craft = flying(), want = new Set();
     for (const r of READ[craft] || []) if (r.on()) { const id = `${craft}:${r.sub}`; want.add(id); if (!tiles.has(id)) add(id, r.box[2], r.box[3], readTile(r, craft)); }
-    for (const w of windows) { want.add(w.id); if (!tiles.has(w.id)) add(w.id, w.main ? 1 : w.w, w.main ? 1 : w.h, windowTile(w)); }
+    for (const w of windows) { want.add(w.id); if (!tiles.has(w.id)) add(w.id, w.main ? 1 : w.w, w.main ? 1 : w.h, windowTile(w)); else tiles.get(w.id).sized(w); }
     for (const [id, t] of tiles) if (!want.has(id)) { t.end?.(); t.remove(); tiles.delete(id); }
     // The sim's own view comes last, after the displays.
     for (const w of windows.filter((x) => x.main)) if (box.lastElementChild !== tiles.get(w.id)) box.append(tiles.get(w.id));
