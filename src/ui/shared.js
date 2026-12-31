@@ -65,6 +65,9 @@ const DESKS = { auto: 'Match the theme', metal: 'Dark metal', ...Object.fromEntr
 const deskOf = ({ skin, desk }) => (desk !== 'auto' ? desk : skin === 'glass' ? 'metal' : skin.startsWith('p-') ? (DESKS[SKINS[skin].desk] ? SKINS[skin].desk : 'metal') : skin);
 const themeColor = (config, k) => (config.theme[k].toLowerCase() === STOCK[k] ? skinOf(config)[k] : config.theme[k]);
 
+// The kinds of weather the screensaver can be tried with.
+const SKIES_TO_TRY = [['', 'The weather now'], ['sunny', 'Sun'], ['clear-night', 'Clear night'], ['partlycloudy', 'Some clouds'], ['cloudy', 'Clouds'], ['fog', 'Fog'], ['rainy', 'Rain'], ['pouring', 'Heavy rain'], ['lightning-rainy', 'Thunderstorm'], ['snowy', 'Snow'], ['hail', 'Hail'], ['windy', 'Wind']];
+
 // The sky behind Skylight: three colors from top to bottom, and where the sun or moon stands. Sunrise and sunset are worked out for 38 degrees north, close enough for a picture.
 function skyAt(date) {
   const start = new Date(date.getFullYear(), 0, 1), day = Math.floor((date - start) / 864e5), summer = (start.getTimezoneOffset() - date.getTimezoneOffset()) / 60;

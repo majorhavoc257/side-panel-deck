@@ -135,6 +135,7 @@ header.media:has(.prog) { flex-wrap: wrap; } .media .prog { width: 100%; padding
 /* Screensaver */
 #saver { position: fixed; inset: 0; z-index: 8; background: #000; color: #fff; display: grid; place-items: center; animation: fade 1.2s; } @keyframes fade { from { opacity: 0; } }
 #saver canvas { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 34%; opacity: .8; } #saver.visualizer canvas { top: 0; height: 100%; opacity: 1; }
+#saver.weather canvas { height: 100%; opacity: 1; } #saver.weather .float { display: none; }
 #saver .float { position: relative; width: 84vw; display: grid; justify-items: center; text-align: center; transition: transform 5s linear; }
 #saver .pic { width: 78vw; height: 78vw; margin-bottom: 9vw; border-radius: 5vw; background: center/cover; box-shadow: 0 0 30vw color-mix(in srgb, var(--art) 45%, transparent); } #saver:not(.cover) .pic { display: none; }
 #saver .time { font-size: 27vw; line-height: 1; letter-spacing: -.05em; font-variant-numeric: tabular-nums; } #saver.clock .time { font-size: 30vw; } #saver .day { font-size: 4vw; color: #ffffff9c; margin-top: 2vw; }

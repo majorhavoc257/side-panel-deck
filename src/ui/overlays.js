@@ -142,9 +142,9 @@ const chime = () => tone([0, 0.9, 1.8].flatMap((t) => [[880, t, 0.35], [1175, t 
 /* ---- Screensaver ---- */
 
 const saverEl = document.querySelector('#saver');
-let lastTouch = Date.now(), saverStyle = '', wokeUp = false, trying = false; // trying: shown from Settings, so it also runs with the sim open
+let lastTouch = Date.now(), saverStyle = '', wokeUp = false, trying = false, saverSky = ''; // saverSky: the weather being tried out; trying: shown from Settings, so it also runs with the sim open
 const saving = () => !saverEl.hidden;
-function wake() { lastTouch = Date.now(); if (!saving()) return false; saverEl.hidden = true; saverStyle = ''; trying = false; document.body.classList.remove('saving'); schedule(); return true; }
+function wake() { lastTouch = Date.now(); if (!saving()) return false; saverEl.hidden = true; saverStyle = ''; saverSky = ''; saverGlass.stop(); saverGlass.retry(); trying = false; document.body.classList.remove('saving'); schedule(); return true; }
 function maybeSave(force) {
   const { after, style } = config.saver;
   if (!force && (!after || saving() || calm() || sheet || card || [...TIMERS.values()].some((t) => t.end || t.rang) || Date.now() - lastTouch < after * 60000)) return;
@@ -154,11 +154,14 @@ function maybeSave(force) {
 function paintSaver(style = config.saver.style) {
   if (!saving()) return;
   if (calm() && !trying) { wake(); return; }
-  const m = status.media?.playing ? status.media : null, kind = style === 'cover' && !m?.art ? 'clock' : style;
+  const m = status.media?.playing ? status.media : null, kind = (style === 'cover' && !m?.art) || (style === 'weather' && saverGlass.broken) ? 'clock' : style;
   if (kind !== saverStyle) {
     saverStyle = kind; saverEl.className = kind;
     saverEl.innerHTML = '<canvas></canvas><div class="float"><i class="pic"></i><b class="time"></b><span class="day"></span><span class="title"></span><span class="artist"></span></div>';
+    saverGlass.stop();
+    if (kind === 'weather' && !saverGlass.start(saverEl.querySelector('canvas'), saverSky)) return paintSaver(style);
   }
+  if (kind === 'weather') { saverGlass.paint(); return; }
   const pic = saverEl.querySelector('.pic'), art = kind === 'cover' ? m?.art || '' : '';
   if (pic.dataset.art !== art) { pic.dataset.art = art; pic.style.backgroundImage = art ? `url("${art}")` : ''; }
   put(saverEl.querySelector('.time'), clockText());
@@ -169,7 +172,7 @@ function paintSaver(style = config.saver.style) {
   const t = Date.now() / 60000;
   saverEl.querySelector('.float').style.transform = `translate(${Math.sin(t * 0.7) * 5}vw, ${Math.cos(t * 0.45) * 16}vw)`;
 }
-function previewSaver() { closeSheet(); closeCard(); trying = true; maybeSave(true); }
+function previewSaver(kind) { wake(); closeSheet(); closeCard(); trying = true; saverSky = kind || ''; maybeSave(true); }
 // The touch that wakes the deck does nothing else.
 for (const type of ['pointerdown', 'pointermove', 'pointerup', 'click']) addEventListener(type, (e) => {
   if (noteEl.contains(e.target)) { wokeUp = false; return; } // a message can be read without waking the rest

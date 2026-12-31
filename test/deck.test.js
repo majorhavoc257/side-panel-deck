@@ -297,3 +297,13 @@ test('the sky follows the clock', () => {
     assert.ok(skyAt(new Date(2026, month, 15, 12)).sun && !skyAt(new Date(2026, month, 15, 1)).sun);
   }
 });
+
+test('the weather screensaver knows every kind of weather and keeps its settings in range', () => {
+  const glass = require('../src/ui/weather-glass.js');
+  for (const sky of ['clear-night', 'cloudy', 'fog', 'hail', 'lightning', 'lightning-rainy', 'partlycloudy', 'pouring', 'rainy', 'snowy', 'snowy-rainy', 'sunny', 'windy', 'windy-variant', 'exceptional']) assert.ok(glass.LOOKS[sky], sky);
+  for (const look of ['rainy', 'pouring', 'lightning-rainy'].map(glass.lookOf)) assert.ok(look.rain > 0 && look.drops > 0 && look.mist > 0);
+  assert.strictEqual(glass.lookOf('sunny').drops, 0);
+  assert.deepStrictEqual(glass.lookOf('something new'), glass.lookOf('cloudy'));
+  assert.ok(Math.abs(glass.windShare(20, 'mph') - glass.windShare(32.2, 'km/h')) < 0.01);
+  assert.strictEqual(glass.windShare(500, 'mph'), 1); assert.strictEqual(glass.windShare(null), 0);
+});

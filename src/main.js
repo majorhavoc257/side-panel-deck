@@ -729,7 +729,7 @@ const linkMethods = {
     return plain(p);
   }),
   update_settings: ({ changes }) => change((c) => {
-    for (const k of ['motion', 'onTop', 'display', 'saver', 'sounds']) if (k in changes) c[k] = changes[k];
+    for (const k of ['motion', 'onTop', 'display', 'saver', 'sounds']) if (k in changes) c[k] = changes[k] && typeof changes[k] === 'object' ? { ...c[k], ...changes[k] } : changes[k];
     if (changes.theme) Object.assign(c.theme, changes.theme);
   }),
   undo: () => {
@@ -865,7 +865,7 @@ function wire() {
   });
   ipcMain.on('person', (_e, { id, ...how }) => { lastTouch = Date.now(); discord.tune(id, how).catch((e) => fail('discord', e)); });
   ipcMain.handle('face', (_e, who) => face(who || {}));
-  ipcMain.on('preview-saver', () => { showDeck(); deck.webContents.send('saver'); });
+  ipcMain.on('preview-saver', (_e, sky) => { showDeck(); deck.webContents.send('saver', String(sky || '')); });
   ipcMain.on('seek', (_e, s) => { lastTouch = Date.now(); if (Number.isFinite(s) && s >= 0) music.say(`seek ${s.toFixed(1)}`); });
   ipcMain.on('do', (_e, action) => { lastTouch = Date.now(); perform(action).catch((e) => fail('button', e)); });
   ipcMain.handle('lyrics', async () => {

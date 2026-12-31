@@ -85,11 +85,14 @@ function musicSettings() {
       check('Find Apple Music covers online when the app sends a blank one', config.look.findCovers, (x) => { config.look.findCovers = x; })),
   ];
 }
+let trySky = '';
 function idleSettings() {
+  const outside = config.saver.style === 'weather';
   return [
     section('Screensaver', field('Start after', select([[0, 'Never'], [2, '2 minutes'], [5, '5 minutes'], [10, '10 minutes'], [15, '15 minutes'], [30, '30 minutes'], [60, '1 hour'], ...([0, 2, 5, 10, 15, 30, 60].includes(config.saver.after) ? [] : [[config.saver.after, `${config.saver.after} minutes`]])], config.saver.after, (v) => { config.saver.after = Number(v); })),
-      field('Style', select([['cover', 'Album cover and clock'], ['clock', 'Clock'], ['visualizer', 'Clock and visualizer']], config.saver.style, (v) => { config.saver.style = v; })), say('Touch the screen to wake it. It stays off while Flight Simulator is open.'),
-      h('div', { class: 'row' }, btn('Preview on the deck', async () => { await saveNow(); api.previewSaver(); }, '', 'eye'))),
+      field('Style', select([['cover', 'Album cover and clock'], ['clock', 'Clock'], ['visualizer', 'Clock and visualizer'], ['weather', 'Weather behind glass']], config.saver.style, (v) => { config.saver.style = v; })), say('Touch the screen to wake it. It stays off while Flight Simulator is open.'),
+      ...(outside ? [say('Follows the weather and the time of day outside. In the rain, drops stick to the glass and run down over the clock.'), slider('Water on the glass', config.saver, 'water', 0, 100, '%'), check('Show the hours ahead', config.saver.forecast, (v) => { config.saver.forecast = v; }), field('Try out', select(SKIES_TO_TRY, trySky, (v) => { trySky = v; }))] : []),
+      h('div', { class: 'row' }, btn('Preview on the deck', async () => { await saveNow(); api.previewSaver(outside ? trySky : ''); }, '', 'eye'))),
     section('Gestures', check('Use two-finger gestures', config.gestures, (v) => { config.gestures = v; }), say('With two fingers on a button page: slide up or down for volume, swipe left or right to change the song, and hold still to mute or unmute.')),
     section('Tap sounds', check('Click when a button is touched', config.sounds.taps, (v) => { config.sounds.taps = v; }), slider('Loudness', config.sounds, 'volume', 0, 100, '%')),
   ];

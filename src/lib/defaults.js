@@ -15,7 +15,7 @@ const THEME = { bg: '#06080b', active: '#38a8ff', sim: '#35e08a', light: '#ffb22
 const VISUAL = { style: 'bars', place: 'panel', color: 'album', custom: '#ff4fa3', bars: 40, boost: 100, bright: 100, smooth: 60, peaks: false, sim: true };
 const LOOK = { skin: 'glass', desk: 'auto', blur: 60, shade: 45, frost: 11, round: 18, glow: 100, albumTint: true, clock24: false, findCovers: true, lyrics: true, queue: true };
 // What the deck shows when nobody has touched it for a while. after: minutes, 0 is never.
-const SAVER = { after: 15, style: 'cover' };
+const SAVER = { after: 15, style: 'cover', water: 60, forecast: true }; // water: how many drops stay on the glass of the weather style
 // The room follows the flight. Off until someone picks their lights.
 const MOOD = { on: false, lights: [], level: 80, flash: true };
 const SOUNDS = { taps: false, volume: 40 };

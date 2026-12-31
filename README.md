@@ -46,6 +46,10 @@ TWO FINGERS
 On a page with buttons, put two fingers down and slide up or down for volume, swipe left or right to change the song, or hold
 still to mute and unmute. Turn it off under Settings > Screensaver and touch. Three fingers are left to Windows.
 
+SCREENSAVER
+Pick one under Settings > Screensaver and touch. "Weather behind glass" follows the weather outside and the time of day: in the
+rain, drops land on the glass, join up and run down over the clock, and snow settles on it. The weather comes from Home Assistant.
+
 THE EDITOR
 It goes step by step: pick a page, pick a button in the picture, choose what it does, then how it looks. The strip along
 the top shows where you are, and clicking a step takes you back to it. Changes save by themselves. Undo is Ctrl+Z.

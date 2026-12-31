@@ -230,7 +230,7 @@ window.listen = async () => {
 
 const spectrumCanvas = () => {
   const v = config.visual, header = pageOf(current)?.header;
-  if (saving()) return saverStyle !== 'clock' ? $('canvas', saverEl) : null;
+  if (saving()) return !['clock', 'weather'].includes(saverStyle) ? $('canvas', saverEl) : null;
   if (v.style === 'off' || COCKPITS.includes(header) || (v.place !== 'all' && header !== 'media')) return null;
   return v.place === 'panel' ? $('header.media canvas', view) : $('#backdrop');
 };

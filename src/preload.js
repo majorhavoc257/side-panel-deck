@@ -22,7 +22,7 @@ contextBridge.exposeInMainWorld('api', {
   plugins: (what, value) => ipcRenderer.invoke('plugins', { what, value }),
   person: (change) => ipcRenderer.send('person', change),
   face: (person) => ipcRenderer.invoke('face', person),
-  previewSaver: () => ipcRenderer.send('preview-saver'),
+  previewSaver: (sky) => ipcRenderer.send('preview-saver', sky),
   seek: (seconds) => ipcRenderer.send('seek', seconds),
   act: (action) => ipcRenderer.send('do', action),
   lyrics: () => ipcRenderer.invoke('lyrics'),
