@@ -51,22 +51,25 @@ buildCockpit = (page, status_) => {
   subs.append(h('div', { class: 'craft' }, ...[['a320', 'A320'], ['b737', '737']].map(([id, name]) => h('button', { class: id === page.header ? 'on' : '', onclick: () => { keep({ craft: id }); if (id !== page.header) turn(pageFor(id).id); } }, name))),
     ...Boards.SUBS.map(([id, name]) => { const b = h('button', { onclick: () => halves[0].cockpit.go(id) }, name.replace('|', ' ')); b.dataset.sub = id; return b; }));
 
-  // The cut goes where it touches no control and, if it can, no panel.
+  // The cut goes where it touches no control and, if it can, no lettering and no panel.
   let shape = '', cut = 860;
   function findCut() {
     const now = halves[0].cockpit.shape();
     if (now === shape) return;
     shape = now;
-    const hits = halves[0].cockpit.hits().filter((x) => x.y < END), panels = [...halves[0].cockpit.still.querySelectorAll('rect')].map((r) => ({ y: +r.getAttribute('y'), h: +r.getAttribute('height'), w: +r.getAttribute('width') })).filter((r) => r.w >= 300 && r.h >= 40 && r.h < 1800);
+    const hits = halves[0].cockpit.hits().filter((x) => x.y < END), still = halves[0].cockpit.still, top = still.getBoundingClientRect(), k = top.width / 720;
+    const boxesOf = (what) => [...still.querySelectorAll(what)].map((x) => { const r = x.getBoundingClientRect(); return { y: (r.top - top.top) / k, h: r.height / k, w: r.width / k }; });
+    const panels = boxesOf('rect, path').filter((r) => r.w >= 300 && r.h >= 40 && r.h < 1800), words = boxesOf('text');
     const through = (list, y) => list.filter((r) => r.y < y && r.y + r.h > y).length;
     let best = Infinity;
-    for (let y = 620; y <= 1100; y += 2) { const cost = through(hits, y) * 100 + through(panels, y) * 10 + Math.abs(y - 861) / 40; if (cost < best) { best = cost; cut = y; } }
+    for (let y = 620; y <= 1100; y += 2) { const cost = through(hits, y) * 100 + through(words, y) * 20 + through(panels, y) * 10 + Math.abs(y - 861) / 40; if (cost < best) { best = cost; cut = y; } }
   }
   let fitted = '';
   function fitBoards() {
-    findCut();
     const W = boards.clientWidth, H = boards.clientHeight;
     if (!W || !H) return;
+    if (!fitted) Object.assign(halves[0].style, { width: '720px', height: '1920px' }); // a size to measure at
+    findCut();
     const key = [W, H, cut].join();
     if (key === fitted) return;
     fitted = key;
