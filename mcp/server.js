@@ -6,7 +6,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 
-const dir = process.env.DECK_DATA || path.join(process.env.APPDATA || '', 'Side Panel Deck');
+const dir = process.env.DECK_DATA || path.join(process.env.APPDATA || '', 'Side Panel Deck Starter');
 const OFF = 'The deck is not reachable. Open Side Panel Deck, then turn on Settings > "Let Claude connect to this deck".';
 
 function ask(method, params) {

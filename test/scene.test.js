@@ -6,7 +6,7 @@ const path = require('path');
 const { FakeDiscord } = require('./helpers/fake-discord');
 const { play, readLink } = require('../src/lib/music');
 const { clean, addFly, PRIVATE } = require('../src/lib/store');
-const { defaults } = require('../src/lib/defaults');
+const { defaults } = require('./helpers/filled-deck');
 const { Discord } = require('../src/lib/discord');
 
 test('playlist links open in the right app, and nothing else is opened', async () => {

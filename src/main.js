@@ -5,7 +5,7 @@ const { execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('./lib/win32');
 const { Store, clean, withDiscord, withDoor, PRIVATE } = require('./lib/store');
-const { APP_PICKS, MAP_PAGE, A320_PAGE, B737_PAGE } = require('./lib/defaults');
+const { MAP_PAGE, A320_PAGE, B737_PAGE } = require('./lib/defaults');
 const { clips, clip } = require('./lib/board');
 const { isCamera, carrier } = require('./lib/house');
 const { House } = require('./lib/house-link');
@@ -57,8 +57,8 @@ function takeOver() {
   if (!os.windows || !app.isPackaged) return false;
   try {
     const found = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
-      "$old = @(Get-Process -Name 'Side Panel Deck' -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path -ne $env:DECK_EXE }); $old | Stop-Process -Force; $old.Count"],
-    { env: { ...process.env, DECK_EXE: process.execPath }, windowsHide: true, timeout: 15000, encoding: 'utf8' });
+      "$old = @(Get-Process -Name $env:DECK_NAME -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path -ne $env:DECK_EXE }); $old | Stop-Process -Force; $old.Count"],
+    { env: { ...process.env, DECK_EXE: process.execPath, DECK_NAME: path.basename(process.execPath, '.exe') }, windowsHide: true, timeout: 15000, encoding: 'utf8' });
     if (!Number(found)) return false; // the same copy was opened twice
   } catch (e) { console.warn('Could not close the older deck:', e.message); }
   for (let i = 0; i < 20; i++) {
@@ -629,7 +629,7 @@ const pluginDesk = {
   },
   example: async () => ({ name: await plugins.copy(path.join(__dirname, 'example/starter.deckPlugin')) }),
   folder: async () => { fs.mkdirSync(plugins.root, { recursive: true }); await apps.open(plugins.root); },
-  guide: () => apps.open('https://github.com/majorhavoc257/side-panel-deck/blob/main/docs/PLUGINS.md'),
+  guide: () => { const to = path.join(app.getPath('userData'), 'Plugin guide.txt'); fs.copyFileSync(path.join(__dirname, '../docs/PLUGINS.md'), to); return apps.open(to); },
   reload: () => plugins.reload(),
   turn: ({ id, on }) => plugins.turn(id, on === true),
   remove: (id) => plugins.remove(id),
@@ -738,18 +738,6 @@ function saveConfig(next) {
   plugins.setButtons(config.pages); showPlugins(status.page);
   placeDeck();
   broadcast('config', config);
-}
-async function addInstalledApps() {
-  const list = await apps.listApps();
-  const page = config.pages.find((p) => p.id === 'media');
-  const free = Array.from({ length: page.columns * page.rows }, (_, i) => i).filter((i) => !page.keys[i]);
-  for (const name of APP_PICKS) {
-    const hit = list.find((a) => a.name.toLowerCase() === name.toLowerCase());
-    if (!hit || !free.length) continue;
-    const label = name.replace('Microsoft Flight Simulator 2024', 'MSFS 2024').replace('Google ', '');
-    page.keys[free.shift()] = { label, icon: 'app-window', image: await apps.appIcon(hit.name), action: { type: 'app', id: hit.id, name: hit.name } };
-  }
-  saveConfig(config);
 }
 
 /* ---- Claude's connection ---- */
@@ -1137,8 +1125,8 @@ app.whenReady().then(() => {
   music = watchNowPlaying(onSong);
   pollAudio(); setInterval(pollAudio, 700);
   pollPrograms(); setInterval(pollPrograms, 3000);
-  if (store.fresh) addInstalledApps();
-  if (process.argv.includes('--edit')) openEditor();
+  if (store.fresh) saveConfig(config);
+  if (store.fresh || process.argv.includes('--edit')) openEditor(); // a new deck is empty, so the editor comes first
 });
 
 app.on('second-instance', (_e, _argv, _cwd, other) => {

@@ -8,7 +8,7 @@ const { findDoor, atDoor, readEvents, readTodos, Morning, carrier } = require('.
 const { House } = require('../src/lib/house-link');
 const { HomeAssistant } = require('../src/lib/homeassistant');
 const { clean, addToday, groupFlight, withDoor, PRIVATE } = require('../src/lib/store');
-const { defaults } = require('../src/lib/defaults');
+const { defaults } = require('./helpers/filled-deck');
 
 test('one doorbell with a camera is recognised, anything unclear is left to the person', () => {
   const all = [{ id: 'camera.gate_package_camera' }, { id: 'camera.gate_high' }, { id: 'camera.garden' }, { id: 'event.gate_doorbell', kind: 'doorbell' }, { id: 'event.gate_package' }];

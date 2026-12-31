@@ -6,7 +6,7 @@ const os = require('os');
 const path = require('path');
 const { downEvents, upEvents, textEvents } = require('../src/lib/keys');
 const { clean, Store } = require('../src/lib/store');
-const { defaults } = require('../src/lib/defaults');
+const { defaults } = require('./helpers/filled-deck');
 const { HomeAssistant } = require('../src/lib/homeassistant');
 const { Sim } = require('../src/lib/sim');
 
@@ -254,7 +254,7 @@ test('A320 pages: draw at any value, and every touch area is on the board and bi
 });
 test('An existing deck gets each new page once', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deck-')), store = new Store(dir);
-  const old = require('../src/lib/defaults').defaults();
+  const old = require('./helpers/filled-deck').defaults();
   fs.writeFileSync(store.file, JSON.stringify(old));
   const c = store.load();
   assert.deepStrictEqual(c.pages.map((p) => p.id), ['home', 'media', 'mixer', 'lights', 'flight', 'map', 'airport', 'a320', 'b737', 'crew', 'chase', 'pc', 'board', 'cameras', 'lava']);

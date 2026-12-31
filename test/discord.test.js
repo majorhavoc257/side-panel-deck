@@ -6,7 +6,7 @@ const path = require('path');
 const { Discord } = require('../src/lib/discord');
 const { FakeDiscord, voice } = require('./helpers/fake-discord');
 const { clean, withDiscord } = require('../src/lib/store');
-const { defaults } = require('../src/lib/defaults');
+const { defaults } = require('./helpers/filled-deck');
 
 const APP = '200000000000000001';
 const pipe = () => { const id = crypto.randomBytes(6).toString('hex'); return process.platform === 'win32' ? `\\\\.\\pipe\\fake-discord-${id}` : path.join(os.tmpdir(), `fake-discord-${id}`); };

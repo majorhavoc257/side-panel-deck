@@ -1,9 +1,9 @@
-SIDE PANEL DECK
+SIDE PANEL DECK STARTER
 
 A touchscreen button deck for a portrait display. Everything runs on this PC.
 
 START
-1. Open "Side Panel Deck.exe". The deck fills the portrait touch screen.
+1. Open "Side Panel Deck Starter.exe". The deck fills the portrait touch screen.
 2. To edit buttons, tap the gear on the deck or click the tray icon by the clock.
 3. To open it at sign-in, tick Start with Windows under Settings > Screen and startup.
 
@@ -11,13 +11,23 @@ PLUGINS
 Under Settings > Plugins you can add plugins made for Elgato's Stream Deck (.streamDeckPlugin files, or straight from the
 Stream Deck app if it is on this PC) and plugins made for this deck. Their buttons are under "Plugins" when you add a button.
 A plugin is a program, so add only ones you trust. Some plugins from Elgato's store are locked to Elgato's app and cannot run
-here; the deck says so. Dials are not supported. To make your own, read docs/PLUGINS.md in the source on GitHub.
+here; the deck says so. Dials are not supported. To make your own, open the guide under Settings > Plugins.
 
 IF TOUCHES LAND ON THE WRONG SCREEN
 Press Win+R, run tabletpc.cpl, click Setup, choose Touch input. Press Enter until
 the message shows on the small display, tap it there, then press Esc.
 
-THE PAGES
+MAKE IT YOURS
+The deck starts with one empty page, and nothing is connected. The editor opens by itself the first time.
+- Tap an empty square on the deck, or click it in the editor's picture, to give it a button.
+- Pages > Add a page has the ready-made ones described below: home, music, mixer, flight, map, Discord, soundboard and more.
+- Where the text below says that something lives on Home (Fly, the pet, the front door, your day), add it as a button first.
+- Colors and style: Settings > Theme. There are 23 looks, and you can make your own.
+- Accounts are all optional, and each one is your own: Home Assistant for lights and weather, Spotify, Discord, SimBrief and
+  ElevenLabs. Each has its steps under Settings. Keys and sign-ins are kept encrypted for your Windows account on this PC.
+- It needs Windows and a screen that stands upright.
+
+THE PAGES (add the ones you want)
 - Home: clock, weather, what is playing, PC load, a timer and shortcuts. Tap the weather for the forecast.
 - Media: tap the cover for lyrics, drag the line under the song to move through it.
 - Mixer: a mixing desk with a fader, level meter and mute for each app, and a knob for the whole PC. Tap "Playing on" to pick the
@@ -180,10 +190,9 @@ During a flight the cabin crew welcomes passengers, briefs them, reacts to the s
 Add your own boarding music in Settings > Crew and copilot. The deck keeps a copy of each song, so updates leave them alone.
 
 UPDATES
-The deck checks its GitHub releases every half hour. A new version is downloaded,
-checked against its fingerprint and started once the deck has been untouched for a
-minute and the sim is closed. Your layout is kept. If a new version cannot start,
-the deck goes back to the one before. Turn this off, or check now, in Settings.
+This copy does not look for updates by itself. If whoever gave it to you publishes new versions on GitHub, type the repository
+(owner/name) under Settings > Updates. Updates are programs that run on your PC, so only follow someone you trust.
+Your layout is kept.
 
 ALBUM COVERS
 Apple Music often gives Windows a blank square instead of the cover. When it does,
@@ -207,5 +216,5 @@ files or run several steps. It works only on this PC. Untick the box to stop it.
 GOOD TO KNOW
 - Buttons cannot press keys in a program that runs as administrator unless the deck
   is run as administrator too.
-- Your layout is saved in %APPDATA%\Side Panel Deck\deck.json.
+- Your layout is saved in %APPDATA%\Side Panel Deck Starter\deck.json.
 - To quit, right-click the tray icon.

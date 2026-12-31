@@ -74,7 +74,7 @@ function paintHeader(el, page) {
     text($('.day', el), new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }));
     const lights = Object.values(page.keys).filter((k) => k.action?.type === 'ha' && /^light\.\w/.test(k.action.entity)); // groups would count twice
     const on = lights.filter((k) => status.entities[k.action.entity]?.state === 'on').length;
-    text($('.info', el), !lights.length ? (page.id === 'lights' ? 'Tap an empty slot to add a light' : '') : status.ha.status === 'connected' ? (on ? `${on} light${on > 1 ? 's' : ''} on` : 'All lights off')
+    text($('.info', el), !lights.length ? (Object.keys(page.keys).length ? '' : 'Tap an empty square to add a button') : status.ha.status === 'connected' ? (on ? `${on} light${on > 1 ? 's' : ''} on` : 'All lights off')
       : status.ha.status === 'connecting' ? 'Connecting to Home Assistant' : status.ha.status === 'off' ? 'Tap the gear to connect Home Assistant' : 'Home Assistant is offline');
   }
   if (page.header === 'media') {

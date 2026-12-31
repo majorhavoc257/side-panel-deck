@@ -82,7 +82,7 @@ const PAGE_KINDS = [
   ['Folder', 'folder', () => ({ name: 'Folder', icon: 'folder', header: 'clock', hidden: true, columns: 3, rows: 5, keys: { 14: { label: 'Back', icon: 'corner-up-left', action: { type: 'page', page: '~back' } } } }), 'Opens from a button and has no tab'],
   ['Home page', 'house', () => ({ name: 'Home', icon: 'house', header: 'home', columns: 3, rows: 5, keys: {} }), 'Big clock and weather, with buttons below'],
   ['Music page', 'headphones', () => ({ name: 'Music', icon: 'headphones', header: 'media', columns: 3, rows: 4, keys: Object.fromEntries(['MediaPrev', 'MediaPlay', 'MediaNext', 'Shuffle', 'Repeat', 'MediaStop'].map((k, i) => { const [, label, icon] = MEDIA.find((m) => m[0] === k); return [i, { label, icon, action: { type: 'media', key: k } }]; })) }), 'The song that is playing, with music buttons'],
-  ['Flight page', 'plane', () => ({ name: 'Flight', icon: 'plane', header: 'sim', columns: 4, rows: 6, keys: {} }), 'Flight data, with buttons below'],
+  ['Flight page', 'plane', () => ({ name: 'Flight', icon: 'plane', header: 'sim', columns: 4, rows: 6, openWith: 'FlightSimulator2024.exe', keys: {} }), 'Flight data, with buttons below'],
   ['Flight map', 'map', () => ({ name: 'Map', icon: 'map', header: 'map', columns: 3, rows: 6, keys: {} }), 'Your route on a moving map'],
   ['Airport weather', 'tower-control', () => ({ name: 'Airport', icon: 'tower-control', header: 'airport', columns: 3, rows: 6, keys: {} }), 'Real weather and the best runway'],
   ['ChasePlane cameras', 'video', () => ({ name: 'Views', icon: 'video', header: 'chase', columns: 3, rows: 6, keys: {} }), 'Every saved view, one tap away'],

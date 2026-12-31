@@ -1,6 +1,6 @@
 {
   "name": "side-panel-deck",
-  "productName": "Side Panel Deck",
+  "productName": "Side Panel Deck Starter",
   "version": "2.27.0",
   "description": "Touchscreen button deck for a portrait side display",
   "main": "src/boot.js",
@@ -25,6 +25,5 @@
     "lucide-static": "^1.96.0",
     "playwright-core": "*"
   },
-  "updateFrom": "majorhavoc257/side-panel-deck",
   "license": "UNLICENSED"
 }

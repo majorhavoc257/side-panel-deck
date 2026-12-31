@@ -7,7 +7,7 @@ const { FakeDiscord } = require('./helpers/fake-discord');
 const { Discord } = require('../src/lib/discord');
 const { clips, clip } = require('../src/lib/board');
 const { clean, addFly, addPet, PRIVATE } = require('../src/lib/store');
-const { defaults } = require('../src/lib/defaults');
+const { defaults } = require('./helpers/filled-deck');
 
 test('the soundboard lists sounds only, and reads nothing outside its folders', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'board-'));

@@ -1,0 +1,31 @@
+name: Starter check
+# This branch is the blank copy. It is tested and built on Windows here, and never published as a release,
+# because decks that are already running follow this repository's releases.
+on:
+  push:
+    branches: ['claude/project-thread-hn2yxa']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm test
+      - run: npm run package && npm run release
+      - name: First start
+        run: node scripts/first-start.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: starter
+          path: |
+            dist/release/*.zip
+            dist/first-start/*
+          retention-days: 5

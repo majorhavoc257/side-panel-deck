@@ -9,7 +9,7 @@ const WebSocket = require('ws');
 const { Tablet, atHome, addresses, deviceName } = require('../src/lib/tablet');
 const { simWindows } = require('../src/lib/cast');
 const { drawQr } = require('../src/lib/qr');
-const { defaults } = require('../src/lib/defaults');
+const { defaults } = require('./helpers/filled-deck');
 const { clean, PRIVATE } = require('../src/lib/store');
 
 const until = (thing, event) => new Promise((r) => thing.once(event, r));
