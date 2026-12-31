@@ -15,7 +15,7 @@ function aircraft(respond, start = {}) {
   const push = () => handle.emit('clientData', { requestID: 9000, data: { readBytes: () => Buffer.from(block) } });
   const byId = new Map([...events].map(([name, id]) => [id, name]));
   const did = (way, name, value) => { sent.push([way, name, value]); respond?.({ way, name, value, put, get }); setImmediate(push); };
-  for (const m of ['addToDataDefinition', 'requestDataOnSimObject', 'mapClientDataNameToID', 'addToClientDataDefinition']) handle[m] = () => ++packet;
+  for (const m of ['addToDataDefinition', 'requestDataOnSimObject', 'mapClientDataNameToID', 'addToClientDataDefinition', 'subscribeToSystemEvent', 'requestSystemState']) handle[m] = () => ++packet;
   handle.requestClientData = (id, req) => { if (req === 9005 && start !== null) setImmediate(() => handle.emit('clientData', { requestID: 9005, data: { readBytes: () => Buffer.from(block) } })); return ++packet; };
   handle.setClientData = (_a, _b, _c, _d, _e, b) => { did('area', byId.get(b.readUInt32LE(0)), b.readUInt32LE(4)); return ++packet; };
   handle.mapClientEventToSimEvent = (id, name) => { names.set(id, name[0] === '#' ? byId.get(Number(name.slice(1))) : name); return ++packet; };
@@ -59,6 +59,22 @@ test('the 737 is recognized by name, read, and let go', async () => {
   link.detach();
   const other = await fly(null, null); assert.ok(other.link.loaded && !other.link.ready);
   await assert.rejects(other.link.act({ do: 'press', name: 'MCP_LNAV_SWITCH' }), /not sharing/); other.link.detach();
+});
+
+test('a PMDG whose title does not say PMDG is recognized by its file or its data, and other 737s are not', async () => {
+  const later = () => new Promise((r) => setTimeout(r, 15)), start = () => { const plane = aircraft(null, {}), link = new Pmdg737({ sc, pause: 0.02, folders: () => [] }); link.attach(plane.handle); return { plane, link }; };
+  const answer = (p, s) => p.handle.emit('systemState', { requestID: 9101, dataString: s }), event = (p, s) => p.handle.emit('eventFilename', { clientEventId: 9100, fileName: s });
+  const PMDG = 'SimObjects\\Airplanes\\PMDG 737-800\\config\\aircraft.cfg', MAX = 'SimObjects\\Airplanes\\Other 737 MAX\\aircraft.cfg';
+  const { plane, link } = start();
+  plane.title('737-800 PAX SSW SC'); assert.ok(!link.loaded);
+  answer(plane, PMDG); assert.ok(link.loaded); await later(); assert.ok(link.ready); assert.strictEqual(link.values.AircraftModel, 5);
+  plane.title('737 MAX 8'); answer(plane, MAX); await later(); assert.ok(!link.loaded && !link.ready, 'what the PMDG left behind does not count');
+  plane.title('737-800 BW'); event(plane, PMDG); await later(); assert.ok(link.ready, 'the event is enough too');
+  plane.title('FenixA320 CFM'); assert.ok(!link.loaded && !link.trying); link.detach();
+  const b = start(); // no file name at all: moving data settles it
+  b.plane.title('737-800 PAX SSW SC'); await later(); assert.ok(!b.link.loaded && b.link.trying);
+  b.plane.put('MCP_Heading', 90); b.plane.push(); await later(); assert.ok(b.link.loaded && b.link.ready); assert.strictEqual(b.link.values.MCP_Heading, 90);
+  b.link.detach();
 });
 
 test('switches move the way PMDG wants it, and correct themselves', async () => {

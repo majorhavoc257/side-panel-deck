@@ -3,7 +3,7 @@ const fs = require('fs'), path = require('path');
 const { layout, events } = require('./pmdg737-data');
 
 // SimConnect ids, clear of sim.js, fenix.js, landings.js and flight.js
-const DATA = 9000, CONTROL = 9001, CDU = 9002, STOCK_ID = 9010, LOADED_EVENT = 9100, FIRST_EVENT_ID = 9200;
+const DATA = 9000, CONTROL = 9001, CDU = 9002, STOCK_ID = 9010, LOADED_EVENT = 9100, FILE_ID = 9101, FIRST_EVENT_ID = 9200;
 // How PMDG's events are told what the mouse did.
 const LEFT = 0x20000000, RIGHT = 0x80000000, LEFT_UP = 0x20000, RIGHT_UP = 0x80000;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -113,7 +113,7 @@ class Pmdg737 extends EventEmitter {
 
   reset() {
     this.handle = null; this.values = {}; this.queues = new Map(); this.mapped = new Map(); this.packets = new Map(); this.rejected = []; this.missed = {}; this.waiting = new Set();
-    this.title = ''; this.loaded = false; this.ready = false; this.cdu = null; this.raw = null; this.aimed = null;
+    this.title = ''; this.file = ''; this.trying = false; this.first = null; this.loaded = false; this.ready = false; this.cdu = null; this.raw = null; this.aimed = null;
     clearTimeout(this.flush); this.flush = null; this.batch = null; clearInterval(this.ask);
   }
 
@@ -124,25 +124,40 @@ class Pmdg737 extends EventEmitter {
     handle.on('simObjectData', mine((d) => {
       if (d.requestID === STOCK_ID) return this.setTitle(d.data.readString256());
       const s = STOCK[d.requestID - STOCK_ID - 1];
-      if (s) this.take({ [s[0]]: d.data.readFloat64() });
+      if (s && this.loaded) this.take({ [s[0]]: d.data.readFloat64() });
     }));
     handle.on('clientData', mine((d) => {
       if (d.requestID === DATA) this.decode(d.data.readBytes(LAYOUT.size));
       else if (d.requestID === CDU) this.setCdu(cduScreen(d.data.readBytes(24 * 14 * 3 + 1)));
     }));
     handle.on('exception', mine((e) => { const what = this.packets.get(e.sendId); if (what && !this.rejected.includes(what)) this.rejected.push(what); }));
+    handle.on('systemState', mine((d) => { if (d.requestID === FILE_ID) this.setFile(d.dataString); }));
+    handle.on('eventFilename', mine((d) => { if (d.clientEventId === LOADED_EVENT) this.setFile(d.fileName); }));
+    this.packets.set(handle.subscribeToSystemEvent(LOADED_EVENT, 'AircraftLoaded'), 'aircraft file');
     handle.addToDataDefinition(STOCK_ID, 'TITLE', null, SimConnectDataType.STRING256);
     handle.requestDataOnSimObject(STOCK_ID, STOCK_ID, SimConnectConstants.OBJECT_ID_USER, SimConnectPeriod.SECOND, DataRequestFlag.DATA_REQUEST_FLAG_CHANGED);
   }
   detach() { const was = this.loaded; this.reset(); if (was) this.emit('state'); }
 
-  // Titles differ between liveries, so the name PMDG or the aircraft's data decides, not one exact title.
+  // Many liveries are just called "737-800 PAX SSW SC", so the aircraft's own file, which sits in a PMDG folder, counts as much as the title.
   setTitle(title) {
     if (title === this.title) return;
-    this.title = title;
-    const is = /pmdg/i.test(title) && NG.test(title);
+    this.title = title; this.file = ''; // the last aircraft's file says nothing about this one
+    this.packets.set(this.handle.requestSystemState(FILE_ID, 'AircraftLoaded'), 'aircraft file');
+    this.judge();
+  }
+  setFile(file) { if (file && file !== this.file) { this.file = file; this.judge(); } }
+
+  judge() {
+    const all = `${this.title} ${this.file}`, is = /pmdg/i.test(all) && NG.test(all), maybe = !is && NG.test(this.title);
     if (this.loaded && !is) { this.close(); this.loaded = this.ready = false; this.values = {}; this.cdu = null; this.raw = null; this.aimed = null; this.emit('state'); }
-    if (is && !this.loaded) { this.loaded = true; this.open(); this.emit('state'); }
+    if (this.trying && !maybe) { this.close(); this.trying = false; }
+    if (is && !this.loaded) this.accept();
+    else if (maybe && !this.trying) { this.trying = true; this.first = null; this.open(); } // some 737: listen whether PMDG's data is moving
+  }
+  accept() {
+    if (this.trying) { this.close(); this.trying = false; }
+    this.loaded = true; this.open(); this.emit('state');
   }
 
   open() {
@@ -156,7 +171,7 @@ class Pmdg737 extends EventEmitter {
     STOCK.forEach(([name], i) => note(h.requestDataOnSimObject(STOCK_ID + 1 + i, STOCK_ID + 1 + i, SimConnectConstants.OBJECT_ID_USER, SimConnectPeriod.SIM_FRAME, DataRequestFlag.DATA_REQUEST_FLAG_CHANGED, 0, 5), name));
     for (const id of [DATA, CDU]) note(h.requestClientData(id, id, id, ClientDataPeriod.ON_SET, 1), 'updates');
     // Until the first answer, and now and then after it, ask outright. That also catches anything that was missed.
-    const poll = () => { if (this.handle !== h || !this.loaded) return; for (const id of [DATA, CDU]) h.requestClientData(id, id + 5, id, ClientDataPeriod.ONCE, 0); };
+    const poll = () => { if (this.handle !== h || !(this.loaded || this.trying)) return; for (const id of [DATA, CDU]) h.requestClientData(id, id + 5, id, ClientDataPeriod.ONCE, 0); };
     h.on('clientData', this.poller ??= (d) => { if (d.requestID === DATA + 5) this.decode(d.data.readBytes(LAYOUT.size)); else if (d.requestID === CDU + 5) this.setCdu(cduScreen(d.data.readBytes(24 * 14 * 3 + 1))); });
     poll(); this.ask = setInterval(poll, 2000); this.ask.unref?.();
   }
@@ -169,6 +184,8 @@ class Pmdg737 extends EventEmitter {
   }
 
   decode(b) {
+    // An earlier PMDG can leave its last data behind, so for an unnamed 737 only data that changes counts.
+    if (this.trying) { if (!this.first) this.first = Buffer.from(b); else if (!this.first.equals(b)) this.accept(); }
     if (!this.loaded || (this.raw && this.raw.equals(b))) return;
     const model = b.readUInt16LE(LAYOUT.fields.find((f) => f.name === 'AircraftModel').at);
     if (!model) return; // the area is there but the aircraft has not filled it yet
@@ -313,7 +330,7 @@ class Pmdg737 extends EventEmitter {
   }
 
   report() {
-    return { title: this.title, loaded: this.loaded, ready: this.ready, model: this.values.AircraftModel, sharing: this.sharing().map((f) => [path.basename(path.dirname(path.dirname(f.file))), f.on]), rejected: this.rejected.slice(0, 40), missed: this.missed,
+    return { title: this.title, file: this.file.replace(/^.*(?=SimObjects)/i, ''), listening: this.trying, loaded: this.loaded, ready: this.ready, model: this.values.AircraftModel, sharing: this.sharing().map((f) => [path.basename(path.dirname(path.dirname(f.file))), f.on]), rejected: this.rejected.slice(0, 40), missed: this.missed,
       values: Object.fromEntries(Object.entries(this.values).filter(([, v]) => v)), cdu: this.cdu?.rows.map((r) => r[0].trimEnd()) || null };
   }
 }
