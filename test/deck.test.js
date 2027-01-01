@@ -319,7 +319,7 @@ test('the sky knows the moon, the meteor showers and New Year\'s Eve', () => {
 });
 test('No two screen scripts use the same name, which would stop one of them', () => {
   const fs = require('fs'), path = require('path'), ui = path.join(__dirname, '../src/ui');
-  for (const page of ['deck.html', 'editor.html']) {
+  for (const page of ['deck.html', 'editor.html', 'wall.html']) {
     const files = [...fs.readFileSync(path.join(ui, page), 'utf8').matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
     assert.doesNotThrow(() => new (require('vm').Script)(files.map((f) => fs.readFileSync(path.join(ui, f), 'utf8')).join('\n;\n')), page);
   }

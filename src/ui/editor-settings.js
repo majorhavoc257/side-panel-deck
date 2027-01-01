@@ -89,13 +89,19 @@ function musicSettings() {
 }
 let trySky = '';
 function idleSettings() {
-  const outside = config.saver.style === 'weather';
+  const outside = config.saver.style === 'weather', { walls } = config.saver, others = info.displays.filter((d) => !d.deck);
   return [
     section('Screensaver', field('Start after', select([[0, 'Never'], [2, '2 minutes'], [5, '5 minutes'], [10, '10 minutes'], [15, '15 minutes'], [30, '30 minutes'], [60, '1 hour'], ...([0, 2, 5, 10, 15, 30, 60].includes(config.saver.after) ? [] : [[config.saver.after, `${config.saver.after} minutes`]])], config.saver.after, (v) => { config.saver.after = Number(v); })),
       field('Style', select([['cover', 'Album cover and clock'], ['clock', 'Clock'], ['visualizer', 'Clock and visualizer'], ['weather', 'Weather behind glass'], ['lava', 'Lava lamp']], config.saver.style, (v) => { config.saver.style = v; })), check('Show seconds on the clock', config.saver.seconds, (v) => { config.saver.seconds = v; }), say('Touch the screen to wake it. It stays off while Flight Simulator is open.'),
       ...(outside ? [say('Follows the weather and the time of day outside. In the rain, drops stick to the glass and run down over the clock. Drag a finger over the wet glass to wipe it, and tap to wake the deck.'), slider('Water on the glass', config.saver, 'water', 0, 100, '%'), check('Show the hours ahead', config.saver.forecast, (v) => { config.saver.forecast = v; }), check('Show the real moon, meteor showers and New Year\'s fireworks', config.saver.events, (v) => { config.saver.events = v; }), field('Try out', select(SKIES_TO_TRY, trySky, (v) => { trySky = v; }))] : []),
       ...(config.saver.style === 'lava' ? [say('Drag a finger to stir the wax, and tap to wake the deck. The Lava lamp page on the deck lets you poke it too.'), field('Colors', select([['deck', 'Match the deck'], ['ember', 'Red and orange'], ['violet', 'Violet and pink'], ['ocean', 'Blue and mint'], ['lime', 'Green and yellow'], ['gold', 'Gold on blue']], config.saver.lava, (v) => { config.saver.lava = v; }))] : []),
       h('div', { class: 'row' }, btn('Preview on the deck', async () => { await saveNow(); api.previewSaver(outside ? trySky : ''); }, '', 'eye'))),
+    section('On your normal screens', say('The weather behind glass can fill your other screens too. It follows the same weather settings as the one on the deck.'),
+      field('Start after', select([[0, 'Never'], ...[2, 5, 10, 15, 30, 60].map((n) => [n, n === 60 ? '1 hour' : `${n} minutes`]), ...([0, 2, 5, 10, 15, 30, 60].includes(walls.after) ? [] : [[walls.after, `${walls.after} minutes`]])], walls.after, (v) => { walls.after = Number(v); })),
+      ...(others.length > 1 ? others.map((d) => check(d.label, !walls.skip.includes(d.id), (on) => { walls.skip = on ? walls.skip.filter((id) => id !== d.id) : [...walls.skip, d.id]; })) : []),
+      say('It starts when you have not used the mouse, the keyboard or the deck for that long. It stays away during a flight, a Discord call, a video, or a program that fills the screen. Move the mouse or press a key to come back. If Windows turns your screens off sooner than this, you will not see it.'),
+      outside ? null : field('Try out', select(SKIES_TO_TRY, trySky, (v) => { trySky = v; })),
+      h('div', { class: 'row' }, btn('Preview on your screens', async () => { await saveNow(); if (!await api.previewWalls(trySky)) note('There is no other screen to show it on.'); }, '', 'eye')), h('p', { class: 'msg', id: 'note' })),
     section('Gestures', check('Use two-finger gestures', config.gestures, (v) => { config.gestures = v; }), say('With two fingers on a button page: slide up or down for volume, swipe left or right to change the song, and hold still to mute or unmute.')),
     section('Tap sounds', check('Click when a button is touched', config.sounds.taps, (v) => { config.sounds.taps = v; }), slider('Loudness', config.sounds, 'volume', 0, 100, '%')),
   ];

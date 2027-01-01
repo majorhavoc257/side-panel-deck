@@ -65,6 +65,8 @@ Pick one under Settings > Screensaver and touch. "Weather behind glass" follows 
 rain, drops land on the glass, join up and run down over the clock, and snow settles on it. The weather comes from Home Assistant.
 Drag a finger over the wet glass to wipe it; a tap wakes the deck. The moon has its real phase, meteor showers come on their real
 nights, and there are fireworks at midnight on New Year's Eve, whichever screensaver you use.
+The weather can fill your normal screens too: choose a time under "On your normal screens" on the same settings page. It stays away
+during a flight, a Discord call, a video or a program that fills the screen. Move the mouse or press a key to come back.
 
 LAVA LAMP
 Tap the wax to split it, drag to stir it. Open it from the PC page, or pick it as the screensaver.

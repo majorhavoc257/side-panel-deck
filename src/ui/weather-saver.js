@@ -23,7 +23,8 @@ const saverGlass = (() => {
     const moon = events ? SkyEvents.moonAt(at) : { x: tint.x, y: tint.y, angle: 160, up: true }, now = (trial === 'meteors' ? 'clear-night' : trial === 'newyear' ? '' : trial) || w?.sky || (tint.sun ? 'sunny' : 'clear-night');
     const real = now === 'sunny' && !tint.sun ? 'clear-night' : now === 'clear-night' && tint.sun ? 'sunny' : now; // the look follows the sun, not the wording
     glass.set({ sky: real, tint, wind: WeatherGlass.windShare(w?.wind, w?.windUnit), water: config.saver.water / 100, moon: trial === 'clear-night' ? { ...moon, up: true, x: 42, y: 12 } : moon, meteors: rain ? rain.rate : 0, fireworks: party && !party.left ? 1 : 0 });
-    const today = w?.daily?.[0], hours = config.saver.forecast && w ? (w.hourly.length ? w.hourly.filter((f) => Date.parse(f.at) > Date.now() - 1800000).filter((_f, i) => i % 2 === 0) : w.daily).slice(0, 6) : [];
+    const today = w?.daily?.[0], wide = glass.width > glass.height, // a normal screen: a bigger clock, and room for every hour
+      hours = config.saver.forecast && w ? (w.hourly.length ? w.hourly.filter((f) => Date.parse(f.at) > Date.now() - 1800000).filter((_f, i) => wide || i % 2 === 0) : w.daily).slice(0, wide ? 10 : 6) : [];
     const model = {
       time: party && party.left && party.left <= 10 ? String(party.left) : clockText(undefined, undefined, config.saver.seconds, clockNow()), day: clockNow().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }), event: party ? '' : rain ? `${rain.name} meteor shower${rain.peak ? ' peaks' : ''} tonight` : !tint.sun && events && ['sunny', 'clear-night', 'partlycloudy'].includes(real) ? SkyEvents.moonName(moon.angle) : '', party: party && !party.left ? `Happy New Year ${party.year}` : '', line: w || trial ? [w && degrees(w.temp), sky(real)[1]].filter(Boolean).join('  ') : '',
       range: today && today.low !== null ? `High ${degrees(today.temp)}   Low ${degrees(today.low)}` : '', song: m ? [m.title, (m.artist || '').split(' — ')[0]].filter(Boolean).join('  ·  ') : '',
@@ -38,17 +39,17 @@ const saverGlass = (() => {
     // With seconds, every digit keeps its own place, so the clock doesn't shake as they change.
     const clock = (text, y) => {
       if (text.length < 3) { write(text, W / 2, y + 60 * u, 340, { alpha: 1 }); return; } // the last ten seconds of the year
-      if (!config.saver.seconds) { write(text, W / 2, y, 216, { alpha: 1 }); return; }
-      const size = 162; g.font = `400 ${size * u}px ${FONT}`;
+      if (!config.saver.seconds) { write(text, W / 2, y, wide ? 330 : 216, { alpha: 1 }); return; }
+      const size = wide ? 310 : 162; g.font = `400 ${size * u}px ${FONT}`;
       const digit = Math.max(...[...'0123456789'].map((d) => g.measureText(d).width)), widths = [...text].map((c) => (/\d/.test(c) ? digit : g.measureText(c).width * 1.1)), all = widths.reduce((a, b) => a + b, 0), k = Math.min(1, (W - 64 * u) / all);
       let x = (W - all * k) / 2; [...text].forEach((c, i) => { write(c, x + widths[i] * k / 2, y - 14 * u, size * k, { alpha: 1 }); x += widths[i] * k; });
     };
     g.textAlign = 'center'; g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 26 * u;
-    const top = H * 0.17;
-    const counting = model.time.length < 3; if (!counting) write(model.day, W / 2, top, 34); clock(model.time, top + 196 * u); if (counting) { /* only the number */ } else if (model.party) write(model.party, W / 2, top + 284 * u, 58, { alpha: 1 }); else { write(model.line, W / 2, top + 278 * u, 50); write(model.range, W / 2, top + 330 * u, 29, { alpha: 0.86 }); write(model.event, W / 2, top + (model.range ? 376 : 330) * u, 29, { alpha: 0.86 }); }
+    const top = H * (wide ? 0.13 : 0.17), low = wide ? 104 : 0; // low: how much further down the lines under the big clock sit
+    const counting = model.time.length < 3; if (!counting) write(model.day, W / 2, top, 34); clock(model.time, top + (196 + low) * u); if (counting) { /* only the number */ } else if (model.party) write(model.party, W / 2, top + (284 + low) * u, 58, { alpha: 1 }); else { write(model.line, W / 2, top + (278 + low) * u, 50); write(model.range, W / 2, top + (330 + low) * u, 29, { alpha: 0.86 }); write(model.event, W / 2, top + ((model.range ? 376 : 330) + low) * u, 29, { alpha: 0.86 }); }
     let box = null;
     if (model.hours.length) {
-      const bw = W - 84 * u, bh = 236 * u, x0 = 42 * u, y0 = H - bh - 112 * u, step = (bw - 28 * u) / model.hours.length; box = [x0, y0, bw, bh]; g.shadowBlur = 12 * u;
+      const bw = Math.min(W - 84 * u, 1180 * u), bh = 236 * u, x0 = (W - bw) / 2, y0 = H - bh - (wide ? 84 : 112) * u, step = (bw - 28 * u) / model.hours.length; box = [x0, y0, bw, bh]; g.shadowBlur = 12 * u;
       model.hours.forEach((f, i) => {
         const x = x0 + 14 * u + step * (i + 0.5), img = pictures.get(f.icon);
         write(f.name, x, y0 + 52 * u, 25, { alpha: 0.86, wide: step }); if (img) { g.globalAlpha = 0.92; g.drawImage(img, x - 26 * u, y0 + 74 * u, 52 * u, 52 * u); g.globalAlpha = 1; }
@@ -64,7 +65,8 @@ const saverGlass = (() => {
     ticking = 0;
     if (!glass) return;
     const gap = now - last;
-    if (motion() === 'light' && gap < 38) { ticking = requestAnimationFrame(tick); return; }
+    if (gap < (motion() === 'light' ? 38 : 12)) { // a fast screen doesn't need every one of its frames
+      ticking = requestAnimationFrame(tick); return; }
     last = now;
     if (!glass.frame(gap / 1000)) { broken = true; stop(); paintSaver(); return; } // the graphics card took the picture away
     // Too much for this PC: draw it smaller and let the screen stretch it.

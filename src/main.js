@@ -41,6 +41,7 @@ const { pluginWindows } = require('./lib/plugin-windows');
 const pluginPages = require('./lib/plugin-pages');
 const { Tablet } = require('./lib/tablet');
 const { Cast } = require('./lib/cast');
+const { Walls } = require('./lib/walls');
 const { drawQr } = require('./lib/qr');
 
 const { version } = require('../package.json'); // the running copy's, which can be newer than the exe's
@@ -103,7 +104,7 @@ const status = { update: updater.state, audio: null, mic: null, media: null, que
 
 const web = { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false };
 const lockDown = (win) => {
-  win.webContents.on('console-message', (e) => { if (e.level !== 'debug') log.add(win === deck ? 'deck window' : 'editor window', [e.message]); });
+  win.webContents.on('console-message', (e) => { if (e.level !== 'debug') log.add(win === deck ? 'deck window' : win === editor ? 'editor window' : 'screensaver window', [e.message]); });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e) => e.preventDefault());
 };
@@ -192,7 +193,7 @@ function buildTray() {
 /* ---- Status sent to the windows ---- */
 
 const broadcast = (channel, data) => {
-  for (const w of [deck, editor]) if (w && !w.isDestroyed()) w.webContents.send(channel, data);
+  for (const w of [deck, editor, ...walls.windows]) if (w && !w.isDestroyed()) w.webContents.send(channel, data);
   if (channel === 'config') tablet.tell('config', tabletConfig()); else if (channel === 'status') { const patch = tabletStatus(data); if (patch) tablet.tell('status', patch); }
 };
 const both = (channel, data) => { deck?.webContents.send(channel, data); tablet.tell(channel, data); }; // the deck and every tablet
@@ -730,7 +731,7 @@ function readToken() {
 function saveConfig(next) {
   config = clean(next);
   store.save(config);
-  link.set(config.link); tablet.set(config.tablet.on);
+  link.set(config.link); tablet.set(config.tablet.on); walls.configure(config.saver.walls);
   ha.setGroups(config.groups);
   mood.configure(config.mood); useCrew();
   house.configure(config.door, config.today);
@@ -784,6 +785,7 @@ const linkMethods = {
     upNext: upNext.report(),
     plugins: status.plugins.map((p) => ({ id: p.id, version: p.version, state: p.state, note: p.note, buttons: p.actions.length })),
     crew: { ...status.crew, voice: config.crew.engine, keySaved: fs.existsSync(voiceFile), problem: voice.problem },
+    normalScreens: walls.report(),
     flightBag: { on: !!tablet.server, port: tablet.port, error: tablet.error, allowed: tablet.devices.length, open: [...tablet.clients].map((c) => ({ device: c.device.name, page: c.page })), screens: cast.windows() },
     update: status.update, sim: status.sim, chaseplane: { ...status.chase, views: status.chase.views.map((v) => [v.name, v.mode, v.theme, v.pos]) }, flight: { ...status.flight, lat: undefined, lon: undefined, route: status.route && { from: status.route.points[0].id, to: status.route.points.at(-1).id, source: status.route.source, points: status.route.points.length } }, flightLights: { on: config.mood.on, lights: config.mood.lights.length, running: mood.running }, fenix: fenix.report(), b737: { ...pmdg.report(), setup: status.b737.setup }, ecam: ecam.report(), startsWithWindows: app.getLoginItemSettings().openAtLogin,
     settings: { motion: config.motion, theme: config.theme, visual: config.visual, look: config.look, saver: config.saver, sounds: config.sounds, onTop: config.onTop, keepMouseOut: config.keepMouseOut, display: config.display },
@@ -885,9 +887,10 @@ const serve = (channel, fn) => { doors[channel] = fn; ipcMain.handle(channel, fn
 serve.quietly = (channel, fn) => { doors[channel] = fn; ipcMain.on(channel, fn); };
 function wire() {
   serve('load', () => ({
+    wallSky: walls.sky,
     config, status, version, hasToken: fs.existsSync(tokenFile), startup: app.getLoginItemSettings().openAtLogin,
     size: (({ width, height }) => ({ width, height }))(deck.getBounds()),
-    displays: screen.getAllDisplays().map((d, i) => ({ id: d.id, label: `${d.label || `Display ${i + 1}`} (${Math.round(d.size.width * d.scaleFactor)}×${Math.round(d.size.height * d.scaleFactor)})` })),
+    displays: screen.getAllDisplays().map((d, i) => ({ id: d.id, deck: d.id === deckDisplay()?.id, label: `${d.label || `Display ${i + 1}`} (${Math.round(d.size.width * d.scaleFactor)}×${Math.round(d.size.height * d.scaleFactor)})` })),
   }));
   serve('save', (_e, next) => { undo.length = 0; saveConfig(next); }); // hand edits must not be undone by Claude
   serve('test', (_e, action) => perform(action).then(() => null, (e) => e.message));
@@ -971,6 +974,8 @@ function wire() {
   serve.quietly('person', (_e, { id, ...how }) => { lastTouch = Date.now(); discord.tune(id, how).catch((e) => fail('discord', e)); });
   serve('face', (_e, who) => face(who || {}));
   serve.quietly('preview-startup', () => { showDeck(); deck.webContents.send('startup'); });
+  serve('preview-walls', (_e, sky) => walls.open({ sky: String(sky || ''), trying: true }));
+  serve.quietly('wall', (e, what) => { if (what === 'ready') walls.show(e.sender); else if (what === 'broken') { walls.fail('This PC could not draw it.'); notice('The weather screensaver could not be drawn on your other screens.'); } else if (walls.ready) walls.close(); });
   serve.quietly('preview-saver', (_e, sky) => { showDeck(); deck.webContents.send('saver', String(sky || '')); });
   serve.quietly('seek', (_e, s) => { lastTouch = Date.now(); if (Number.isFinite(s) && s >= 0) music.say(`seek ${s.toFixed(1)}`); });
   serve.quietly('do', (_e, action) => { lastTouch = Date.now(); perform(action).catch((e) => fail('button', e)); });
@@ -1014,6 +1019,14 @@ function wire() {
   serve.quietly('edit', (_e, s) => openEditor(s));
   serve.quietly('show-deck', showDeck);
 }
+
+/* ---- The weather screensaver on the normal screens ---- */
+
+const walls = new Walls({
+  electron: { screen, powerMonitor }, os, skip: () => deckDisplay()?.id,
+  open: (options) => { const win = new BrowserWindow({ ...options, webPreferences: web }); lockDown(win); return win; },
+  busy: () => ({ sim: status.sim.connected, call: !!status.discord.channel }),
+});
 
 /* ---- The flight bag: the deck on a tablet ---- */
 
@@ -1083,6 +1096,7 @@ app.whenReady().then(() => {
   wire();
   createDeck();
   link.set(config.link); tablet.set(config.tablet.on);
+  walls.configure(config.saver.walls); walls.start();
   buildTray();
   for (const e of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(e, () => setTimeout(placeDeck, 500));
 
@@ -1153,5 +1167,5 @@ app.on('before-quit', (e) => {
     Promise.race([mood.stop(), new Promise((r) => setTimeout(r, 3000))]).catch(() => {}).then(() => app.quit());
     return;
   }
-  quitting = true; plugins.close(); house.stop(); releaseAll(); music?.stop(); pc.stop(); upNext.stop(); discord.stop(); chase.close(); ha.disconnect(); fenix.detach(); pmdg.detach(); ecam.watch(false); sim.stop(); link.stop(); cast.close(); tablet.set(false);
+  quitting = true; plugins.close(); house.stop(); releaseAll(); music?.stop(); pc.stop(); upNext.stop(); discord.stop(); chase.close(); ha.disconnect(); fenix.detach(); pmdg.detach(); ecam.watch(false); sim.stop(); link.stop(); cast.close(); tablet.set(false); walls.stop();
 });

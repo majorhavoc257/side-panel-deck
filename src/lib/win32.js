@@ -26,6 +26,13 @@ function load() {
     WindowRect: user32.func('int __stdcall GetWindowRect(intptr_t hwnd, void *rect)'),
     WindowVisible: user32.func('int __stdcall IsWindowVisible(intptr_t hwnd)'),
     WindowMinimized: user32.func('int __stdcall IsIconic(intptr_t hwnd)'),
+    LastInput: user32.func('int __stdcall GetLastInputInfo(void *info)'),
+    Front: user32.func('intptr_t __stdcall GetForegroundWindow()'),
+    SetFront: user32.func('int __stdcall SetForegroundWindow(intptr_t hwnd)'),
+    WindowClass: user32.func('int __stdcall GetClassNameW(intptr_t hwnd, void *text, int size)'),
+    WindowMonitor: user32.func('intptr_t __stdcall MonitorFromWindow(intptr_t hwnd, uint32_t flags)'),
+    MonitorInfo: user32.func('int __stdcall GetMonitorInfoW(intptr_t monitor, void *info)'),
+    PowerInfo: koffi.load('powrprof.dll').func('int32_t __stdcall CallNtPowerInformation(int level, void *input, uint32_t inputSize, void *output, uint32_t outputSize)'),
     CoInitializeEx: ole32.func('int32_t __stdcall CoInitializeEx(void *r, uint32_t mode)'),
     CoCreateInstance: ole32.func('int32_t __stdcall CoCreateInstance(void *clsid, void *outer, uint32_t ctx, void *iid, _Out_ void **out)'),
     methods: {
@@ -140,10 +147,28 @@ function windowsOf(exe) {
   return out;
 }
 
+/* ---- Is somebody there, and is the screen in use? ---- */
+
+// Changes with every key, click, touch and mouse movement.
+function lastInput() { if (!windows) return 0; const b = Buffer.alloc(8); b.writeUInt32LE(8, 0); load().LastInput(b); return b.readUInt32LE(4); }
+// A program asked Windows to keep the screen on, as video players and video calls do. Windows' own screensaver goes by this too.
+function screenNeeded() { if (!windows) return false; const b = Buffer.alloc(4); return load().PowerInfo(16, null, 0, b, 4) === 0 && (b.readUInt32LE(0) & 2) !== 0; }
+const front = () => (windows ? load().Front() : 0);
+const bringBack = (hwnd) => { if (windows && hwnd) load().SetFront(hwnd); };
+// The program in front covers its whole screen, taskbar included.
+function fullScreen(hwnd = front()) {
+  if (!windows || !hwnd) return false;
+  const a = load(), name = Buffer.alloc(256), box = Buffer.alloc(16), info = Buffer.alloc(40); info.writeUInt32LE(40, 0);
+  if (/^(Progman|WorkerW)$/.test(name.toString('utf16le', 0, 2 * a.WindowClass(hwnd, name, 128)))) return false; // the desktop itself
+  if (!a.WindowRect(hwnd, box) || !a.MonitorInfo(a.WindowMonitor(hwnd, 2), info)) return false;
+  const at = (b, i) => b.readInt32LE(i), [l, t, r, d] = [4, 8, 12, 16].map((i) => at(info, i));
+  return at(box, 0) <= l && at(box, 4) <= t && at(box, 8) >= r && at(box, 12) >= d;
+}
+
 // Switches the screens off until the mouse or keyboard is used.
 function screensOff() {
   if (!windows) throw new Error('This only works on Windows');
   load().PostMessage(0xffff, 0x112, 0xf170, 2); // to every window: WM_SYSCOMMAND, SC_MONITORPOWER, off
 }
 
-module.exports = { windows, screensOff, press, release, tap, type, pause, OUTPUT, INPUT, readEndpoint, setLevel, setMute, runningPrograms, windowsOf };
+module.exports = { windows, screensOff, press, release, tap, type, pause, OUTPUT, INPUT, readEndpoint, setLevel, setMute, runningPrograms, windowsOf, lastInput, screenNeeded, fullScreen, front, bringBack };

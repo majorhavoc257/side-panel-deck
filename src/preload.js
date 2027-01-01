@@ -26,6 +26,8 @@ contextBridge.exposeInMainWorld('api', {
   face: (person) => ipcRenderer.invoke('face', person),
   previewStartup: () => ipcRenderer.send('preview-startup'),
   onStartup: (fn) => ipcRenderer.on('startup', () => fn()),
+  wall: (what) => ipcRenderer.send('wall', what),
+  previewWalls: (sky) => ipcRenderer.invoke('preview-walls', sky),
   previewSaver: (sky) => ipcRenderer.send('preview-saver', sky),
   seek: (seconds) => ipcRenderer.send('seek', seconds),
   act: (action) => ipcRenderer.send('do', action),
