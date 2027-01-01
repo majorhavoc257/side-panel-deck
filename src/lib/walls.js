@@ -30,7 +30,7 @@ class Walls extends EventEmitter {
   }
   configure(settings) { this.settings = settings; if (!settings.after && !this.trying) this.close(); }
   get on() { return this.windows.length > 0; }
-  report() { return { on: this.on, screens: this.screens().length, after: this.settings.after, waitingFor: this.why, problem: this.problem }; }
+  report() { return { on: this.on, screens: this.screens().length, after: this.settings.after, waitingFor: this.why, picture: this.picture || null, problem: this.problem }; }
 
   screens(all = false) { const deck = this.skip(); return this.screen.getAllDisplays().filter((d) => d.id !== deck && (all || !this.settings.skip.includes(d.id))); }
   now() { const { x, y } = this.screen.getCursorScreenPoint(); return { x, y, tick: this.os.lastInput() }; }

@@ -3,6 +3,8 @@ const saverGlass = (() => {
   const FONT = "'Hanken Grotesk', 'Segoe UI', sans-serif", pictures = new Map();
   const page = document.createElement('canvas');
   let glass = null, shown = '', last = 0, ticking = 0, trial = '', broken = false, slow = 0;
+  // On a normal screen the picture always keeps at least the screen's own resolution. If that is too much for this PC, it gives up frames first and then a little of the sky's detail.
+  const big = document.documentElement.classList.contains('wall'); let ease = 0, seen = 0, since = 0;
 
   // An icon as a picture, for drawing. Null until it has loaded.
   function picture(name) {
@@ -65,19 +67,21 @@ const saverGlass = (() => {
     ticking = 0;
     if (!glass) return;
     const gap = now - last;
-    if (gap < (motion() === 'light' ? 38 : 12)) { // a fast screen doesn't need every one of its frames
+    if (gap < (motion() === 'light' ? 38 : ease ? 30 : 12)) { // a fast screen doesn't need every one of its frames
       ticking = requestAnimationFrame(tick); return; }
     last = now;
     if (!glass.frame(gap / 1000)) { broken = true; stop(); paintSaver(); return; } // the graphics card took the picture away
     // Too much for this PC: draw it smaller and let the screen stretch it.
-    slow = gap > 45 && gap < 1000 ? slow + 1 : Math.max(0, slow - 1);
-    if (slow > 90 && glass.width > 400) { const el = saverEl.querySelector('canvas'), size = glass.width / el.clientWidth * 0.7; stop(); slow = 0; const next = el.cloneNode(); el.replaceWith(next); start(next, trial, size); return; }
+    slow = gap > 45 && gap < 1000 ? slow + 1 : Math.max(0, slow - 1); seen++;
+    if (big) { if (slow > 90 && ease < 2) { slow = 0; ease++; if (ease === 2) { const el = saverEl.querySelector('canvas'), next = el.cloneNode(); stop(); el.replaceWith(next); start(next, trial); return; } } }
+    else     if (slow > 90 && glass.width > 400) { const el = saverEl.querySelector('canvas'), size = glass.width / el.clientWidth * 0.7; stop(); slow = 0; const next = el.cloneNode(); el.replaceWith(next); start(next, trial, size); return; }
     if (motion() !== 'off') ticking = requestAnimationFrame(tick);
   }
   function start(canvas, kind = '', size = devicePixelRatio) {
     stop(); trial = kind; shown = ''; if (kind !== 'newyear') shift = 0; else if (!shift) { const eve = new Date(); eve.setMonth(11, 31); eve.setHours(23, 59, 46, 0); shift = eve - Date.now(); }
+    if (big && ease < 2) size = Math.max(size, 2560 / canvas.clientWidth); // at least 2560 wide, also on a smaller screen
     canvas.width = Math.round(canvas.clientWidth * size); canvas.height = Math.round(canvas.clientHeight * size);
-    try { glass = WeatherGlass.create(canvas); } catch (e) { console.warn('The weather screensaver could not be drawn:', e.message); }
+    try { glass = WeatherGlass.create(canvas, { fine: big, light: ease > 1 }); } catch (e) { console.warn('The weather screensaver could not be drawn:', e.message); }
     if (!glass) { broken = true; return false; }
     words(); glass.age(30); last = performance.now(); glass.frame(0.016);
     document.fonts.load(`400 40px 'Hanken Grotesk'`).then(() => document.fonts.load(`700 40px 'Hanken Grotesk'`)).then(() => { shown = ''; words(); });
@@ -86,5 +90,7 @@ const saverGlass = (() => {
   }
   function stop() { cancelAnimationFrame(ticking); ticking = 0; glass?.end(); glass = null; }
   const wipe = (...points) => { const k = glass.width / innerWidth; glass.wipe(...points.map((n) => n * k)); };
-  return { wipe, wet: () => !!glass?.wet, party: () => !!glass && !!SkyEvents.newYear(clockNow()), rest: () => { shift = 0; }, start, stop, paint: words, on: () => !!glass, retry: () => { broken = false; }, get broken() { return broken; } };
+  // How it is going, for the deck's status: since the last time this was asked.
+  const report = () => { const now = performance.now(), r = glass && { width: glass.width, height: glass.height, sky: glass.skyWidth, fps: Math.round(seen / (now - since) * 1000), eased: ease, gpu: glass.gpu }; seen = 0; since = now; return r; };
+  return { report, wipe, wet: () => !!glass?.wet, party: () => !!glass && !!SkyEvents.newYear(clockNow()), rest: () => { shift = 0; }, start, stop, paint: words, on: () => !!glass, retry: () => { broken = false; }, get broken() { return broken; } };
 })();

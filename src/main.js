@@ -975,7 +975,7 @@ function wire() {
   serve('face', (_e, who) => face(who || {}));
   serve.quietly('preview-startup', () => { showDeck(); deck.webContents.send('startup'); });
   serve('preview-walls', (_e, sky) => walls.open({ sky: String(sky || ''), trying: true }));
-  serve.quietly('wall', (e, what) => { if (what === 'ready') walls.show(e.sender); else if (what === 'broken') { walls.fail('This PC could not draw it.'); notice('The weather screensaver could not be drawn on your other screens.'); } else if (walls.ready) walls.close(); });
+  serve.quietly('wall', (e, what) => { if (what && typeof what === 'object') walls.picture = what; else if (what === 'ready') walls.show(e.sender); else if (what === 'broken') { walls.fail('This PC could not draw it.'); notice('The weather screensaver could not be drawn on your other screens.'); } else if (walls.ready) walls.close(); });
   serve.quietly('preview-saver', (_e, sky) => { showDeck(); deck.webContents.send('saver', String(sky || '')); });
   serve.quietly('seek', (_e, s) => { lastTouch = Date.now(); if (Number.isFinite(s) && s >= 0) music.say(`seek ${s.toFixed(1)}`); });
   serve.quietly('do', (_e, action) => { lastTouch = Date.now(); perform(action).catch((e) => fail('button', e)); });

@@ -19,7 +19,7 @@ const WeatherGlass = (() => {
 precision highp float; precision highp int;
 float hash(vec2 p) { uvec2 q = uvec2(ivec2(floor(p)) + 40000); q = q * 1664525u + 1013904223u; q.x += q.y * 1664525u; q.y += q.x * 1664525u; q ^= q >> 16u; q.x += q.y * 1664525u; return float(q.x ^ (q.x >> 16u)) / 4294967295.; }
 float noise(vec2 p) { vec2 i = floor(p), f = p - i; f = f * f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.), f.x), f.y); }
-float fbm(vec2 p) { float v = 0., a = .5; for (int i = 0; i < 5; i++) { v += a * noise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p + 7.3; a *= .5; } return v; }
+float fbm(vec2 p) { float v = 0., a = .5; for (int i = 0; i < OCTAVES; i++) { v += a * noise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p + 7.3; a *= .5; } return v; }
 `;
   const FULL = `#version 300 es
 void main() { gl_Position = vec4(vec2((gl_VertexID << 1) & 2, gl_VertexID & 2) * 2. - 1., 0, 1); }`;
@@ -27,6 +27,15 @@ void main() { gl_Position = vec4(vec2((gl_VertexID << 1) & 2, gl_VertexID & 2) *
   const SKY = `${HEAD}
 uniform vec2 res; uniform float t, day, cloud, dark, fog, snow, drift, flash; uniform vec3 c1, c2, c3, bolt; uniform vec2 sun; uniform vec4 moonAt; uniform float gap; uniform vec3 blast; out vec4 o;
 float ridge(float x, float s) { return noise(vec2(x * 2.2 + s, s)) * .06 + noise(vec2(x * 6. + s, s)) * .02 + noise(vec2(x * 19. + s, s)) * .005; }
+#ifdef FINE
+// A line of treetops on each hill, and woods and fields below it
+float crowns(float x, float seed) { float c = floor(x), v = 0.; for (float j = -1.; j < 2.; j++) { vec2 id = vec2(c + j, seed); float h = .35 + .65 * hash(id), d = abs(x - c - j - .5 - .7 * (hash(id + 4.) - .5)); v = max(v, h * (hash(id + 8.) > .4 ? max(0., 1. - d * 2.1) : sqrt(max(0., 1. - d * d * 2.6)) * .72)); } return v; }
+float trees(float x, float i) { float k = 130. - i * 34., w = smoothstep(.40, .60, noise(vec2(x * 7., i + 3.)) * .7 + noise(vec2(x * 31., i + 9.)) * .3); return w * (.0040 + .0026 * i) * max(crowns(x * k, i), crowns(x * k * 1.63 + 7., i + 20.) * .8); }
+float ground(vec2 q, float i) { float d = fbm(vec2(q.x * 26., q.y * 190.) * (1. - i * .18) + i * 9.), w = smoothstep(.40, .60, fbm(vec2(q.x * 5., q.y * 26.) + i * 17.)); return mix(1.14, .70, w) * (.66 + .68 * d) * (.94 + .12 * noise(vec2(q.x * 420., q.y * 900.))); }
+#else
+float trees(float x, float i) { return 0.; }
+float ground(vec2 q, float i) { return 1.; }
+#endif
 void main() {
   vec2 uv = gl_FragCoord.xy / res; float asp = res.x / res.y; vec2 p = vec2(uv.x * asp, uv.y);
   vec3 col = uv.y > .5 ? mix(c2, c1, (uv.y - .5) * 2.) : mix(c3, c2, uv.y * 2.);
@@ -35,8 +44,17 @@ void main() {
   col = mix(col, gray, smoothstep(.45, .95, cloud));
   float open = 1. - smoothstep(.5, .95, cloud);
   // Stars, sun and moon
+#ifdef FINE
+  // Pinpricks of a pixel or two, with a few bright ones, and the haze of the Milky Way
+  float far_ = (1. - day) * open * smoothstep(.1, .4, uv.y), band = exp(-pow((uv.y - .62 - (p.x - asp * .5) * .34) * 4.2, 2.)), milk = band * smoothstep(.34, .78, fbm(p * 3.4 + 40.));
+  col += far_ * milk * vec3(.085, .092, .130);
+  for (int l = 0; l < 2; l++) { float cell = res.y / (l == 0 ? 190. : 64.); vec2 g = gl_FragCoord.xy / cell + float(l) * 71.; float s = hash(g), b = hash(g + 9.); vec2 at = (vec2(hash(g + 2.), hash(g + 5.)) - .5) * .7; float r = length(fract(g) - .5 - at) * cell * 1440. / res.y;
+    float glow = l == 0 ? exp(-r * r * 1.1) * (.45 + .9 * b * b) : exp(-r * r * .6) * 2. + .22 * exp(-r * .55);
+    col += far_ * step(l == 0 ? .90 - .10 * band : .955, s) * glow * (.72 + .28 * sin(t * (1. + 2. * hash(g + 4.)) + s * 900.)) * mix(vec3(1., .86, .72), vec3(.74, .84, 1.), hash(g + 13.)); }
+#else
   vec2 g = uv * res / (res.x / 90.); float s = hash(g); vec2 f = fract(g) - .5;
   col += (1. - day) * open * step(.972, s) * smoothstep(.42, .0, length(f)) * (.35 + .65 * hash(g + 9.)) * (.7 + .3 * sin(t * (1. + 2. * hash(g + 4.)) + s * 900.)) * smoothstep(.12, .4, uv.y) * 1.3;
+#endif
   vec2 sp = vec2(sun.x * asp, sun.y), dv = p - sp; float d = length(dv);
   vec3 warm = mix(vec3(1., .62, .34), vec3(1., .93, .78), smoothstep(.45, .8, sun.y));
   float rays = .75 + .25 * noise(vec2(atan(dv.y, dv.x) * 5., t * .12));
@@ -56,8 +74,8 @@ void main() {
   lit *= 1. - dark * .62; shade *= 1. - dark * .72; vec2 to = (sp - p) / (length(sp - p) + .25) * .055;
   for (int i = 0; i < 2; i++) {
     float z = i == 0 ? 2.1 : 3.6; vec2 q = vec2(p.x * z * .8 + drift * (i == 0 ? .5 : 1.) + float(i) * 13., p.y * z * 1.7 - t * .004);
-    q += .5 * vec2(noise(q * 1.3 + 5.), noise(q * 1.3 + 11.)); float n1 = fbm(q), n2 = fbm(q + to * z), th = mix(.74, .16, cloud);
-    float body = smoothstep(th, th + .30, n1) * smoothstep(-.1, .35, uv.y) * mix(.75, 1., cloud);
+    q += .5 * vec2(noise(q * 1.3 + 5.), noise(q * 1.3 + 11.)); float n1 = fbm(q), n2 = fbm(q + to * z); PUFFS float th = mix(.74, .16, cloud);
+    float body = smoothstep(th, th + EDGE, n1) * smoothstep(-.1, .35, uv.y) * mix(.75, 1., cloud);
     vec3 c = mix(shade, lit, clamp(.55 + (n1 - n2) * 3.2 - (n1 - th) * .7 * cloud + .2 * (1. - cloud), 0., 1.));
     c += flash * vec3(.62, .70, 1.) * exp(-3.5 * distance(p, vec2(bolt.x * asp, .72))) * (.4 + n1) * 1.5;
     col = mix(col, c, body * (i == 0 ? .85 : .9));
@@ -71,10 +89,10 @@ void main() {
   // Hills, with lit windows at night
   vec3 air = mix(mix(c3, gray, smoothstep(.45, .95, cloud)), gray, .3);
   for (int i = 0; i < 3; i++) {
-    float fi = float(i), top = .135 - fi * .04 + ridge(p.x + fi * 3.7, 4. + fi * 5.), in_ = smoothstep(top + .0012, top - .0012, uv.y);
-    vec3 land = mix(mix(vec3(.018, .026, .042), mix(vec3(.12, .20, .19), vec3(.20, .36, .20), open), day) * (1. - dark * .4), air, .62 - fi * .24 + fog * .3); land = mix(land, mix(vec3(.16, .19, .27), vec3(.86, .90, .95), day), snow * (.5 + .2 * fi));
+    float fi = float(i), top = .135 - fi * .04 + ridge(p.x + fi * 3.7, 4. + fi * 5.), base = top; top += trees(p.x + fi * 1.9, fi); float in_ = smoothstep(top + .0012, top - .0012, uv.y);
+    vec3 land = mix(mix(vec3(.018, .026, .042), mix(vec3(.12, .20, .19), vec3(.20, .36, .20), open), day) * (1. - dark * .4) * ground(vec2(p.x, base - uv.y), fi), air, .62 - fi * .24 + fog * .3); land = mix(land, mix(vec3(.16, .19, .27), vec3(.86, .90, .95), day), snow * (.5 + .2 * fi));
     col = mix(col, land, in_);
-    vec2 w = vec2(p.x, uv.y) * (170. - fi * 34.) + fi * 31., wf = fract(w) - .5; float h = hash(w + 60.);
+    vec2 w = vec2(p.x, uv.y) * (LAMPS - fi * LAMPS * .2) + fi * 31., wf = fract(w) - .5; float h = hash(w + 60.); SCATTER
     vec3 lamp = h > .985 ? vec3(1., .35, .28) : h > .965 ? vec3(.62, .82, 1.) : vec3(1., .68, .32);
     col += (1. - day) * in_ * step(.89 + fi * .012, h) * smoothstep(.32, .1, length(wf)) * lamp * (.5 + 2.6 * pow(hash(w + 77.), 2.)) * smoothstep(0., .012, top - uv.y) * (1. - fog * .6) * (.85 + .15 * sin(t * 2. + h * 700.));
   }
@@ -110,7 +128,12 @@ float flakes(vec2 px, float c, float r, float speed, float seed, float soft) {
   px.y += t * speed * unit; px.x += px.y * slant * .8 + t * slant * 60. * unit + sin(t * .5 + seed * 2. + px.y / (c * 2.4)) * c * .22; vec2 id = floor(px / c), f = fract(px / c) - .5; id += seed * 91.;
   vec2 at = (vec2(hash(id), hash(id + 7.)) - .5) * .5; float rr = r * (.5 + .7 * hash(id + 3.)); return step(hash(id + 11.), .30 + .45 * snow) * smoothstep(rr, rr * soft, length(f - at) * c);
 }
+#ifdef FINE
+// More, softer samples, so the mist is smooth instead of grainy
+vec3 blurred(vec2 uv, float lod, float wide) { vec3 c = vec3(0); float a = hash(gl_FragCoord.xy) * .5, l = log2(wide * .36); for (int i = 0; i < 26; i++) { a += 2.39996; c += min(textureLod(sky, uv + vec2(cos(a), sin(a)) * sqrt((float(i) + .5) / 26.) * wide / res, l).rgb, 1.); } return c / 26.; }
+#else
 vec3 blurred(vec2 uv, float lod, float wide) { vec3 c = textureLod(sky, uv, lod).rgb * .8; float a = hash(gl_FragCoord.xy) * 6.28; for (int i = 0; i < 14; i++) { a += 2.4; c += min(textureLod(sky, uv + vec2(cos(a), sin(a)) * sqrt((float(i) + .5) / 14.) * wide / res, lod).rgb, 1.); } return c / 14.8; }
+#endif
 // City lights, out of focus where the glass is misted over
 vec3 bokeh(vec2 px, float hz) {
   vec3 c = vec3(0); for (int l = 0; l < 2; l++) { float cell = (l == 0 ? 58. : 92.) * unit; vec2 id = floor(px / cell); for (int i = 0; i < 9; i++) { vec2 g = id + vec2(i % 3 - 1, i / 3 - 1); float h = hash(g + float(l) * 50.), y = g.y * cell / unit; if (h < .34 + y * .0022) continue; vec2 at = (g + .5 + .8 * (vec2(hash(g + 3.), hash(g + 5.)) - .5)) * cell; float r = (l == 0 ? 15. : 24.) * unit * (.6 + .6 * hash(g + 8.)), d = distance(px, at), k = hash(g + 21.); vec3 lamp = k > .88 ? vec3(1., .30, .24) : k > .72 ? vec3(.55, .76, 1.) : k > .66 ? vec3(.35, 1., .7) : vec3(1., .62, .27); c += lamp * smoothstep(r, r - 3. * unit, d) * (.55 + .45 * smoothstep(r * .5, r, d)) * (.16 + .40 * hash(g + 13.)) * smoothstep(400., 120., y); } }
@@ -130,7 +153,7 @@ void main() {
   // The forecast card is a second, frosted pane
   vec2 q = vec2(px.x, res.y - px.y) - vec2(slide.x, slide.y) * res; if (card.z > 0.) { vec2 h = card.zw * .5, e = abs(q - card.xy - h) - h + 26. * unit; float edge = length(max(e, 0.)) + min(max(e.x, e.y), 0.) - 26. * unit; float in_ = smoothstep(.8, -.8, edge); bg = mix(bg, blurred(uv, 2., 56. * unit) * mix(.86, .60, day) + mix(.03, .02, day), in_ * .86); bg += in_ * smoothstep(-2.2 * unit, 0., edge) * .16; }
   // A drop is a small lens: it shows the scene upside down, bends the words and has a dark rim
-  vec2 bend = -n * wet; vec3 lens = wet > .01 ? textureLod(sky, clamp(uv - n * vec2(.17, .13), .002, .998), 2.).rgb : bg; float len = length(n);
+  vec2 bend = -n * wet; vec3 lens = wet > .01 ? textureLod(sky, clamp(uv - n * vec2(.17, .13), .002, .998), LENS).rgb : bg; float len = length(n);
   lens *= mix(.62, 1.3, smoothstep(-.75, .8, -n.y)) * (1. - .62 * smoothstep(.62, 1.02, len)); lens = min(lens, 1.6); lens += mix(.05, .10, day) * smoothstep(.2, .9, -n.y) * (1. - smoothstep(.8, 1., len));
   lens += (1. - day) * (1. - smoothstep(.75, 1., len)) * wet * (vec3(1., .60, .30) * .20 * smoothstep(.15, .75, n.y) + vec3(.35, .45, .65) * .22 * smoothstep(.1, .8, -n.y));
   float shadow = smoothstep(.35, .6, texture(drops, uv + vec2(0, 3.2 * unit) / res).a) * (1. - wet); bg *= 1. - .28 * shadow;
@@ -142,17 +165,18 @@ void main() {
   if (rain > .01 && card.z > 0.) { vec2 k = vec2(q.x, card.y - q.y); float c = 11. * unit; for (int i = -1; i <= 1; i++) for (int l = 0; l < 2; l++) { float id = floor(k.x / c) + float(i) + float(l) * 300., tt = t * (1.5 + hash(vec2(id, 1.))) + hash(vec2(id, 2.)) * 9., ph = fract(tt), r1 = hash(vec2(id, floor(tt))), r2 = hash(vec2(id + 77., floor(tt))); vec2 at = vec2((id - float(l) * 300. + .5 + (r1 - .5) * ph * 3.) * c, (ph - ph * ph) * (14. + 46. * r2) * unit); if (at.x > card.x + 20. * unit && at.x < card.x + card.z - 20. * unit) col += step(r2, .2 + .75 * rain) * smoothstep(1.9 * unit, .5 * unit, distance(k, at)) * (1. - ph) * .6 * white; } }
   if (snow > .01) col = mix(col, white, min(1., flakes(px, 170. * unit, 11. * unit, 128. * fall, 4., .15) * .55 + flakes(px, 330. * unit, 26. * unit, 175. * fall, 5., 0.) * .32) * snow);
   // Frost creeps in from the edges
-  if (frost > .01) { vec2 e = min(px, res - px) / unit; float d = min(e.x, e.y * .8) + 12., v = 0., am = 1.; vec2 k = px / unit * .022; for (int i = 0; i < 4; i++) { v += am * (1. - abs(noise(k + vec2(noise(k * 1.7), noise(k * 1.7 + 4.)) * 1.3) * 2. - 1.)); k = mat2(1.5, 1.3, -1.3, 1.5) * k; am *= .6; } float ice = smoothstep(.0, .9, frost * (.30 + v * .62) - d / 74.); col = mix(col, white * (.72 + .22 * v), ice * .82 * smoothstep(.05, .5, dull)); }
+  if (frost > .01) { vec2 e = min(px, res - px) / unit; float d = min(e.x, e.y * .8) + 12., v = 0., am = 1.; vec2 k = px / unit * .022; for (int i = 0; i < ICE; i++) { v += am * (1. - abs(noise(k + vec2(noise(k * 1.7), noise(k * 1.7 + 4.)) * 1.3) * 2. - 1.)); k = mat2(1.5, 1.3, -1.3, 1.5) * k; am *= .6; } float ice = smoothstep(.0, .9, frost * (.30 + v * .62) - d / 74.); col = mix(col, white * (.72 + .22 * v), ice * .82 * smoothstep(.05, .5, dull)); }
   vec2 vv = uv - .5; col *= 1. - dot(vv, vv) * .34; col += (hash(px + fract(t) * 61.) - .5) / 200.; o = vec4(col, 1);
 }`;
 
-  function create(canvas) {
+  // fine: for a big screen. The sky gets every pixel and more detail; the deck's small screen does without.
+  function create(canvas, { fine = false, light = false } = {}) {
     const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, powerPreference: 'default' });
     if (!gl) return null;
     const half = !!gl.getExtension('EXT_color_buffer_float') || !!gl.getExtension('EXT_color_buffer_half_float');
     const program = (v, f) => {
       const p = gl.createProgram();
-      for (const [type, text] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const s = gl.createShader(type); gl.shaderSource(s, text); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(p, s); }
+      for (const [type, text] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const s = gl.createShader(type); gl.shaderSource(s, text.replace('#version 300 es', `#version 300 es\n${fine ? '#define FINE\n' : ''}#define OCTAVES ${fine ? 8 : 5}\n#define EDGE ${fine ? '.24' : '.30'}\n#define LAMPS ${fine ? '290.' : '170.'}\n#define LENS ${fine ? '3.' : '2.'}\n#define ICE ${fine ? 6 : 4}\n#define PUFFS ${fine ? 'vec2 e = q * vec2(3.1, 2.6) + 21.; n1 += (1. - abs(noise(e) * 2. - 1.) - .5) * .085 + (1. - abs(noise(e * 2.3) * 2. - 1.) - .5) * .05 + (fbm(e * 3.7) - .5) * .09;' : ''}\n#define SCATTER ${fine ? 'wf += (vec2(hash(w + 17.), hash(w + 23.)) - .5) * .5;' : ''}`)); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(p, s); }
       gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
       const at = {}; return { p, u: (name) => (at[name] ??= gl.getUniformLocation(p, name)) };
     };
@@ -165,7 +189,7 @@ void main() {
       gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
       return { tex, fb, w, h };
     };
-    const sky = target(Math.ceil(W / 2), Math.ceil(H / 2), true, true), drops = target(W, H, true), beads = target(W, H, true), haze = target(Math.ceil(W / 2), Math.ceil(H / 2));
+    const part = fine && !light ? 1 : 2, sky = target(Math.ceil(W / part), Math.ceil(H / part), true, true), drops = target(W, H, true), beads = target(W, H, true), haze = target(Math.ceil(W / 2), Math.ceil(H / 2));
     const words = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, words);
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
@@ -176,7 +200,7 @@ void main() {
     // What is drawn now moves toward what is asked for, so a change in the weather comes gradually.
     let want = lookOf('sunny'), now = null, tint = { colors: ['#164f9c', '#2b6fba', '#4f8fca'], sun: true, x: 50, y: 20 }, wind = 0, amount = 0.6, day = 1;
     let moon = { x: 50, y: 20, angle: 180, up: true }, gapNow = 17, wiped = [];
-    let ridge = 0, time = 40, drift = 0, pile = 0, hazeDebt = 0, skyDue = 0, bolt = { x: 0.5, seed: 1, at: -9, next: 0 }, card = [0, 0, 0, 0], list = [], due = 0, fine = 0;
+    let ridge = 0, time = 40, drift = 0, pile = 0, hazeDebt = 0, skyDue = 0, bolt = { x: 0.5, seed: 1, at: -9, next: 0 }, card = [0, 0, 0, 0], list = [], due = 0, dew = 0;
     const rnd = (a = 1, b) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a));
     const rgb = (c) => (c[0] === '#' ? [1, 3, 5].map((n) => parseInt(c.slice(n, n + 2), 16) / 255) : c.match(/[\d.]+/g).slice(0, 3).map((n) => n / 255));
 
@@ -193,8 +217,8 @@ void main() {
     // The water on the glass. Sizes are in pixels.
     function water(dt) {
       const wetness = now.drops * amount * 1.6, wipes = [], fresh = [], gone = [];
-      fine += dt * wetness * 420 * (W * H) / (720 * 1920);
-      for (; fine > 1; fine--) fresh.push([rnd(W), rnd(H), rnd(0.9, 2.6) * unit, rnd(0.9, 2.6) * unit, rnd(6.28), 0, 1]);
+      dew += dt * wetness * 420 * (W * H) / (720 * 1920);
+      for (; dew > 1; dew--) fresh.push([rnd(W), rnd(H), rnd(0.9, 2.6) * unit, rnd(0.9, 2.6) * unit, rnd(6.28), 0, 1]);
       for (let i = 0, n = dt * 26 + (Math.random() < 0.5 ? 1 : 0); i < n; i++) { const r = rnd(5, 13) * unit; gone.push([rnd(W), rnd(H), r, r, 0, 0, 0.8]); } // the fine drops dry up here and there
       due += dt * wetness * 30 * (W * H) / (720 * 1920);
       for (; due > 1; due--) {
@@ -292,13 +316,13 @@ precision mediump float; uniform float v; out vec4 o; void main() { o = vec4(v);
       full(glassP, null, W, H); const u = glassP.u;
       [['sky', sky.tex], ['drops', drops.tex], ['beads', beads.tex], ['haze', haze.tex], ['words', words]].forEach(([k, tex], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(u(k), i); }); gl.activeTexture(gl.TEXTURE0);
       // The words wander slowly, so nothing burns into the screen.
-      const m = Date.now() / 60000; gl.uniform2f(u('slide'), Math.sin(m * 0.7) * 0.012, Math.cos(m * 0.45) * 0.03);
+      const m = Date.now() / 60000; gl.uniform2f(u('slide'), Math.round(Math.sin(m * 0.7) * 0.012 * W) / W, Math.round(Math.cos(m * 0.45) * 0.03 * H) / H); // whole pixels, or the letters turn soft
       gl.uniform2f(u('res'), W, H); gl.uniform4f(u('card'), ...card); for (const [k, v] of [['t', time % 3600], ['unit', unit], ['day', day], ['rain', now.rain], ['snow', now.snow], ['fall', now.fall], ['mist', now.mist * Math.min(1, amount * 2)], ['frost', now.frost], ['slant', now.slant], ['pile', pile], ['flash', flash]]) gl.uniform1f(u(k), v);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
     const step = (dt) => { settle(dt); fire(dt); water(dt); };
     return {
-      width: W, height: H, unit,
+      width: W, height: H, unit, gpu: (() => { const x = gl.getExtension('WEBGL_debug_renderer_info'); return x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : ''; })(), skyWidth: sky.w,
       // sky: Home Assistant's word for the weather. tint: skyAt()'s colors. water: how much of it stays on the glass, 0 to 1.
       // moon: moonAt()'s answer. meteors: how many an hour in tonight's shower. fireworks: 0 or 1.
       set({ sky: s, tint: c, wind: w = 0, water: a = 0.6, moon: m, meteors = 0, fireworks = 0 }) { want = lookOf(s); if (fireworks) want = { ...want, cloud: Math.min(want.cloud, 0.7), dark: Math.min(want.dark, 0.4), mist: Math.min(want.mist, 0.55), fog: want.fog * 0.3, bolt: 0 }; party = fireworks; if (m) moon = m; gapNow = meteors ? Math.max(1.6, 220 / meteors) : 17; tint = c; wind = w; amount = a; if (!now) { day = c.sun ? 1 : 0; settle(0); } },

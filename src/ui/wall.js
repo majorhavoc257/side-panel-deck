@@ -13,5 +13,5 @@ api.load().then((first) => {
   ({ config, status } = first);
   saverGlass.start(saverEl.querySelector('canvas'), first.wallSky);
   if (!saverGlass.broken) requestAnimationFrame(() => api.wall('ready'));
-  everySecond();
+  everySecond(); saverGlass.report(); setInterval(() => api.wall(saverGlass.report()), 5000);
 });
